@@ -124,14 +124,14 @@
     }
     <div class="@(Model.Months.Count > 1 ? "col-xl-5" : "col-12")"><div class="card h-100"><div class="card-header">@Icon("alert") @T("Rủi ro dự báo") <span class="badge text-bg-warning ms-1">@Model.Risks.Count</span></div>
         <div class="card-body p-0" style="max-height:560px;overflow:auto">
-            @if (!Model.Risks.Any()) { <div class="p-3 text-muted small">@T("Không có cơ hội trễ ngày chốt, thiếu ngày chốt hay nhóm chắc chắn thiếu tương tác.")</div> }
+            @if (!Model.Risks.Any()) { <div class="p-3 text-muted small">@T("Không có rủi ro dự báo hoặc cơ hội thiếu việc tiếp theo.")</div> }
             <ul class="list-group list-group-flush small">
                 @foreach (var r in Model.Risks.Take(25))
                 {
                     <li class="list-group-item">
                         <div class="d-flex gap-2"><a asp-controller="Opportunities" asp-action="Details" asp-route-id="@r.Deal.Id" class="fw-semibold text-truncate">@r.Deal.Name</a><span class="ms-auto text-nowrap">@r.Deal.Amount.ToShortMoney()</span></div>
                         <div class="text-muted">@r.Deal.Customer · @r.Deal.Owner</div>
-                        <div class="@(r.Kind == "slipped" ? "text-danger" : "text-warning-emphasis")">@r.Text</div>
+                        <div class="@(r.Kind is "slipped" or "overduestep" ? "text-danger" : "text-warning-emphasis")">@r.Text</div>
                     </li>
                 }
             </ul>
@@ -165,7 +165,7 @@
 
 <div class="card"><div class="card-header">@Icon("opportunity") @T("Cơ hội dự kiến chốt trong kỳ") <span class="text-muted small ms-2">@T("Tự xếp theo xác suất: ≥ {0}% chắc chắn, ≥ {1}% có thể – chọn lại nếu đánh giá khác.", ForecastService.CommitFrom, ForecastService.BestCaseFrom)</span></div>
     <div class="card-body p-0 table-responsive"><table class="table table-sm table-hover mb-0 align-middle">
-        <thead><tr><th>@T("Cơ hội")</th><th>@T("Khách hàng")</th><th>@T("Phụ trách")</th><th>@T("Giai đoạn")</th><th class="money">@T("Giá trị")</th><th class="money">@T("Xác suất")</th><th>@T("Dự kiến chốt")</th><th>@T("Tương tác gần nhất")</th><th style="min-width:170px">@T("Nhóm dự báo")</th></tr></thead>
+        <thead><tr><th>@T("Cơ hội")</th><th>@T("Khách hàng")</th><th>@T("Phụ trách")</th><th>@T("Giai đoạn")</th><th class="money">@T("Giá trị")</th><th class="money">@T("Xác suất")</th><th>@T("Dự kiến chốt")</th><th>@T("Tương tác gần nhất")</th><th>@T("Việc tiếp theo")</th><th style="min-width:170px">@T("Nhóm dự báo")</th></tr></thead>
         <tbody>
         @foreach (var d in Model.Deals)
         {
@@ -174,6 +174,7 @@
                 <td class="small">@d.Customer</td><td class="small">@d.Owner</td><td class="small">@d.Stage.GetDisplayName()</td>
                 <td class="money">@d.Amount.ToMoney()</td><td class="money">@d.Probability%</td><td>@d.CloseDate.ToDate()</td>
                 <td class="small @(d.LastActivity == null || (DateTime.Today - d.LastActivity.Value).TotalDays > ForecastService.StaleDays ? "text-warning-emphasis" : "text-muted")">@(d.LastActivity?.ToDate() ?? T("chưa có"))</td>
+                <td class="small @(d.NextStep == null || d.NextStep < DateTime.Now ? "text-warning-emphasis" : "text-muted")">@(d.NextStep.HasValue ? d.NextStep.Value.ToDateTime() : T("Chưa lên lịch"))</td>
                 <td>
                     <form asp-action="SetCategory" asp-route-id="@d.Id" method="post" class="d-flex gap-1 align-items-center">
                         <select name="category" class="form-select form-select-sm" onchange="this.form.submit()" aria-label="@T("Nhóm dự báo")">
@@ -185,7 +186,7 @@
                 </td>
             </tr>
         }
-        @if (!Model.Deals.Any()) { <tr><td colspan="9" class="text-muted p-3">@T("Không có cơ hội đang mở dự kiến chốt trong kỳ.")</td></tr> }
+        @if (!Model.Deals.Any()) { <tr><td colspan="10" class="text-muted p-3">@T("Không có cơ hội đang mở dự kiến chốt trong kỳ.")</td></tr> }
         </tbody>
     </table></div>
 </div>

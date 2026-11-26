@@ -41,7 +41,7 @@ public class NotificationService
         "security" => "key",
         "share" => "users",
         "automation" => "kanban",
-        "lead" => "lead",
+        "lead" or "lead-sla" => "lead",
         "renewal" => "contract",
         "approval" => "check",
         "nps" => "star",
@@ -71,7 +71,9 @@ public class NotificationWorker : BackgroundService
             try
             {
                 using var scope = _scopes.CreateScope();
-                var n = await RunOnceAsync(scope.ServiceProvider.GetRequiredService<CrmDbContext>(), ct);
+                var db = scope.ServiceProvider.GetRequiredService<CrmDbContext>();
+                var leadSettings = await scope.ServiceProvider.GetRequiredService<LeadAssignService>().SettingsAsync();
+                var n = await RunOnceAsync(db, ct, Math.Clamp(leadSettings.ResponseSlaHours, 1, 720));
                 if (n > 0) _log.LogInformation("Đã tạo {Count} thông báo nhắc hạn", n);
             }
             catch (OperationCanceledException) { break; }
@@ -81,10 +83,21 @@ public class NotificationWorker : BackgroundService
     }
 
     /// <summary>Quét một lần; trả về số thông báo đã tạo</summary>
-    public static async Task<int> RunOnceAsync(CrmDbContext db, CancellationToken ct = default)
+    public static async Task<int> RunOnceAsync(CrmDbContext db, CancellationToken ct = default, int leadSlaHours = 24)
     {
         var now = DateTime.Now;
         var candidates = new List<(int UserId, string Type, string Title, string Url, string Key)>();
+
+        // Lead mới chưa được liên hệ lần đầu trong thời hạn cấu hình.
+        var leadCutoff = now.AddHours(-Math.Clamp(leadSlaHours, 1, 720));
+        var untouchedLeads = await db.Leads.IgnoreQueryFilters().AsNoTracking()
+            .Where(l => l.Status != LeadStatus.Converted && l.Status != LeadStatus.Unqualified && l.OwnerId != null && l.CreatedAt <= leadCutoff
+                && !db.Activities.IgnoreQueryFilters().Any(a => a.LeadId == l.Id && a.Status == ActivityStatus.Completed
+                    && (a.Type == ActivityType.Call || a.Type == ActivityType.Meeting || a.Type == ActivityType.Email)))
+            .Select(l => new { l.Id, l.OwnerId, l.FullName, l.CreatedAt }).Take(1000).ToListAsync(ct);
+        foreach (var l in untouchedLeads)
+            candidates.Add((l.OwnerId!.Value, "lead-sla", $"Lead quá hạn liên hệ lần đầu: {l.FullName}",
+                $"/Leads/Details/{l.Id}", $"lead-sla:{l.Id}:{l.CreatedAt:yyyyMMddHHmm}"));
 
         // Công việc / hoạt động đang chờ của người phụ trách
         var acts = await db.Activities.IgnoreQueryFilters().AsNoTracking()

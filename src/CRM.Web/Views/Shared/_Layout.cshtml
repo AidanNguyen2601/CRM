@@ -126,6 +126,7 @@
                     @if (Perms.CanController(User, "Import")) { <a class="@Active("Import")" asp-controller="Import" asp-action="Index">@Icon("upload")<span>@T("Nhập dữ liệu Excel")</span></a> }
                     @if (User.SeesAll())
                     {
+                        <a class="@Active("TeamHealth")" asp-controller="TeamHealth" asp-action="Index">@Icon("report")<span>@T("Sức khỏe quy trình & dữ liệu")</span></a>
                         @if (Perms.CanController(User, "Duplicates")) { <a class="@Active("Duplicates")" asp-controller="Duplicates" asp-action="Index">@Icon("customer")<span>@T("Kiểm tra trùng")</span></a> }
                         <a class="@Active("Automation")" asp-controller="Automation" asp-action="Index">@Icon("kanban")<span>@T("Tự động hoá")</span></a>
                         <a class="@Active("Tags")" asp-controller="Tags" asp-action="Index">@Icon("category")<span>@T("Nhãn & trường tùy biến")</span></a>

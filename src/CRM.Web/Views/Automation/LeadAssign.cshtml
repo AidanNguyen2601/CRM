@@ -12,6 +12,12 @@
         <div class="form-check form-switch mb-3"><input class="form-check-input" type="checkbox" name="enabled" value="true" id="en" @(Model.Enabled ? "checked" : "") />
             <label class="form-check-label fw-semibold" for="en">@T("Bật tự phân bổ lead")</label>
             <div class="form-text">@T("Áp dụng khi quản lý tạo lead chọn \"Tự phân bổ\", khi nhập lead từ Excel không ghi người phụ trách, và khi bấm \"Phân bổ\" trên danh sách lead.")</div></div>
+        <div class="form-check form-switch mb-3"><input class="form-check-input" type="checkbox" name="autoAssignNewLeads" value="true" id="autoNew" @(Model.AutoAssignNewLeads ? "checked" : "") />
+            <label class="form-check-label" for="autoNew">@T("Tự phân bổ mọi lead mới do quản lý tạo")</label>
+            <div class="form-text">@T("Khi bật, lead mới do quản lý tạo sẽ được giao theo quy tắc bên dưới, kể cả khi form đang chọn người tạo.")</div></div>
+        <div class="mb-3" style="max-width:320px"><label class="form-label" for="responseSlaHours">@T("Hạn liên hệ đầu tiên (giờ liên tục)")</label>
+            <input class="form-control" type="number" min="1" max="720" id="responseSlaHours" name="responseSlaHours" value="@Model.ResponseSlaHours" />
+            <div class="form-text">@T("Lead mới chưa có cuộc gọi, cuộc họp hoặc email hoàn thành sẽ được đánh dấu trễ hạn và nhắc người phụ trách.")</div></div>
         <label class="form-label">@T("Cách phân bổ")</label>
         @foreach (var (v, label, hint) in new[] {
             ("roundrobin", T("Lần lượt (xoay vòng)"), T("Chia đều theo thứ tự cho các nhân viên được chọn")),

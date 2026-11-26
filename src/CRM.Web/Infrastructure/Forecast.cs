@@ -33,7 +33,7 @@ public class ForecastFigures
 }
 
 public record ForecastDeal(int Id, string Name, string? Customer, int? CustomerId, string? Owner, decimal Amount, int Probability, DateTime? CloseDate,
-    OpportunityStage Stage, ForecastCategory Category, bool Manual, DateTime? LastActivity);
+    OpportunityStage Stage, ForecastCategory Category, bool Manual, DateTime? LastActivity, DateTime? NextStep);
 
 public record ForecastRisk(string Kind, string Text, ForecastDeal Deal);
 
@@ -92,15 +92,28 @@ public class ForecastService
             .ToListAsync();
         var openIds = open.Select(o => o.Id).ToList();
         var lastAct = openIds.Count == 0 ? new Dictionary<int, DateTime>()
-            : (await _db.Activities.Where(a => a.OpportunityId != null && openIds.Contains(a.OpportunityId.Value))
+            : (await _db.Activities.Where(a => a.OpportunityId != null && openIds.Contains(a.OpportunityId.Value) && a.Status == ActivityStatus.Completed)
                 .GroupBy(a => a.OpportunityId!.Value).Select(g => new { g.Key, D = g.Max(a => a.CompletedAt ?? a.CreatedAt) }).ToListAsync())
                 .ToDictionary(x => x.Key, x => x.D);
+        var planned = openIds.Count == 0 ? new List<(int OpportunityId, DateTime DueDate)>()
+            : (await _db.Activities.Where(a => a.OpportunityId != null && openIds.Contains(a.OpportunityId.Value) && a.Status == ActivityStatus.Planned)
+                .Select(a => new { OpportunityId = a.OpportunityId!.Value, a.DueDate }).ToListAsync())
+                .Select(a => (a.OpportunityId, a.DueDate)).ToList();
+        var nextStep = planned.Where(a => a.DueDate >= DateTime.Now).GroupBy(a => a.OpportunityId)
+            .ToDictionary(g => g.Key, g => g.Min(a => a.DueDate));
+        var overdueStep = planned.Where(a => a.DueDate < DateTime.Now).GroupBy(a => a.OpportunityId)
+            .ToDictionary(g => g.Key, g => g.Max(a => a.DueDate));
 
         foreach (var o in open)
         {
             var cat = CategoryOf(o);
             var deal = new ForecastDeal(o.Id, o.Name, o.Customer?.Name, o.CustomerId, o.Owner?.FullName, o.Amount, o.Probability, o.ExpectedCloseDate,
-                o.Stage, cat, o.ForecastCategory.HasValue, lastAct.TryGetValue(o.Id, out var la) ? la : null);
+                o.Stage, cat, o.ForecastCategory.HasValue, lastAct.TryGetValue(o.Id, out var la) ? la : null,
+                nextStep.TryGetValue(o.Id, out var ns) ? ns : null);
+            if (overdueStep.TryGetValue(o.Id, out var lateStep))
+                r.Risks.Add(new("overduestep", I18n.T("Việc tiếp theo đã quá hạn từ {0}", lateStep.ToDate()), deal));
+            else if (deal.NextStep == null)
+                r.Risks.Add(new("nostep", I18n.T("Chưa có việc tiếp theo được lên lịch"), deal));
             if (o.ExpectedCloseDate == null) { r.Risks.Add(new("nodate", I18n.T("Chưa có ngày dự kiến chốt – không được tính vào dự báo"), deal)); continue; }
             if (o.ExpectedCloseDate < today)
             {
@@ -120,10 +133,10 @@ public class ForecastService
                 f.OpenDeals++;
             }
             var stale = deal.LastActivity == null ? (today - o.CreatedAt).TotalDays : (today - deal.LastActivity.Value).TotalDays;
-            if (cat == ForecastCategory.Commit && stale > StaleDays)
-                r.Risks.Add(new("stale", I18n.T("Nhóm chắc chắn nhưng {0} ngày chưa có hoạt động", (int)stale), deal));
-            else if (cat == ForecastCategory.Commit && o.Probability < BestCaseFrom)
-                r.Risks.Add(new("mismatch", I18n.T("Xếp chắc chắn nhưng xác suất chỉ {0}%", o.Probability), deal));
+            if (stale > StaleDays)
+                r.Risks.Add(new("stale", I18n.T("Không có hoạt động hoàn thành trong {0} ngày", (int)stale), deal));
+            if (o.ForecastCategory.HasValue && cat != ForecastCategory.Omitted && cat != AutoCategory(o.Probability))
+                r.Risks.Add(new("mismatch", I18n.T("Nhóm dự báo khác mức xác suất tham chiếu ({0}%)", o.Probability), deal));
         }
 
         foreach (var (m, f) in byMonth.OrderBy(x => x.Key)) { r.Months.Add((m, f)); r.Total.Add(f); }
