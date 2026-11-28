@@ -161,6 +161,7 @@ public class Customer : IOwned, IBranchScoped
     /// <summary>Điểm thưởng khách hàng thân thiết: số dư dùng được, tổng điểm tích lũy trọn đời (xét hạng) và hạng hiện tại (Id hạng trong cấu hình chương trình)</summary>
     [Display(Name = "Điểm thưởng")] public int LoyaltyPoints { get; set; }
     public int LoyaltyLifetime { get; set; }
+    public DateTime? AnonymizedAt { get; set; }
     public int? LoyaltyTierId { get; set; }
 
     /// <summary>Chính sách SLA riêng của khách hàng (vd. khách VIP); trống = chính sách mặc định</summary>
@@ -218,6 +219,15 @@ public class Contact : IOwned, IBranchScoped
     public DateTime CreatedAt { get; set; } = DateTime.Now;
 
     // ---- Cổng khách hàng ----
+    /// <summary>Bản đồ quan hệ: báo cáo cho ai (cùng khách hàng), vai trò mua hàng, thái độ, độ thân thiết 1–5</summary>
+    [Display(Name = "Báo cáo cho")] public int? ReportsToId { get; set; }
+    public Contact? ReportsTo { get; set; }
+    [Display(Name = "Vai trò mua hàng")] public BuyingRole? BuyingRole { get; set; }
+    [Display(Name = "Thái độ")] public ContactAttitude? Attitude { get; set; }
+    [Range(1, 5)][Display(Name = "Độ thân thiết")] public int? RelationshipStrength { get; set; }
+    /// <summary>Đã xóa dữ liệu cá nhân theo yêu cầu / chính sách lưu trữ</summary>
+    public DateTime? AnonymizedAt { get; set; }
+
     [Display(Name = "Được dùng cổng khách hàng")] public bool PortalEnabled { get; set; }
     [StringLength(500)] public string? PortalPasswordHash { get; set; }
     public DateTime? PortalLastLoginAt { get; set; }
@@ -297,6 +307,7 @@ public class Lead : IOwned, IBranchScoped
     [StringLength(500)][Display(Name = "Trang giới thiệu")] public string? Referrer { get; set; }
     /// <summary>Thời điểm người gửi đồng ý xử lý dữ liệu cá nhân (form website)</summary>
     [Display(Name = "Đồng ý xử lý dữ liệu")] public DateTime? ConsentAt { get; set; }
+    public DateTime? AnonymizedAt { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.Now;
 }

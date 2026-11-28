@@ -508,3 +508,36 @@ html[data-theme="dark"] .rc-dot { fill: #151f30; }
 html[data-theme="dark"] .rc-pie-bg { stroke: #1c2940; }
 html[data-theme="dark"] .rc-xlabels { color: #94a3b8; }
 @media print { .rc-pie, .rc-line { break-inside: avoid; } }
+
+/* ===== Bản đồ quan hệ: sơ đồ tổ chức người liên hệ ===== */
+.org-chart { overflow-x: auto; padding-bottom: 6px; }
+.org-chart ul { display: flex; justify-content: center; padding-top: 18px; position: relative; margin: 0; padding-left: 0; list-style: none; }
+.org-chart > ul { padding-top: 0; justify-content: flex-start; }
+.org-chart li { position: relative; padding: 18px 6px 0; text-align: center; list-style: none; }
+.org-chart li::before, .org-chart li::after { content: ""; position: absolute; top: 0; right: 50%; width: 50%; height: 18px; border-top: 1px solid var(--bs-border-color, #ccd); }
+.org-chart li::after { right: auto; left: 50%; border-left: 1px solid var(--bs-border-color, #ccd); }
+.org-chart li:only-child::before, .org-chart li:only-child::after { display: none; }
+.org-chart li:only-child { padding-top: 0; }
+.org-chart li:first-child::before, .org-chart li:last-child::after { border: 0 none; }
+.org-chart li:last-child::before { border-right: 1px solid var(--bs-border-color, #ccd); border-radius: 0 6px 0 0; }
+.org-chart li:first-child::after { border-radius: 6px 0 0 0; }
+.org-chart ul ul::before { content: ""; position: absolute; top: 0; left: 50%; height: 18px; border-left: 1px solid var(--bs-border-color, #ccd); }
+.org-chart > ul > li { padding-top: 0; }
+.org-chart > ul > li::before, .org-chart > ul > li::after { display: none; }
+.org-node { display: inline-block; min-width: 150px; max-width: 200px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--bs-border-color, #dde); border-left-width: 4px;
+    background: var(--bs-body-bg, #fff); color: inherit; text-decoration: none; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+.org-node:hover { box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+.org-node.att-success, .org-dot.att-success { border-left-color: #198754; } .org-node.att-danger, .org-dot.att-danger { border-left-color: #dc3545; }
+.org-node.att-secondary, .org-dot.att-secondary { border-left-color: #6c757d; } .org-node.att-light, .org-dot.att-light { border-left-color: #ced4da; }
+.org-dot { display: inline-block; width: 10px; height: 10px; border-left: 10px solid; vertical-align: middle; }
+.org-strength { display: flex; gap: 2px; justify-content: center; margin-top: 4px; }
+.org-strength span { width: 7px; height: 7px; border-radius: 50%; background: #dee2e6; } .org-strength span.on { background: var(--accent, #0d6efd); }
+/* Che thông tin liên hệ */
+.pii-masked { letter-spacing: .02em; }
+.pii-reveal { border: 0; background: none; padding: 0 0 0 4px; color: var(--bs-secondary-color, #6c757d); cursor: pointer; line-height: 1; }
+.pii-reveal:hover { color: var(--accent, #0d6efd); } .pii-reveal .ico { width: 13px; height: 13px; }
+/* Hành trình */
+.jstep { border: 1px solid var(--bs-border-color, #dde); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; background: var(--bs-body-bg, #fff); position: relative; }
+.jstep .jnum { position: absolute; left: -12px; top: 10px; width: 24px; height: 24px; border-radius: 50%; background: var(--accent, #0d6efd); color: #fff; font-size: 12px; display: flex; align-items: center; justify-content: center; }
+.jflow { padding-left: 14px; border-left: 2px dashed var(--bs-border-color, #ccd); margin-left: 10px; }
+.funnel-bar { height: 8px; border-radius: 4px; background: var(--accent, #0d6efd); }

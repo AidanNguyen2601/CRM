@@ -1,0 +1,85 @@
+@{
+    ViewData["Title"] = T("Gợi ý bán thêm");
+    var tab = (string)ViewBag.Tab;
+    var s = (LoyaltySettings)ViewBag.Settings;
+    var total = (decimal)ViewBag.Total;
+    var here = Context.Request.Path + Context.Request.QueryString;
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+}
+<ul class="nav nav-tabs mb-3">
+    <li class="nav-item"><a class="nav-link @(tab != "repurchase" ? "active" : "")" asp-route-tab="cross" asp-route-ownerId="@ViewBag.OwnerId">@Icon("trending") @T("Bán thêm / bán chéo")</a></li>
+    <li class="nav-item"><a class="nav-link @(tab == "repurchase" ? "active" : "")" asp-route-tab="repurchase" asp-route-ownerId="@ViewBag.OwnerId">@Icon("undo") @T("Khách quá chu kỳ mua lại")</a></li>
+</ul>
+<form method="get" class="toolbar align-items-end">
+    <input type="hidden" name="tab" value="@tab" />
+    @if (ViewBag.Owners != null)
+    {
+        <div><label class="form-label small mb-1">@T("Phụ trách")</label><select name="ownerId" class="form-select" asp-items="ViewBag.Owners"><option value="">@T("-- Tất cả --")</option></select></div>
+    }
+    <div><label class="form-label small mb-1">@T("Ngành nghề")</label><select name="industry" class="form-select"><option value="">@T("-- Tất cả --")</option>
+        @foreach (string i in ViewBag.Industries) { <option value="@i" selected="@(i == (string?)ViewBag.Industry)">@i</option> }</select></div>
+    @if (tab != "repurchase")
+    {
+        <div><label class="form-label small mb-1">@T("Sản phẩm")</label><select name="productId" class="form-select" asp-items="ViewBag.Products"><option value="">@T("-- Tất cả --")</option></select></div>
+        <div><label class="form-label small mb-1">@T("Điểm phù hợp từ")</label><input name="minScore" type="number" min="10" max="90" step="5" value="@ViewBag.MinScore" class="form-control" style="width:110px" /></div>
+    }
+    <button class="btn btn-outline-secondary">@T("Lọc")</button>
+    <div class="ms-auto text-end"><div class="small text-muted">@T("Giá trị tiềm năng")</div><div class="fs-5 fw-semibold">@total.ToShortMoney()</div></div>
+</form>
+@if (tab == "repurchase")
+{
+    var rows = (List<CRM.Web.Controllers.UpsellController.RepRow>)ViewBag.Rep;
+    <div class="card"><div class="card-body p-0 table-responsive"><table class="table table-hover mb-0 align-middle">
+        <thead><tr><th>@T("Khách hàng")</th><th>@T("Hạng")</th><th class="text-end">@T("Số lần mua")</th><th class="text-end">@T("Chu kỳ TB (ngày)")</th><th>@T("Lần mua gần nhất")</th><th class="money">@T("Giá trị đơn TB")</th><th>@T("Phụ trách")</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var r in rows)
+        {
+            var t = s.TierById(r.Customer.LoyaltyTierId);
+            <tr>
+                <td><a asp-controller="Customers" asp-action="Details" asp-route-id="@r.Customer.Id" class="fw-semibold">@r.Customer.Name</a><div class="small text-muted">@r.Customer.Industry</div></td>
+                <td>@if (t != null) { <span class="badge" style="background:@t.Color;color:#fff">@t.Label</span> }</td>
+                <td class="text-end">@r.Suggestion.Purchases</td>
+                <td class="text-end">@r.Suggestion.AvgIntervalDays</td>
+                <td>@r.Suggestion.LastPurchase.ToDate() <div class="small text-danger">@T("đã {0} ngày", r.Suggestion.DaysSinceLast)</div></td>
+                <td class="money">@r.Suggestion.AvgOrderValue.ToMoney()</td>
+                <td class="small">@r.Customer.Owner?.FullName</td>
+                <td class="text-end text-nowrap">
+                    <form asp-action="CreateOpportunity" method="post" class="d-inline"><input type="hidden" name="customerId" value="@r.Customer.Id" /><button class="btn btn-sm btn-primary">@T("Tạo cơ hội")</button></form>
+                    <form asp-action="Dismiss" method="post" class="d-inline"><input type="hidden" name="customerId" value="@r.Customer.Id" /><input type="hidden" name="returnUrl" value="@here" /><button class="btn btn-sm btn-outline-secondary">@T("Bỏ qua")</button></form>
+                </td>
+            </tr>
+        }
+        @if (!rows.Any()) { <tr><td colspan="8" class="text-muted p-3">@T("Không có khách quá chu kỳ mua lại (cần ít nhất 3 lần mua có hoá đơn).")</td></tr> }
+        </tbody>
+    </table></div></div>
+}
+else
+{
+    var rows = (List<CRM.Web.Controllers.UpsellController.Row>)ViewBag.Rows;
+    <div class="card"><div class="card-body p-0 table-responsive"><table class="table table-hover mb-0 align-middle">
+        <thead><tr><th>@T("Khách hàng")</th><th>@T("Sản phẩm gợi ý")</th><th style="min-width:140px">@T("Điểm phù hợp")</th><th>@T("Lý do")</th><th class="money">@T("Giá trị ước tính")</th><th>@T("Phụ trách")</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var r in rows)
+        {
+            var t = s.TierById(r.Customer.LoyaltyTierId);
+            <tr>
+                <td><a asp-controller="Customers" asp-action="Details" asp-route-id="@r.Customer.Id" class="fw-semibold">@r.Customer.Name</a>
+                    <div class="small text-muted">@r.Customer.Industry @if (t != null) { <span class="badge ms-1" style="background:@t.Color;color:#fff">@t.Label</span> }
+                        @if (r.Customer.HealthScore.HasValue) { <span class="badge ms-1 text-bg-@CustomerHealth.LevelCss(CustomerHealth.LevelOf(r.Customer.HealthScore.Value))" title="@T("Điểm sức khoẻ")">@r.Customer.HealthScore</span> }</div></td>
+                <td>@r.Suggestion.ProductName<div class="small text-muted">@r.Suggestion.ProductCode</div></td>
+                <td><div class="kpi-bar mt-0"><div style="width:@r.Suggestion.Score.ToString(inv)%; background:var(--accent)"></div></div><div class="small">@r.Suggestion.Score/100</div></td>
+                <td class="small">@foreach (var why in r.Suggestion.Reasons) { <div>@why</div> }
+                    @if (t is { DiscountPercent: > 0 }) { <div class="text-muted">@T("Hạng {0}: chiết khấu gợi ý {1}%", t.Label, t.DiscountPercent.ToString("0.##"))</div> }</td>
+                <td class="money">@r.Suggestion.EstimatedValue.ToMoney()</td>
+                <td class="small">@r.Customer.Owner?.FullName</td>
+                <td class="text-end text-nowrap">
+                    <form asp-action="CreateOpportunity" method="post" class="d-inline"><input type="hidden" name="customerId" value="@r.Customer.Id" /><input type="hidden" name="productId" value="@r.Suggestion.ProductId" /><button class="btn btn-sm btn-primary">@T("Tạo cơ hội")</button></form>
+                    <form asp-action="Dismiss" method="post" class="d-inline"><input type="hidden" name="customerId" value="@r.Customer.Id" /><input type="hidden" name="productId" value="@r.Suggestion.ProductId" /><input type="hidden" name="returnUrl" value="@here" /><button class="btn btn-sm btn-outline-secondary">@T("Bỏ qua")</button></form>
+                </td>
+            </tr>
+        }
+        @if (!rows.Any()) { <tr><td colspan="7" class="text-muted p-3">@T("Chưa có gợi ý. Gợi ý dựa trên dòng hàng của hợp đồng đã ký / hoá đơn đã phát hành – cần ít nhất 3 khách đã mua.")</td></tr> }
+        </tbody>
+    </table></div></div>
+    <div class="small text-muted mt-2">@T("Điểm phù hợp kết hợp: tỷ lệ khách mua sản phẩm khách đang dùng cũng mua sản phẩm gợi ý, và mức phổ biến trong khách cùng ngành. Gợi ý đã tạo cơ hội hoặc bỏ qua được ẩn 180 ngày. Số liệu cập nhật 15 phút một lần.")</div>
+}

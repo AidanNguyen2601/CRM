@@ -245,7 +245,13 @@ public class EmailsController : CrmControllerBase
         var me = await Db.Users.AsNoTracking().FirstAsync(u => u.Id == CurrentUserId);
         var s = await _mail.SettingsAsync();
         var n = 0;
-        foreach (var mem in members.Where(m => !queued.Contains(m.Id)))
+        // Bảo vệ dữ liệu cá nhân: bỏ người đã rút đồng ý nhận email tiếp thị (hoặc chưa đồng ý khi bắt buộc đồng ý rõ ràng)
+        var privacy = await HttpContext.RequestServices.GetRequiredService<PrivacyService>().SettingsAsync();
+        static string Subj(CampaignMember m) => (m.ContactId != null ? nameof(Contact) : m.LeadId != null ? nameof(Lead) : nameof(Customer)) + ":" + (m.ContactId ?? m.LeadId ?? m.CustomerId ?? 0);
+        var blocked = await HttpContext.RequestServices.GetRequiredService<ConsentService>().BlockedForEmailMarketingAsync(
+            members.Select(m => { var k = Subj(m).Split(':'); return new ConsentService.Target(k[0], int.Parse(k[1]), m.Email); }), privacy.RequireMarketingConsent);
+        var skippedConsent = members.Count(m => blocked.Contains(Subj(m)));
+        foreach (var mem in members.Where(m => !queued.Contains(m.Id) && !blocked.Contains(Subj(m))))
         {
             var unsub = EmailService.Absolute(s, Url.Action(nameof(Unsubscribe), new { t = _unsub.Protect(mem.Id.ToString()) }));
             var vars = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
@@ -259,7 +265,8 @@ public class EmailsController : CrmControllerBase
             n++;
         }
         await Db.SaveChangesAsync();
-        TempData[n > 0 ? "Success" : "Error"] = n > 0 ? I18n.T("Đã đưa {0} email vào hàng đợi gửi.", n) : I18n.T("Không có đối tượng nào có email để gửi.");
+        TempData[n > 0 ? "Success" : "Error"] = (n > 0 ? I18n.T("Đã đưa {0} email vào hàng đợi gửi.", n) : I18n.T("Không có đối tượng nào có email để gửi."))
+            + (skippedConsent > 0 ? " " + I18n.T("Bỏ qua {0} người đã rút đồng ý / chưa đồng ý nhận email tiếp thị.", skippedConsent) : "");
         return RedirectToAction("Details", "Campaigns", new { id = vm.CampaignId });
     }
 
@@ -289,6 +296,8 @@ public class EmailsController : CrmControllerBase
         mem.Status = CampaignMemberStatus.Unsubscribed;
         mem.LastContactAt = DateTime.Now;
         mem.Note = Cut(((mem.Note ?? "") + " " + I18n.T("[Tự từ chối nhận tin qua email {0}]", DateTime.Now.ToDateTime())).Trim(), 500);
+        ConsentService.Add(Db, mem.ContactId != null ? nameof(Contact) : mem.LeadId != null ? nameof(Lead) : nameof(Customer), mem.ContactId ?? mem.LeadId ?? mem.CustomerId ?? 0,
+            mem.Email, ConsentPurpose.EmailMarketing, false, ConsentSource.Unsubscribe, I18n.T("Bấm \"Từ chối nhận tin\" trong email chiến dịch #{0}", mem.CampaignId), null, HttpContext.Connection.RemoteIpAddress?.ToString());
         await Db.SaveChangesAsync();
         return View("Unsubscribe", true);
     }

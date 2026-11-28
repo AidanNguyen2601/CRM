@@ -1,0 +1,83 @@
+@{
+    ViewData["Title"] = T("Bảo vệ dữ liệu cá nhân");
+    var requests = (List<DataSubjectRequest>)ViewBag.Requests;
+    var consents = (Dictionary<ConsentPurpose, (int Granted, int Withdrawn)>)ViewBag.Consents;
+    var access = (List<AuditLog>)ViewBag.Access;
+    var s = (PrivacySettings)ViewBag.Settings;
+    var status = (string?)ViewBag.Status;
+}
+<div class="toolbar">
+    <a class="btn btn-primary" asp-action="NewRequest">@Icon("plus") @T("Tiếp nhận yêu cầu")</a>
+    @if (User.IsInRole(AppRoles.Admin)) { <a class="btn btn-outline-secondary ms-auto" asp-action="Settings">@Icon("panel") @T("Cấu hình")</a> }
+</div>
+<div class="row g-3 mb-3">
+    <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><div class="small text-muted">@T("Yêu cầu đang xử lý")</div>
+        <div class="fs-3 fw-semibold">@ViewBag.OpenCount</div>@if ((int)ViewBag.OverdueCount > 0) { <div class="small text-danger">@T("{0} quá hạn", ViewBag.OverdueCount)</div> }</div></div></div>
+    <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><div class="small text-muted">@T("Đã ẩn danh hoá")</div><div class="fs-3 fw-semibold">@ViewBag.Anonymized</div>
+        <div class="small text-muted">@T("liên hệ, lead, khách hàng")</div></div></div></div>
+    <div class="col-lg-6"><div class="card h-100"><div class="card-body small">
+        <div class="fw-semibold mb-1">@T("Đang áp dụng")</div>
+        <div>@(s.MaskEnabled ? T("Che SĐT / email với vai trò không được phép (bấm \"Hiện\" có ghi nhật ký)") : T("Không che SĐT / email"))</div>
+        <div>@(s.RequireMarketingConsent ? T("Chỉ gửi email tiếp thị cho người đã đồng ý rõ ràng") : T("Gửi email tiếp thị cho mọi người trừ người đã từ chối"))</div>
+        <div>@(s.RetentionEnabled ? T("Tự ẩn danh hoá lead không chuyển đổi sau {0} tháng", s.LeadRetentionMonths) : T("Chưa bật chính sách lưu trữ tự động"))</div>
+        <div>@T("Hạn xử lý yêu cầu của chủ thể: {0} ngày", s.DsrDueDays)</div>
+    </div></div></div>
+</div>
+<div class="row g-3">
+    <div class="col-xl-8">
+        <div class="card"><div class="card-header d-flex align-items-center gap-2">@Icon("badge") @T("Yêu cầu của chủ thể dữ liệu")
+            <div class="ms-auto btn-group btn-group-sm">
+                <a class="btn @(status == "open" ? "btn-primary" : "btn-outline-primary")" asp-route-status="open">@T("Đang xử lý")</a>
+                <a class="btn @(status != "open" ? "btn-primary" : "btn-outline-primary")" asp-route-status="all">@T("Tất cả")</a></div></div>
+            <div class="card-body p-0 table-responsive"><table class="table table-hover mb-0 align-middle">
+                <thead><tr><th>@T("Số")</th><th>@T("Người yêu cầu")</th><th>@T("Loại yêu cầu")</th><th>@T("Hạn xử lý")</th><th>@T("Trạng thái")</th><th>@T("Người xử lý")</th></tr></thead>
+                <tbody>
+                @foreach (var r in requests)
+                {
+                    var open = r.Status is DsrStatus.New or DsrStatus.InProgress;
+                    <tr>
+                        <td><a asp-action="Request" asp-route-id="@r.Id" class="fw-semibold">@r.Number</a></td>
+                        <td>@r.RequesterName<div class="small text-muted">@r.Channel</div></td>
+                        <td class="small">@r.Type.GetDisplayName()</td>
+                        <td class="small text-nowrap @(open && r.DueAt < DateTime.Now ? "text-danger fw-semibold" : "")">@r.DueAt.ToDateTime()</td>
+                        <td><span class="badge @(r.Status switch { DsrStatus.Completed => "text-bg-success", DsrStatus.Rejected => "text-bg-secondary", DsrStatus.InProgress => "text-bg-primary", _ => "text-bg-warning" })">@r.Status.GetDisplayName()</span></td>
+                        <td class="small">@r.AssignedTo?.FullName</td>
+                    </tr>
+                }
+                @if (!requests.Any()) { <tr><td colspan="6" class="text-muted p-3">@T("Không có yêu cầu.")</td></tr> }
+                </tbody>
+            </table></div>
+        </div>
+        <div class="card mt-3"><div class="card-header">@Icon("clock") @T("Nhật ký truy xuất dữ liệu gần đây")</div>
+            <div class="card-body p-0 table-responsive"><table class="table table-sm mb-0 small align-middle">
+                <thead><tr><th>@T("Thời điểm")</th><th>@T("Người thực hiện")</th><th>@T("Hành động")</th><th>@T("Nội dung")</th></tr></thead>
+                <tbody>
+                @foreach (var a in access)
+                {
+                    var ch = AuditTrail.Parse(a.Changes);
+                    <tr><td class="text-nowrap">@a.At.ToDateTime()</td><td>@a.UserName<div class="text-muted">@a.Ip</div></td>
+                        <td><span class="badge @AuditTrail.ActionCss(a.Action)">@AuditTrail.ActionLabel(a.Action)</span></td>
+                        <td>@a.Title @if (ch.Any()) { <div class="text-muted">@string.Join(" · ", ch.Select(c => $"{c.f}: {c.n}"))</div> }</td></tr>
+                }
+                @if (!access.Any()) { <tr><td colspan="4" class="text-muted p-3">@T("Chưa có truy xuất nào được ghi nhận.")</td></tr> }
+                </tbody>
+            </table></div>
+            <div class="card-footer small"><a asp-controller="Audit" asp-action="Index" asp-route-type="@DataAccessLog.Type">@T("Xem toàn bộ trong Nhật ký thay đổi →")</a></div>
+        </div>
+    </div>
+    <div class="col-xl-4">
+        <div class="card"><div class="card-header">@Icon("check") @T("Đồng ý theo mục đích")</div>
+            <ul class="list-group list-group-flush small">
+                @foreach (ConsentPurpose p in Enum.GetValues(typeof(ConsentPurpose)))
+                {
+                    var c = consents.GetValueOrDefault(p);
+                    <li class="list-group-item d-flex"><span>@p.GetDisplayName()</span><span class="ms-auto"><span class="text-success">@c.Granted @T("đồng ý")</span> · <span class="text-danger">@c.Withdrawn @T("từ chối")</span></span></li>
+                }
+            </ul>
+            <div class="card-footer small text-muted">@T("Ghi nhận đồng ý trên trang khách hàng, người liên hệ, lead; form website và API tự ghi. Bấm \"Từ chối nhận tin\" trong email tự ghi rút đồng ý.")</div>
+        </div>
+        <div class="card mt-3"><div class="card-body small text-muted">
+            @T("Dữ liệu cá nhân chỉ được ẩn danh hoá – chứng từ kế toán (hợp đồng, hoá đơn, phiếu thu) được giữ theo thời hạn lưu trữ của pháp luật kế toán. Mỗi lần xuất file, xem thông tin bị che, xuất dữ liệu chủ thể đều được ghi nhật ký.")
+        </div></div>
+    </div>
+</div>

@@ -650,6 +650,246 @@ public static class SchemaUpgrader
             END
             """;
 
+        // ---------- Tích hợp: khóa API + webhook ----------
+        yield return """
+            IF OBJECT_ID(N'[dbo].[ApiKeys]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[ApiKeys] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_ApiKeys] PRIMARY KEY,
+                    [Name] nvarchar(100) NOT NULL,
+                    [Prefix] nvarchar(20) NOT NULL,
+                    [KeyHash] nvarchar(64) NOT NULL,
+                    [UserId] int NOT NULL CONSTRAINT [FK_ApiKeys_Users_UserId] REFERENCES [dbo].[Users] ([Id]),
+                    [CanWrite] bit NOT NULL,
+                    [IsActive] bit NOT NULL,
+                    [ExpiresAt] datetime2 NULL,
+                    [LastUsedAt] datetime2 NULL,
+                    [LastUsedIp] nvarchar(50) NULL,
+                    [UsageCount] bigint NOT NULL,
+                    [CreatedById] int NULL,
+                    [CreatedAt] datetime2 NOT NULL
+                );
+                CREATE UNIQUE INDEX [IX_ApiKeys_KeyHash] ON [dbo].[ApiKeys] ([KeyHash]);
+                CREATE INDEX [IX_ApiKeys_UserId] ON [dbo].[ApiKeys] ([UserId]);
+            END
+            IF OBJECT_ID(N'[dbo].[WebhookSubscriptions]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[WebhookSubscriptions] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_WebhookSubscriptions] PRIMARY KEY,
+                    [Name] nvarchar(100) NOT NULL,
+                    [Url] nvarchar(500) NOT NULL,
+                    [Secret] nvarchar(1000) NOT NULL,
+                    [Events] nvarchar(1000) NOT NULL,
+                    [IsActive] bit NOT NULL,
+                    [FailCount] int NOT NULL,
+                    [LastSuccessAt] datetime2 NULL,
+                    [LastFailureAt] datetime2 NULL,
+                    [LastError] nvarchar(500) NULL,
+                    [CreatedById] int NULL,
+                    [CreatedAt] datetime2 NOT NULL
+                );
+            END
+            IF OBJECT_ID(N'[dbo].[WebhookDeliveries]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[WebhookDeliveries] (
+                    [Id] bigint IDENTITY(1,1) NOT NULL CONSTRAINT [PK_WebhookDeliveries] PRIMARY KEY,
+                    [SubscriptionId] int NOT NULL CONSTRAINT [FK_WebhookDeliveries_WebhookSubscriptions_SubscriptionId] REFERENCES [dbo].[WebhookSubscriptions] ([Id]),
+                    [Event] nvarchar(60) NOT NULL,
+                    [EntityType] nvarchar(30) NULL,
+                    [EntityId] int NULL,
+                    [Payload] nvarchar(max) NOT NULL,
+                    [Status] int NOT NULL,
+                    [Attempts] int NOT NULL,
+                    [NextAttemptAt] datetime2 NULL,
+                    [ResponseCode] int NULL,
+                    [ResponseBody] nvarchar(1000) NULL,
+                    [Error] nvarchar(500) NULL,
+                    [CreatedAt] datetime2 NOT NULL,
+                    [DeliveredAt] datetime2 NULL
+                );
+                CREATE INDEX [IX_WebhookDeliveries_Status_NextAttemptAt] ON [dbo].[WebhookDeliveries] ([Status], [NextAttemptAt]);
+                CREATE INDEX [IX_WebhookDeliveries_SubscriptionId_CreatedAt] ON [dbo].[WebhookDeliveries] ([SubscriptionId], [CreatedAt]);
+            END
+            """;
+
+        // ---------- Bảo vệ dữ liệu cá nhân: đồng ý, yêu cầu của chủ thể, ẩn danh hoá ----------
+        yield return """
+            IF OBJECT_ID(N'[dbo].[ConsentRecords]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[ConsentRecords] (
+                    [Id] bigint IDENTITY(1,1) NOT NULL CONSTRAINT [PK_ConsentRecords] PRIMARY KEY,
+                    [SubjectType] nvarchar(20) NOT NULL,
+                    [SubjectId] int NOT NULL,
+                    [Email] nvarchar(150) NULL,
+                    [Purpose] int NOT NULL,
+                    [Granted] bit NOT NULL,
+                    [Source] int NOT NULL,
+                    [Evidence] nvarchar(500) NULL,
+                    [Ip] nvarchar(50) NULL,
+                    [RecordedById] int NULL,
+                    [RecordedAt] datetime2 NOT NULL
+                );
+                CREATE INDEX [IX_ConsentRecords_SubjectType_SubjectId_Purpose] ON [dbo].[ConsentRecords] ([SubjectType], [SubjectId], [Purpose]);
+                CREATE INDEX [IX_ConsentRecords_Email] ON [dbo].[ConsentRecords] ([Email]);
+            END
+            IF OBJECT_ID(N'[dbo].[DataSubjectRequests]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[DataSubjectRequests] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_DataSubjectRequests] PRIMARY KEY,
+                    [Number] nvarchar(30) NOT NULL,
+                    [Type] int NOT NULL,
+                    [Status] int NOT NULL,
+                    [SubjectType] nvarchar(20) NULL,
+                    [SubjectId] int NULL,
+                    [RequesterName] nvarchar(200) NOT NULL,
+                    [RequesterEmail] nvarchar(150) NULL,
+                    [RequesterPhone] nvarchar(20) NULL,
+                    [Channel] nvarchar(50) NULL,
+                    [Details] nvarchar(2000) NULL,
+                    [ReceivedAt] datetime2 NOT NULL,
+                    [DueAt] datetime2 NOT NULL,
+                    [AssignedToId] int NULL CONSTRAINT [FK_DataSubjectRequests_Users_AssignedToId] REFERENCES [dbo].[Users] ([Id]),
+                    [Resolution] nvarchar(2000) NULL,
+                    [CompletedAt] datetime2 NULL,
+                    [CreatedById] int NULL,
+                    [CreatedAt] datetime2 NOT NULL
+                );
+                CREATE UNIQUE INDEX [IX_DataSubjectRequests_Number] ON [dbo].[DataSubjectRequests] ([Number]);
+                CREATE INDEX [IX_DataSubjectRequests_Status_DueAt] ON [dbo].[DataSubjectRequests] ([Status], [DueAt]);
+                CREATE INDEX [IX_DataSubjectRequests_AssignedToId] ON [dbo].[DataSubjectRequests] ([AssignedToId]);
+            END
+            IF COL_LENGTH(N'dbo.Contacts', N'AnonymizedAt') IS NULL
+                ALTER TABLE [dbo].[Contacts] ADD [AnonymizedAt] datetime2 NULL;
+            IF COL_LENGTH(N'dbo.Leads', N'AnonymizedAt') IS NULL
+                ALTER TABLE [dbo].[Leads] ADD [AnonymizedAt] datetime2 NULL;
+            IF COL_LENGTH(N'dbo.Customers', N'AnonymizedAt') IS NULL
+                ALTER TABLE [dbo].[Customers] ADD [AnonymizedAt] datetime2 NULL;
+            """;
+
+        // ---------- Bản đồ quan hệ: sơ đồ tổ chức người liên hệ + hội đồng mua hàng ----------
+        yield return """
+            IF COL_LENGTH(N'dbo.Contacts', N'ReportsToId') IS NULL
+            BEGIN
+                ALTER TABLE [dbo].[Contacts] ADD
+                    [ReportsToId] int NULL CONSTRAINT [FK_Contacts_Contacts_ReportsToId] REFERENCES [dbo].[Contacts] ([Id]),
+                    [BuyingRole] int NULL,
+                    [Attitude] int NULL,
+                    [RelationshipStrength] int NULL;
+                EXEC(N'CREATE INDEX [IX_Contacts_ReportsToId] ON [dbo].[Contacts] ([ReportsToId])');
+            END
+            IF OBJECT_ID(N'[dbo].[OpportunityContacts]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[OpportunityContacts] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_OpportunityContacts] PRIMARY KEY,
+                    [OpportunityId] int NOT NULL CONSTRAINT [FK_OpportunityContacts_Opportunities_OpportunityId] REFERENCES [dbo].[Opportunities] ([Id]),
+                    [ContactId] int NOT NULL CONSTRAINT [FK_OpportunityContacts_Contacts_ContactId] REFERENCES [dbo].[Contacts] ([Id]),
+                    [Role] int NOT NULL,
+                    [Attitude] int NOT NULL,
+                    [Influence] int NOT NULL,
+                    [Notes] nvarchar(300) NULL,
+                    [CreatedAt] datetime2 NOT NULL
+                );
+                CREATE UNIQUE INDEX [IX_OpportunityContacts_OpportunityId_ContactId] ON [dbo].[OpportunityContacts] ([OpportunityId], [ContactId]);
+                CREATE INDEX [IX_OpportunityContacts_ContactId] ON [dbo].[OpportunityContacts] ([ContactId]);
+            END
+            """;
+
+        // ---------- Hành trình khách hàng tự động + theo dõi mở / bấm email ----------
+        yield return """
+            IF COL_LENGTH(N'dbo.EmailMessages', N'OpenedAt') IS NULL
+                ALTER TABLE [dbo].[EmailMessages] ADD [OpenedAt] datetime2 NULL, [ClickedAt] datetime2 NULL;
+            IF OBJECT_ID(N'[dbo].[Journeys]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[Journeys] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_Journeys] PRIMARY KEY,
+                    [Name] nvarchar(150) NOT NULL,
+                    [Description] nvarchar(500) NULL,
+                    [Status] int NOT NULL,
+                    [Entry] int NOT NULL,
+                    [EntryDays] int NOT NULL,
+                    [SegmentJson] nvarchar(max) NULL,
+                    [AllowReentry] bit NOT NULL,
+                    [ReentryDays] int NOT NULL,
+                    [ExitOnConversion] bit NOT NULL,
+                    [ActivatedAt] datetime2 NULL,
+                    [CreatedById] int NULL,
+                    [CreatedAt] datetime2 NOT NULL,
+                    [UpdatedAt] datetime2 NULL
+                );
+            END
+            IF OBJECT_ID(N'[dbo].[JourneySteps]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[JourneySteps] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_JourneySteps] PRIMARY KEY,
+                    [JourneyId] int NOT NULL CONSTRAINT [FK_JourneySteps_Journeys_JourneyId] REFERENCES [dbo].[Journeys] ([Id]),
+                    [Position] int NOT NULL,
+                    [Type] int NOT NULL,
+                    [Subject] nvarchar(300) NULL,
+                    [Body] nvarchar(max) NULL,
+                    [WaitDays] int NOT NULL,
+                    [WaitHours] int NOT NULL,
+                    [Condition] int NULL,
+                    [ConditionValue] int NULL,
+                    [ElseGoto] int NULL,
+                    [TaskTitle] nvarchar(200) NULL,
+                    [TaskDueDays] int NOT NULL,
+                    [TagId] int NULL
+                );
+                CREATE INDEX [IX_JourneySteps_JourneyId_Position] ON [dbo].[JourneySteps] ([JourneyId], [Position]);
+            END
+            IF OBJECT_ID(N'[dbo].[JourneyEnrollments]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[JourneyEnrollments] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_JourneyEnrollments] PRIMARY KEY,
+                    [JourneyId] int NOT NULL CONSTRAINT [FK_JourneyEnrollments_Journeys_JourneyId] REFERENCES [dbo].[Journeys] ([Id]),
+                    [SubjectType] nvarchar(20) NOT NULL,
+                    [SubjectId] int NOT NULL,
+                    [CustomerId] int NULL,
+                    [Status] int NOT NULL,
+                    [StepPosition] int NOT NULL,
+                    [NextRunAt] datetime2 NULL,
+                    [LastEmailId] int NULL,
+                    [EnrolledAt] datetime2 NOT NULL,
+                    [FinishedAt] datetime2 NULL,
+                    [ExitReason] nvarchar(200) NULL
+                );
+                CREATE INDEX [IX_JourneyEnrollments_Status_NextRunAt] ON [dbo].[JourneyEnrollments] ([Status], [NextRunAt]);
+                CREATE INDEX [IX_JourneyEnrollments_JourneyId_SubjectType_SubjectId] ON [dbo].[JourneyEnrollments] ([JourneyId], [SubjectType], [SubjectId]);
+            END
+            IF OBJECT_ID(N'[dbo].[JourneyLogs]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[JourneyLogs] (
+                    [Id] bigint IDENTITY(1,1) NOT NULL CONSTRAINT [PK_JourneyLogs] PRIMARY KEY,
+                    [EnrollmentId] int NOT NULL,
+                    [JourneyId] int NOT NULL,
+                    [StepId] int NULL,
+                    [StepType] int NULL,
+                    [EmailMessageId] int NULL,
+                    [Note] nvarchar(300) NULL,
+                    [At] datetime2 NOT NULL
+                );
+                CREATE INDEX [IX_JourneyLogs_JourneyId_StepId] ON [dbo].[JourneyLogs] ([JourneyId], [StepId]);
+                CREATE INDEX [IX_JourneyLogs_EnrollmentId] ON [dbo].[JourneyLogs] ([EnrollmentId]);
+            END
+            """;
+
+        // ---------- Gợi ý bán thêm: gợi ý đã xử lý ----------
+        yield return """
+            IF OBJECT_ID(N'[dbo].[UpsellActions]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[UpsellActions] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_UpsellActions] PRIMARY KEY,
+                    [CustomerId] int NOT NULL,
+                    [ProductId] int NULL,
+                    [Action] int NOT NULL,
+                    [OpportunityId] int NULL,
+                    [ById] int NULL,
+                    [At] datetime2 NOT NULL
+                );
+                CREATE INDEX [IX_UpsellActions_CustomerId_ProductId] ON [dbo].[UpsellActions] ([CustomerId], [ProductId]);
+            END
+            """;
+
         // ---------- Khách hàng thân thiết: điểm thưởng ----------
         yield return """
             IF COL_LENGTH(N'dbo.Customers', N'LoyaltyPoints') IS NULL

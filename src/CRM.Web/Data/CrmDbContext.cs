@@ -69,6 +69,17 @@ public class CrmDbContext : DbContext
     public DbSet<KbArticle> KbArticles => Set<KbArticle>();
     public DbSet<SlaPolicy> SlaPolicies => Set<SlaPolicy>();
     public DbSet<LoyaltyTransaction> LoyaltyTransactions => Set<LoyaltyTransaction>();
+    public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
+    public DbSet<WebhookSubscription> WebhookSubscriptions => Set<WebhookSubscription>();
+    public DbSet<WebhookDelivery> WebhookDeliveries => Set<WebhookDelivery>();
+    public DbSet<ConsentRecord> ConsentRecords => Set<ConsentRecord>();
+    public DbSet<DataSubjectRequest> DataSubjectRequests => Set<DataSubjectRequest>();
+    public DbSet<OpportunityContact> OpportunityContacts => Set<OpportunityContact>();
+    public DbSet<Journey> Journeys => Set<Journey>();
+    public DbSet<JourneyStep> JourneySteps => Set<JourneyStep>();
+    public DbSet<JourneyEnrollment> JourneyEnrollments => Set<JourneyEnrollment>();
+    public DbSet<JourneyLog> JourneyLogs => Set<JourneyLog>();
+    public DbSet<UpsellAction> UpsellActions => Set<UpsellAction>();
     public DbSet<WebForm> WebForms => Set<WebForm>();
     public DbSet<InboundMessage> InboundMessages => Set<InboundMessage>();
     public DbSet<NpsSurvey> NpsSurveys => Set<NpsSurvey>();
@@ -193,6 +204,28 @@ public class CrmDbContext : DbContext
         modelBuilder.Entity<LoyaltyTransaction>().HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<LoyaltyTransaction>().HasIndex(x => new { x.CustomerId, x.CreatedAt });
         modelBuilder.Entity<LoyaltyTransaction>().HasIndex(x => x.PaymentId);
+        modelBuilder.Entity<ApiKey>().HasIndex(x => x.KeyHash).IsUnique();
+        modelBuilder.Entity<ApiKey>().HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId);
+        modelBuilder.Entity<WebhookDelivery>().HasOne(x => x.Subscription).WithMany().HasForeignKey(x => x.SubscriptionId);
+        modelBuilder.Entity<WebhookDelivery>().HasIndex(x => new { x.Status, x.NextAttemptAt });
+        modelBuilder.Entity<WebhookDelivery>().HasIndex(x => new { x.SubscriptionId, x.CreatedAt });
+        modelBuilder.Entity<ConsentRecord>().HasIndex(x => new { x.SubjectType, x.SubjectId, x.Purpose });
+        modelBuilder.Entity<ConsentRecord>().HasIndex(x => x.Email);
+        modelBuilder.Entity<DataSubjectRequest>().HasIndex(x => x.Number).IsUnique();
+        modelBuilder.Entity<DataSubjectRequest>().HasIndex(x => new { x.Status, x.DueAt });
+        modelBuilder.Entity<DataSubjectRequest>().HasOne(x => x.AssignedTo).WithMany().HasForeignKey(x => x.AssignedToId);
+        modelBuilder.Entity<Contact>().HasOne(x => x.ReportsTo).WithMany().HasForeignKey(x => x.ReportsToId);
+        modelBuilder.Entity<OpportunityContact>().HasOne(x => x.Opportunity).WithMany().HasForeignKey(x => x.OpportunityId);
+        modelBuilder.Entity<OpportunityContact>().HasOne(x => x.Contact).WithMany().HasForeignKey(x => x.ContactId);
+        modelBuilder.Entity<OpportunityContact>().HasIndex(x => new { x.OpportunityId, x.ContactId }).IsUnique();
+        modelBuilder.Entity<JourneyStep>().HasOne(x => x.Journey).WithMany(j => j.Steps).HasForeignKey(x => x.JourneyId);
+        modelBuilder.Entity<JourneyStep>().HasIndex(x => new { x.JourneyId, x.Position });
+        modelBuilder.Entity<JourneyEnrollment>().HasOne(x => x.Journey).WithMany().HasForeignKey(x => x.JourneyId);
+        modelBuilder.Entity<JourneyEnrollment>().HasIndex(x => new { x.Status, x.NextRunAt });
+        modelBuilder.Entity<JourneyEnrollment>().HasIndex(x => new { x.JourneyId, x.SubjectType, x.SubjectId });
+        modelBuilder.Entity<JourneyLog>().HasIndex(x => new { x.JourneyId, x.StepId });
+        modelBuilder.Entity<JourneyLog>().HasIndex(x => x.EnrollmentId);
+        modelBuilder.Entity<UpsellAction>().HasIndex(x => new { x.CustomerId, x.ProductId });
 
         // ---- Kế hoạch bán hàng ----
         modelBuilder.Entity<SalesPlan>().HasIndex(x => x.Number).IsUnique();
@@ -236,10 +269,12 @@ public class CrmDbContext : DbContext
         SlaEngine.ApplyAsync(this).GetAwaiter().GetResult();
         var customerMoved = CustomerBranchChanged();
         var events = SuppressAudit ? null : AutomationService.Collect(this);
+        var hooks = SuppressAudit ? null : WebhookEvents.Collect(this);
         var audit = SuppressAudit ? null : AuditTrail.Collect(this);
         var n = base.SaveChanges(acceptAllChangesOnSuccess);
         if (events is { Count: > 0 }) PendingEvents.AddRange(events);
         if (audit is { Count: > 0 }) { AuditLogs.AddRange(AuditTrail.Build(audit, Actor)); base.SaveChanges(acceptAllChangesOnSuccess); }
+        if (hooks is { Count: > 0 } && WebhookEvents.Enqueue(this, hooks) > 0) base.SaveChanges(acceptAllChangesOnSuccess);
         if (customerMoved) SyncTicketBranchesAsync().GetAwaiter().GetResult();
         return n;
     }
@@ -251,10 +286,12 @@ public class CrmDbContext : DbContext
         var customerMoved = CustomerBranchChanged();
         // Nhật ký: thu thập trước khi lưu (giá trị cũ), ghi sau khi lưu (đã có Id của bản ghi mới)
         var events = SuppressAudit ? null : AutomationService.Collect(this);
+        var hooks = SuppressAudit ? null : WebhookEvents.Collect(this);
         var audit = SuppressAudit ? null : AuditTrail.Collect(this);
         var n = await base.SaveChangesAsync(acceptAllChangesOnSuccess, ct);
         if (events is { Count: > 0 }) PendingEvents.AddRange(events);
         if (audit is { Count: > 0 }) { AuditLogs.AddRange(AuditTrail.Build(audit, Actor)); await base.SaveChangesAsync(acceptAllChangesOnSuccess, ct); }
+        if (hooks is { Count: > 0 } && WebhookEvents.Enqueue(this, hooks) > 0) await base.SaveChangesAsync(acceptAllChangesOnSuccess, ct);
         if (customerMoved) await SyncTicketBranchesAsync(ct);
         return n;
     }

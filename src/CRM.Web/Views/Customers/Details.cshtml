@@ -34,10 +34,10 @@
             <span>@Icon("calendar") @T("Khách hàng từ {0}", Model.CustomerSince.ToDate()) (@(tenure >= 12 ? T("{0} năm {1} tháng", tenure / 12, tenure % 12) : T("{0} tháng", Math.Max(0, tenure))))</span>
         </div>
         <div class="small mt-2 d-flex flex-wrap gap-3">
-            @if (!string.IsNullOrEmpty(c.Phone)) { <a href="tel:@c.Phone">@Icon("call") @c.Phone</a> }
-            @if (!string.IsNullOrEmpty(c.Email)) { <a href="mailto:@c.Email">@Icon("email") @c.Email</a> }
+            @if (!string.IsNullOrEmpty(c.Phone)) { <span>@Icon("call") @Mask.Phone(c.Phone, "Customer", c.Id)</span> }
+            @if (!string.IsNullOrEmpty(c.Email)) { <span>@Icon("email") @Mask.Email(c.Email, "Customer", c.Id)</span> }
             @if (!string.IsNullOrEmpty(c.Website)) { <a href="@(c.Website.StartsWith("http") ? c.Website : "https://" + c.Website)" target="_blank" rel="noopener">@Icon("globe") @c.Website</a> }
-            @if (primary != null) { <span>@Icon("badge") @primary.FullName @(primary.JobTitle != null ? "– " + primary.JobTitle : "") @primary.Phone</span> }
+            @if (primary != null) { <span>@Icon("badge") @primary.FullName @(primary.JobTitle != null ? "– " + primary.JobTitle : "") @Mask.Phone(primary.Phone, "Contact", primary.Id, false)</span> }
         </div>
         <div class="mt-2">@await Component.InvokeAsync("Tags", new { type = "Customer", id = c.Id })</div>
         <div class="mt-2" style="max-width:640px">@await Component.InvokeAsync("CustomFields", new { type = "Customer", id = c.Id })</div>
@@ -74,6 +74,7 @@
     <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-products" data-tab="products" type="button">@Icon("product") @T("Sản phẩm đã mua") <span class="badge rounded-pill text-bg-light">@Model.Products.Count</span></button></li>
     <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-support" data-tab="support" type="button">@Icon("support") @T("Hỗ trợ") <span class="badge rounded-pill @(Model.BreachedTickets > 0 ? "bg-danger" : Model.OpenTickets > 0 ? "bg-warning text-dark" : "text-bg-light")">@(Model.OpenTickets > 0 ? Model.OpenTickets : Model.Tickets.Count)</span></button></li>
     <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-contacts" data-tab="contacts" type="button">@Icon("contact") @T("Liên hệ & tiếp thị") <span class="badge rounded-pill text-bg-light">@Model.Contacts.Count</span></button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-relations" data-tab="relations" type="button">@Icon("users") @T("Sơ đồ quan hệ")</button></li>
     <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-docs" data-tab="docs" type="button">@Icon("paperclip") @T("Tài liệu")</button></li>
 </ul>
 <div class="tab-content c360-body">
@@ -114,6 +115,19 @@
             </div>
         </div>
         <div class="col-lg-5">
+            @if (ViewBag.Upsell is List<UpsellSuggestion> ups && ups.Count > 0)
+            {
+                <div class="card mb-3"><div class="card-header d-flex align-items-center gap-1">@Icon("trending") @T("Gợi ý bán thêm")<a asp-controller="Upsell" asp-action="Index" class="ms-auto small fw-normal">@T("Tất cả →")</a></div>
+                    <ul class="list-group list-group-flush small">
+                        @foreach (var u in ups)
+                        {
+                            <li class="list-group-item d-flex align-items-center gap-2"><div><div class="fw-semibold">@u.ProductName <span class="badge text-bg-light border">@u.Score/100</span></div>
+                                <div class="text-muted">@string.Join(" · ", u.Reasons) · @u.EstimatedValue.ToShortMoney()</div></div>
+                                <form asp-controller="Upsell" asp-action="CreateOpportunity" method="post" class="ms-auto"><input type="hidden" name="customerId" value="@c.Id" /><input type="hidden" name="productId" value="@u.ProductId" />
+                                    <button class="btn btn-sm btn-outline-primary text-nowrap">@T("Tạo cơ hội")</button></form></li>
+                        }
+                    </ul></div>
+            }
             @if (ViewBag.Loyalty is LoyaltySettings && Perms.CanController(User, "Loyalty"))
             {
                 var lyTier = (LoyaltyTierDef?)ViewBag.LoyaltyTier; var lyNext = (LoyaltyTierDef?)ViewBag.LoyaltyNext;
@@ -171,6 +185,7 @@
         </div>
     </div>
     <div class="mt-3" style="max-width:640px">@await Component.InvokeAsync("Shares", new { type = "Customer", id = c.Id })</div>
+    <div class="mt-3" style="max-width:640px">@await Component.InvokeAsync("Consent", new { type = "Customer", id = c.Id })</div>
 </div>
 
 @* ===== Dòng thời gian ===== *@
@@ -385,6 +400,11 @@
     </div>
 </div>
 
+@* ===== Sơ đồ quan hệ ===== *@
+<div class="tab-pane fade" id="tab-relations" role="tabpanel">
+    <partial name="_OrgChart" model="(Model.Contacts, c.Id)" />
+</div>
+
 @* ===== Liên hệ & tiếp thị ===== *@
 <div class="tab-pane fade" id="tab-contacts" role="tabpanel">
     <div class="card mb-3"><div class="card-header d-flex justify-content-between"><span>@Icon("contact") @T("Người liên hệ ({0})", Model.Contacts.Count)</span>
@@ -397,7 +417,7 @@
                 var bd = ct.BirthDate.HasValue ? Customer360Service.DaysUntilBirthday(ct.BirthDate.Value, today) : (int?)null;
                 <tr><td><a asp-controller="Contacts" asp-action="Edit" asp-route-id="@ct.Id" class="fw-semibold">@ct.FullName</a>
                         @if (ct.IsPrimary) { <span class="badge bg-success">@T("Chính")</span> }</td>
-                    <td>@ct.JobTitle</td><td>@if (ct.Phone != null) { <a href="tel:@ct.Phone">@ct.Phone</a> }</td><td>@if (ct.Email != null) { <a href="mailto:@ct.Email">@ct.Email</a> }</td>
+                    <td>@ct.JobTitle</td><td>@Mask.Phone(ct.Phone, "Contact", ct.Id)</td><td>@Mask.Email(ct.Email, "Contact", ct.Id)</td>
                     <td>@ct.BirthDate?.ToString("dd/MM") @if (bd is <= 14) { <span class="badge text-bg-warning">@(bd == 0 ? T("Hôm nay") : T("còn {0} ngày", bd))</span> }</td>
                     <td class="small">@T("{0} hoạt động", Model.Activities.Count(a => a.ContactId == ct.Id))</td></tr>
             }

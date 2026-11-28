@@ -29,7 +29,7 @@
             <td><a asp-action="Details" asp-route-id="@c.Id" class="fw-semibold">@c.Name</a><partial name="_RowExtras" model="c.Id" /></td>
             <td>@Catalogs.Text(CatalogGroup.Industry, c.Industry)</td>
             <td>@Catalogs.Text(CatalogGroup.City, c.City)</td>
-            <td class="small">@c.Phone<br />@c.Email</td>
+            <td class="small">@Mask.Phone(c.Phone, "Customer", c.Id, false)<br />@Mask.Email(c.Email, "Customer", c.Id, false)</td>
             <td><partial name="_Badge" model="c.Type" /></td>
             <td>@if (c.HealthScore is int hs) { var lv = CustomerHealth.LevelOf(hs); <span class="badge text-bg-@CustomerHealth.LevelCss(lv)" title="@CustomerHealth.LevelText(lv)">@hs</span> }</td>
             <td class="money">@(won.TryGetValue(c.Id, out var w) ? w.ToMoney() : "")</td>

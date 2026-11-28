@@ -32,8 +32,8 @@
             @if (sb.Any()) { <div class="small text-muted mt-1">@string.Join(" · ", sb.Select(x => x.Label + " +" + x.Points))</div> }
             <hr />
             <dl class="row small mb-0 info">
-                <dt class="col-5">@T("Điện thoại")</dt><dd class="col-7">@Model.Phone</dd>
-                <dt class="col-5">Email</dt><dd class="col-7">@Model.Email</dd>
+                <dt class="col-5">@T("Điện thoại")</dt><dd class="col-7">@Mask.Phone(Model.Phone, "Lead", Model.Id)</dd>
+                <dt class="col-5">Email</dt><dd class="col-7">@Mask.Email(Model.Email, "Lead", Model.Id)</dd>
                 <dt class="col-5">@T("Nguồn")</dt><dd class="col-7">@Model.Source.GetDisplayName()</dd>
                 @if (Model.Campaign != null)
                 {
@@ -64,6 +64,7 @@
             <hr /><div class="mb-2">@await Component.InvokeAsync("Tags", new { type = "Lead", id = Model.Id })</div>
             @await Component.InvokeAsync("CustomFields", new { type = "Lead", id = Model.Id })
         </div></div>
+        <div class="mt-3">@await Component.InvokeAsync("Consent", new { type = "Lead", id = Model.Id })</div>
     </div>
     <div class="col-lg-8">
         <div class="card"><div class="card-header">@T("Lịch sử chăm sóc")</div>

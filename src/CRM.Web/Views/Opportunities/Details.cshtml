@@ -46,7 +46,7 @@
             <hr />
             <dl class="row small mb-0 info">
                 <dt class="col-5">@T("Khách hàng")</dt><dd class="col-7"><a asp-controller="Customers" asp-action="Details" asp-route-id="@o.CustomerId">@o.Customer?.Name</a></dd>
-                <dt class="col-5">@T("Liên hệ")</dt><dd class="col-7">@o.Contact?.FullName<br /><span class="text-muted">@o.Contact?.Phone</span></dd>
+                <dt class="col-5">@T("Liên hệ")</dt><dd class="col-7">@o.Contact?.FullName<br /><span class="text-muted">@if (o.Contact != null) { @Mask.Phone(o.Contact.Phone, "Contact", o.Contact.Id) }</span></dd>
                 <dt class="col-5">@T("Dự kiến chốt")</dt><dd class="col-7">@o.ExpectedCloseDate.ToDate()</dd>
                 @if (o.IsClosed) { <dt class="col-5">@T("Ngày chốt")</dt><dd class="col-7">@o.ClosedAt.ToDate()</dd> }
                 @if (o.Stage == OpportunityStage.ClosedLost) { <dt class="col-5">@T("Lý do thua")</dt><dd class="col-7">@o.LostReason</dd> }
@@ -63,6 +63,59 @@
             <hr /><div class="mb-2">@await Component.InvokeAsync("Tags", new { type = "Opportunity", id = o.Id })</div>
             @await Component.InvokeAsync("CustomFields", new { type = "Opportunity", id = o.Id })
         </div></div>
+        @{
+            var committee = Model.Committee;
+            var coverage = RelationshipMap.CoverageScore(committee);
+            var warnings = RelationshipMap.Assess(committee);
+        }
+        <div class="card mt-3"><div class="card-header d-flex align-items-center gap-2">@Icon("users") @T("Hội đồng mua hàng")
+            <span class="ms-auto badge @(coverage >= 70 ? "text-bg-success" : coverage >= 40 ? "text-bg-warning" : "text-bg-danger")" title="@T("Độ phủ quan hệ")">@T("Độ phủ {0}%", coverage)</span></div>
+            <div class="card-body small">
+                @foreach (var w in warnings) { <div class="text-@(w.Level == "success" ? "success" : w.Level == "danger" ? "danger" : "warning-emphasis") mb-1">@Icon(w.Level == "success" ? "check" : "alert") @w.Text</div> }
+                @if (committee.Any())
+                {
+                    <ul class="list-group list-group-flush mt-2">
+                        @foreach (var s in committee)
+                        {
+                            <li class="list-group-item px-0">
+                                <div class="d-flex align-items-center gap-1">
+                                    <span class="org-dot att-@RelationshipMap.AttitudeCss(s.Attitude)" title="@s.Attitude.GetDisplayName()"></span>
+                                    <span class="fw-semibold">@s.Contact?.FullName</span>
+                                    <span class="badge text-bg-primary">@RelationshipMap.RoleShort(s.Role)</span>
+                                    <span class="text-muted" title="@T("Mức ảnh hưởng")">@(new string('●', s.Influence))@(new string('○', 3 - s.Influence))</span>
+                                    <form asp-action="DropStakeholder" asp-route-id="@o.Id" method="post" class="ms-auto"><input type="hidden" name="stakeholderId" value="@s.Id" />
+                                        <button class="btn btn-sm btn-link text-danger p-0" title="@T("Bỏ khỏi hội đồng")">@Icon("x")</button></form>
+                                </div>
+                                <div class="text-muted">@s.Contact?.JobTitle · @s.Attitude.GetDisplayName()@(s.Contact?.RelationshipStrength is int st ? " · " + RelationshipMap.StrengthText(st) : "")</div>
+                                @if (!string.IsNullOrEmpty(s.Notes)) { <div>@s.Notes</div> }
+                            </li>
+                        }
+                    </ul>
+                }
+                @if (o.CustomerId.HasValue)
+                {
+                    var choices = Model.CandidateContacts.Concat(committee.Where(x => x.Contact != null).Select(x => x.Contact!)).ToList();
+                    <details class="mt-2" @(committee.Any() ? "" : "open")>
+                        <summary class="text-primary">@T("Thêm / cập nhật người trong hội đồng")</summary>
+                        @if (!choices.Any()) { <div class="text-muted mt-2">@T("Khách hàng chưa có người liên hệ.") <a asp-controller="Contacts" asp-action="Create" asp-route-customerId="@o.CustomerId">@T("+ Liên hệ")</a></div> }
+                        else
+                        {
+                            <form asp-action="SaveStakeholder" asp-route-id="@o.Id" method="post" class="mt-2">
+                                <select name="contactId" class="form-select form-select-sm mb-1">@foreach (var ct in choices) { <option value="@ct.Id">@ct.FullName@(ct.JobTitle != null ? " – " + ct.JobTitle : "")</option> }</select>
+                                <div class="row g-1 mb-1">
+                                    <div class="col-6"><select name="role" class="form-select form-select-sm" asp-items="Html.GetEnumSelectList<BuyingRole>()"></select></div>
+                                    <div class="col-6"><select name="attitude" class="form-select form-select-sm" asp-items="Html.GetEnumSelectList<ContactAttitude>()"></select></div>
+                                    <div class="col-6"><select name="influence" class="form-select form-select-sm"><option value="3">@T("Ảnh hưởng cao")</option><option value="2" selected>@T("Ảnh hưởng vừa")</option><option value="1">@T("Ảnh hưởng thấp")</option></select></div>
+                                    <div class="col-6"><select name="strength" class="form-select form-select-sm"><option value="">@T("Độ thân thiết")</option>@for (var i = 1; i <= 5; i++) { <option value="@i">@i – @RelationshipMap.StrengthText(i)</option> }</select></div>
+                                </div>
+                                <input name="notes" maxlength="300" class="form-control form-control-sm mb-1" placeholder="@T("Mối quan tâm, tiêu chí, cách tiếp cận…")" />
+                                <button class="btn btn-sm btn-primary w-100">@T("Lưu")</button>
+                            </form>
+                        }
+                    </details>
+                }
+            </div>
+        </div>
     </div>
     <div class="col-lg-8">
         <div class="card mb-3"><div class="card-header">@Icon("plan") @T("Phương án kinh doanh")</div>

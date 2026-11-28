@@ -21,8 +21,8 @@
             <td class="fw-semibold">@c.FullName @if (c.IsPrimary) { <span class="badge bg-success">@T("Chính")</span> }<partial name="_RowExtras" model="c.Id" /></td>
             <td>@c.JobTitle</td>
             <td>@if (c.Customer != null) { <a asp-controller="Customers" asp-action="Details" asp-route-id="@c.CustomerId">@c.Customer.Name</a> }</td>
-            <td>@c.Phone</td>
-            <td>@c.Email</td>
+            <td>@Mask.Phone(c.Phone, "Contact", c.Id, false)</td>
+            <td>@Mask.Email(c.Email, "Contact", c.Id, false)</td>
             <td>@c.Owner?.FullName</td>
             <td class="text-end text-nowrap">
                 <a class="btn btn-sm btn-outline-secondary" asp-action="Edit" asp-route-id="@c.Id">@T("Sửa")</a>

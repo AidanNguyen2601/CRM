@@ -36,7 +36,7 @@
             <td class="text-center"><span class="badge @LeadScoring.Css(l.Score)">@l.Score</span></td>
             <td><a asp-action="Details" asp-route-id="@l.Id" class="fw-semibold">@l.FullName</a><br /><small class="text-muted">@l.JobTitle</small><partial name="_RowExtras" model="l.Id" /></td>
             <td>@l.Company</td>
-            <td class="small">@l.Phone<br />@l.Email</td>
+            <td class="small">@Mask.Phone(l.Phone, "Lead", l.Id, false)<br />@Mask.Email(l.Email, "Lead", l.Id, false)</td>
             <td>@l.Source.GetDisplayName()</td>
             <td><partial name="_Badge" model="l.Rating" /></td>
             <td class="money">@l.EstimatedValue.ToMoney()</td>

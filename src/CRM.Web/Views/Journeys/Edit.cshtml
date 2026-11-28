@@ -1,0 +1,177 @@
+@model Journey
+@using System.Text.Json
+@{
+    ViewData["Title"] = Model.Id == 0 ? T("Thêm hành trình") : T("Sửa hành trình: {0}", Model.Name);
+    var seg = JourneySegment.Parse(Model.SegmentJson);
+    var loyalty = (LoyaltySettings)ViewBag.Loyalty;
+    var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+    var stepsJson = JsonSerializer.Serialize(Model.Steps.OrderBy(s => s.Position).Select(s => new
+    {
+        s.Id, type = (int)s.Type, s.Subject, s.Body, s.WaitDays, s.WaitHours, condition = (int?)s.Condition, s.ConditionValue, s.ElseGoto, s.TaskTitle, s.TaskDueDays, s.TagId
+    }), json);
+    var tagsJson = JsonSerializer.Serialize(ViewBag.Tags, json);
+    var tplJson = JsonSerializer.Serialize(ViewBag.Templates, json);
+    var tiersJson = JsonSerializer.Serialize(loyalty.Ordered.Select(t => new { t.Id, name = t.Label }), json);
+    var stepTypes = JsonSerializer.Serialize(Enum.GetValues<JourneyStepType>().Select(t => new { v = (int)t, n = t.GetDisplayName() }), json);
+    var conds = JsonSerializer.Serialize(Enum.GetValues<JourneyCondition>().Select(t => new { v = (int)t, n = t.GetDisplayName() }), json);
+    var labels = JsonSerializer.Serialize(new Dictionary<string, string>
+    {
+        ["subject"] = T("Tiêu đề"), ["body"] = T("Nội dung"), ["tpl"] = T("Chèn từ mẫu email…"), ["days"] = T("ngày"), ["hours"] = T("giờ"), ["wait"] = T("Chờ"),
+        ["cond"] = T("Điều kiện"), ["value"] = T("Hạng tối thiểu"), ["yes"] = T("Đúng → bước tiếp theo; sai →"), ["end"] = T("Kết thúc hành trình"), ["step"] = T("Bước"),
+        ["task"] = T("Nội dung công việc"), ["due"] = T("Hạn sau (ngày)"), ["note"] = T("Nội dung thông báo"), ["tag"] = T("Nhãn"), ["up"] = T("Lên"), ["down"] = T("Xuống"), ["del"] = T("Xóa bước"),
+        ["empty"] = T("Chưa có bước nào – bấm \"Thêm bước\".")
+    }, json);
+    var industries = (List<string>)ViewBag.Industries;
+    var cities = (List<string>)ViewBag.Cities;
+}
+<div class="toolbar"><a asp-action="Index" class="small">← @T("Hành trình tự động")</a></div>
+<form asp-action="Save" method="post" id="jform">
+    <input type="hidden" asp-for="Id" />
+    <input type="hidden" name="stepsJson" id="stepsJson" />
+    <div asp-validation-summary="All" class="text-danger small mb-2"></div>
+    <div class="row g-3">
+        <div class="col-xl-5">
+            <div class="card mb-3"><div class="card-body">
+                <div class="mb-3"><label asp-for="Name" class="form-label"></label><input asp-for="Name" class="form-control" /></div>
+                <div class="mb-3"><label asp-for="Description" class="form-label"></label><textarea asp-for="Description" rows="2" class="form-control"></textarea></div>
+                <div class="mb-2"><label asp-for="Entry" class="form-label"></label><select asp-for="Entry" id="entry" class="form-select" asp-items="Html.GetEnumSelectList<JourneyEntry>()"></select></div>
+                <div class="mb-3" data-entry="5,6,7"><label asp-for="EntryDays" class="form-label"></label><input asp-for="EntryDays" type="number" min="1" class="form-control" />
+                    <div class="form-text">@T("Hợp đồng hết hạn trong N ngày tới / không mua trong N ngày / điểm hết hạn trong N ngày tới.")</div></div>
+                <div class="border rounded p-2 mb-3" data-entry="1">
+                    <div class="small fw-semibold mb-2">@T("Phân khúc")</div>
+                    <div class="row g-2">
+                        <div class="col-6"><label class="form-label small mb-1">@T("Đối tượng")</label>
+                            <select name="Seg.Subject" id="segSubject" class="form-select form-select-sm">
+                                <option value="Contact" selected="@(seg.Subject == "Contact")">@T("Người liên hệ của khách hàng")</option>
+                                <option value="Customer" selected="@(seg.Subject == "Customer")">@T("Khách hàng (email công ty)")</option>
+                                <option value="Lead" selected="@(seg.Subject == "Lead")">@T("Lead")</option></select></div>
+                        <div class="col-6" data-seg="Contact,Customer"><label class="form-label small mb-1">@T("Phân loại khách")</label>
+                            <select name="Seg.CustomerType" class="form-select form-select-sm"><option value="">@T("-- Tất cả --")</option>
+                                @foreach (var t in Enum.GetValues<CustomerType>()) { <option value="@t" selected="@(seg.CustomerType == t)">@t.GetDisplayName()</option> }</select></div>
+                        <div class="col-6" data-seg="Contact,Customer"><label class="form-label small mb-1">@T("Ngành nghề")</label><input name="Seg.Industry" value="@seg.Industry" list="dlInd" class="form-control form-control-sm" />
+                            <datalist id="dlInd">@foreach (var i in industries) { <option value="@i" /> }</datalist></div>
+                        <div class="col-6" data-seg="Contact,Customer"><label class="form-label small mb-1">@T("Tỉnh / thành")</label><input name="Seg.City" value="@seg.City" list="dlCity" class="form-control form-control-sm" />
+                            <datalist id="dlCity">@foreach (var i in cities) { <option value="@i" /> }</datalist></div>
+                        <div class="col-6" data-seg="Contact,Customer"><label class="form-label small mb-1">@T("Hạng thành viên")</label>
+                            <select name="Seg.TierId" class="form-select form-select-sm"><option value="">@T("-- Tất cả --")</option>
+                                @foreach (var t in loyalty.Ordered) { <option value="@t.Id" selected="@(seg.TierId == t.Id)">@t.Label</option> }</select></div>
+                        <div class="col-3" data-seg="Contact,Customer"><label class="form-label small mb-1">@T("Sức khoẻ từ")</label><input name="Seg.MinHealth" value="@seg.MinHealth" type="number" min="0" max="100" class="form-control form-control-sm" /></div>
+                        <div class="col-3" data-seg="Contact,Customer"><label class="form-label small mb-1">@T("đến")</label><input name="Seg.MaxHealth" value="@seg.MaxHealth" type="number" min="0" max="100" class="form-control form-control-sm" /></div>
+                        <div class="col-6" data-seg="Lead"><label class="form-label small mb-1">@T("Trạng thái lead")</label>
+                            <select name="Seg.LeadStatus" class="form-select form-select-sm"><option value="">@T("Đang theo dõi")</option>
+                                @foreach (var t in Enum.GetValues<LeadStatus>().Where(x => x != LeadStatus.Converted)) { <option value="@t" selected="@(seg.LeadStatus == t)">@t.GetDisplayName()</option> }</select></div>
+                        <div class="col-6" data-seg="Lead"><label class="form-label small mb-1">@T("Nguồn")</label>
+                            <select name="Seg.LeadSource" class="form-select form-select-sm"><option value="">@T("-- Tất cả --")</option>
+                                @foreach (var t in Enum.GetValues<LeadSource>()) { <option value="@t" selected="@(seg.LeadSource == t)">@t.GetDisplayName()</option> }</select></div>
+                        <div class="col-6" data-seg="Lead"><label class="form-label small mb-1">@T("Điểm lead từ")</label><input name="Seg.MinScore" value="@seg.MinScore" type="number" min="0" max="100" class="form-control form-control-sm" /></div>
+                        <div class="col-6"><label class="form-label small mb-1">@T("Phụ trách")</label>
+                            <select name="Seg.OwnerId" class="form-select form-select-sm"><option value="">@T("-- Tất cả --")</option>
+                                @foreach (var o in (IEnumerable<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem>)ViewBag.Owners) { <option value="@o.Value" selected="@(seg.OwnerId?.ToString() == o.Value)">@o.Text</option> }</select></div>
+                        <div class="col-6"><label class="form-label small mb-1">@T("Nhãn")</label>
+                            <select name="Seg.TagId" class="form-select form-select-sm"><option value="">@T("-- Tất cả --")</option>
+                                @foreach (var t in (IEnumerable<dynamic>)ViewBag.Tags) { <option value="@t.Id" selected="@(seg.TagId == (int)t.Id)">@t.Name</option> }</select></div>
+                        <div class="col-6 d-flex align-items-end" data-seg="Contact"><div class="form-check"><input class="form-check-input" type="checkbox" name="Seg.PrimaryOnly" value="true" id="po" checked="@seg.PrimaryOnly" /><input type="hidden" name="Seg.PrimaryOnly" value="false" />
+                            <label class="form-check-label small" for="po">@T("Chỉ liên hệ chính")</label></div></div>
+                    </div>
+                    <div class="form-text">@T("Phân khúc tự cập nhật: đối tượng mới thỏa điều kiện được đưa vào ở lần quét tiếp theo (5 phút). Chỉ đối tượng có email.")</div>
+                </div>
+                <div class="form-check mb-1"><input class="form-check-input" type="checkbox" asp-for="ExitOnConversion" /><label class="form-check-label" asp-for="ExitOnConversion"></label>
+                    <div class="form-text mt-0">@T("Lead chuyển đổi / khách có cơ hội thắng sau khi vào hành trình thì dừng chăm sóc.")</div></div>
+                <div class="row g-2 align-items-end">
+                    <div class="col-6"><div class="form-check"><input class="form-check-input" type="checkbox" asp-for="AllowReentry" /><label class="form-check-label" asp-for="AllowReentry"></label></div></div>
+                    <div class="col-6"><label asp-for="ReentryDays" class="form-label small mb-1"></label><input asp-for="ReentryDays" type="number" min="1" class="form-control form-control-sm" /></div>
+                </div>
+            </div></div>
+            <div class="card"><div class="card-body small text-muted">
+                @T("Biến trộn trong email / công việc:") <code>{{Ten}}</code> <code>{{KhachHang}}</code> <code>{{NhanVien}}</code> <code>{{EmailNhanVien}}</code> <code>{{DiemThuong}}</code> <code>{{HangThanhVien}}</code> <code>{{Ngay}}</code>.
+                @T("Cuối mỗi email luôn có liên kết từ chối nhận tin; liên kết trong email được theo dõi lượt bấm. Người đã rút đồng ý nhận email tiếp thị tự động thoát hành trình.")
+            </div></div>
+        </div>
+        <div class="col-xl-7">
+            <div class="card"><div class="card-header d-flex align-items-center">@Icon("send") @T("Các bước")
+                <div class="ms-auto d-flex gap-1">
+                    <select id="addType" class="form-select form-select-sm" style="width:auto"></select>
+                    <button type="button" class="btn btn-sm btn-outline-primary" id="addStep">@Icon("plus") @T("Thêm bước")</button></div></div>
+                <div class="card-body"><div class="jflow" id="steps"></div></div>
+            </div>
+        </div>
+    </div>
+    <div class="mt-3 d-flex gap-2"><button class="btn btn-primary">@T("Lưu hành trình")</button><a asp-action="@(Model.Id == 0 ? "Index" : "Details")" asp-route-id="@(Model.Id == 0 ? null : Model.Id)" class="btn btn-light">@T("Hủy")</a></div>
+</form>
+@section Scripts {
+<script>
+(function () {
+    const L = @Html.Raw(labels), TYPES = @Html.Raw(stepTypes), CONDS = @Html.Raw(conds), TAGS = @Html.Raw(tagsJson), TPLS = @Html.Raw(tplJson), TIERS = @Html.Raw(tiersJson);
+    let steps = @Html.Raw(stepsJson);
+    const box = document.getElementById('steps');
+    const esc = s => (s ?? '').toString().replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const opts = (list, sel, empty) => (empty !== undefined ? '<option value="">' + esc(empty) + '</option>' : '') + list.map(o => '<option value="' + o.v + '"' + (String(o.v) === String(sel) ? ' selected' : '') + '>' + esc(o.n) + '</option>').join('');
+    document.getElementById('addType').innerHTML = opts(TYPES, 1);
+
+    function fields(s, i) {
+        switch (s.type) {
+            case 1: return '<select class="form-select form-select-sm mb-1" data-tpl>' + '<option value="">' + esc(L.tpl) + '</option>' + TPLS.map(t => '<option value="' + t.id + '">' + esc(t.name) + '</option>').join('') + '</select>'
+                + '<input class="form-control form-control-sm mb-1" data-f="subject" placeholder="' + esc(L.subject) + '" value="' + esc(s.subject) + '" maxlength="300">'
+                + '<textarea class="form-control form-control-sm" rows="4" data-f="body" placeholder="' + esc(L.body) + '">' + esc(s.body) + '</textarea>';
+            case 2: return '<div class="d-flex gap-2 align-items-center"><span>' + esc(L.wait) + '</span><input type="number" min="0" max="365" class="form-control form-control-sm" style="width:90px" data-f="waitDays" value="' + (s.waitDays || 0) + '"> ' + esc(L.days)
+                + '<input type="number" min="0" max="23" class="form-control form-control-sm" style="width:80px" data-f="waitHours" value="' + (s.waitHours || 0) + '"> ' + esc(L.hours) + '</div>';
+            case 3: {
+                const go = [{ v: 0, n: L.end }].concat(steps.map((_, k) => ({ v: k + 1, n: L.step + ' ' + (k + 1) })).filter(o => o.v !== i + 1));
+                return '<select class="form-select form-select-sm mb-1" data-f="condition">' + opts(CONDS, s.condition, '--') + '</select>'
+                    + (s.condition === 6 ? '<select class="form-select form-select-sm mb-1" data-f="conditionValue">' + opts(TIERS.map(t => ({ v: t.id, n: t.name })), s.conditionValue) + '</select>' : '')
+                    + '<div class="d-flex gap-2 align-items-center small"><span>' + esc(L.yes) + '</span><select class="form-select form-select-sm" style="width:auto" data-f="elseGoto">' + opts(go, s.elseGoto || 0) + '</select></div>';
+            }
+            case 4: return '<input class="form-control form-control-sm mb-1" data-f="taskTitle" placeholder="' + esc(L.task) + '" value="' + esc(s.taskTitle) + '" maxlength="200">'
+                + '<div class="d-flex gap-2 align-items-center small">' + esc(L.due) + '<input type="number" min="0" max="60" class="form-control form-control-sm" style="width:80px" data-f="taskDueDays" value="' + (s.taskDueDays ?? 1) + '"></div>';
+            case 5: return '<input class="form-control form-control-sm" data-f="taskTitle" placeholder="' + esc(L.note) + '" value="' + esc(s.taskTitle) + '" maxlength="200">';
+            case 6: return '<select class="form-select form-select-sm" data-f="tagId">' + opts(TAGS.map(t => ({ v: t.id, n: t.name })), s.tagId, '--') + '</select>';
+        }
+        return '';
+    }
+    function render() {
+        if (!steps.length) { box.innerHTML = '<div class="text-muted small">' + esc(L.empty) + '</div>'; return; }
+        box.innerHTML = steps.map((s, i) => '<div class="jstep" data-i="' + i + '"><span class="jnum">' + (i + 1) + '</span>'
+            + '<div class="d-flex align-items-center gap-1 mb-2"><span class="fw-semibold">' + esc((TYPES.find(t => t.v === s.type) || {}).n) + '</span>'
+            + '<div class="ms-auto btn-group btn-group-sm"><button type="button" class="btn btn-light" data-act="up" title="' + esc(L.up) + '">↑</button><button type="button" class="btn btn-light" data-act="down" title="' + esc(L.down) + '">↓</button>'
+            + '<button type="button" class="btn btn-light text-danger" data-act="del" title="' + esc(L.del) + '">×</button></div></div>' + fields(s, i) + '</div>').join('');
+    }
+    box.addEventListener('input', e => {
+        const el = e.target, wrap = el.closest('.jstep'); if (!wrap || !el.dataset.f) return;
+        const s = steps[+wrap.dataset.i], f = el.dataset.f;
+        s[f] = ['waitDays', 'waitHours', 'taskDueDays', 'condition', 'conditionValue', 'elseGoto', 'tagId'].includes(f) ? (el.value === '' ? null : parseInt(el.value, 10)) : el.value;
+        if (f === 'condition') render();
+    });
+    box.addEventListener('change', e => {
+        const el = e.target, wrap = el.closest('.jstep'); if (!wrap) return;
+        if (el.hasAttribute('data-tpl') && el.value) {
+            const t = TPLS.find(x => String(x.id) === el.value), s = steps[+wrap.dataset.i];
+            if (t) { s.subject = t.subject; s.body = t.body; render(); }
+        } else if (el.dataset.f) el.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    box.addEventListener('click', e => {
+        const b = e.target.closest('[data-act]'); if (!b) return;
+        const i = +b.closest('.jstep').dataset.i, act = b.dataset.act;
+        // Giữ đúng bước nhảy của điều kiện khi đổi thứ tự / xóa
+        const remap = (from, to) => steps.forEach(s => { if (s.type === 3 && s.elseGoto) { if (s.elseGoto === from) s.elseGoto = to; else if (to === null && s.elseGoto > from) s.elseGoto--; } });
+        if (act === 'del') { steps.splice(i, 1); remap(i + 1, null); steps.forEach(s => { if (s.type === 3 && s.elseGoto === null) s.elseGoto = 0; }); }
+        if (act === 'up' && i > 0) { [steps[i - 1], steps[i]] = [steps[i], steps[i - 1]]; steps.forEach(s => { if (s.type === 3) { if (s.elseGoto === i + 1) s.elseGoto = i; else if (s.elseGoto === i) s.elseGoto = i + 1; } }); }
+        if (act === 'down' && i < steps.length - 1) { [steps[i + 1], steps[i]] = [steps[i], steps[i + 1]]; steps.forEach(s => { if (s.type === 3) { if (s.elseGoto === i + 1) s.elseGoto = i + 2; else if (s.elseGoto === i + 2) s.elseGoto = i + 1; } }); }
+        render();
+    });
+    document.getElementById('addStep').addEventListener('click', () => {
+        const t = parseInt(document.getElementById('addType').value, 10);
+        steps.push({ id: 0, type: t, waitDays: t === 2 ? 3 : 0, waitHours: 0, taskDueDays: 1, elseGoto: 0 });
+        render();
+    });
+    document.getElementById('jform').addEventListener('submit', () => { document.getElementById('stepsJson').value = JSON.stringify(steps); });
+    // Hiện trường theo điều kiện vào / đối tượng phân khúc
+    const entry = document.getElementById('entry'), subj = document.getElementById('segSubject');
+    function sync() {
+        document.querySelectorAll('[data-entry]').forEach(el => el.style.display = el.dataset.entry.split(',').includes(entry.value) ? '' : 'none');
+        document.querySelectorAll('[data-seg]').forEach(el => el.style.display = el.dataset.seg.split(',').includes(subj.value) ? '' : 'none');
+    }
+    entry.addEventListener('change', sync); subj.addEventListener('change', sync); sync();
+    render();
+})();
+</script>
+}

@@ -397,6 +397,8 @@ public class ReportsController : CrmControllerBase
     private FileContentResult Xlsx(string title, string subtitle, ReportResult r)
     {
         var name = new string(title.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch).ToArray());
+        DataAccessLog.Write(Db, "Export", I18n.T("Xuất Excel báo cáo: {0}", title), r.Rows.Count);
+        Db.SaveChanges();
         return File(XlsxWriter.Write(title, subtitle, r), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             $"{name} {DateTime.Now:yyyyMMdd-HHmm}.xlsx");
     }

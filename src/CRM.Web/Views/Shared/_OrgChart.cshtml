@@ -1,0 +1,42 @@
+@model (List<Contact> Contacts, int CustomerId)
+@{
+    var roots = RelationshipMap.Tree(Model.Contacts.Where(c => c.AnonymizedAt == null));
+    var mapped = Model.Contacts.Count(c => c.BuyingRole != null || c.ReportsToId != null || c.Attitude != null);
+}
+@functions {
+    async Task Node(RelationshipMap.Node n)
+    {
+        var c = n.Contact;
+        <li>
+            <a class="org-node att-@RelationshipMap.AttitudeCss(c.Attitude)" asp-controller="Contacts" asp-action="Edit" asp-route-id="@c.Id" title="@(c.Attitude?.GetDisplayName())">
+                <div class="fw-semibold">@c.FullName @if (c.IsPrimary) { <span class="badge bg-success">@T("Chính")</span> }</div>
+                <div class="small text-muted">@(c.JobTitle ?? "–")</div>
+                @if (c.BuyingRole.HasValue) { <div><span class="badge text-bg-primary">@RelationshipMap.RoleShort(c.BuyingRole.Value)</span></div> }
+                @if (c.RelationshipStrength.HasValue)
+                {
+                    <div class="org-strength" title="@RelationshipMap.StrengthText(c.RelationshipStrength.Value)">@for (var i = 1; i <= 5; i++) { <span class="@(i <= c.RelationshipStrength ? "on" : "")"></span> }</div>
+                }
+            </a>
+            @if (n.Children.Count > 0)
+            {
+                <ul>@foreach (var ch in n.Children) { await Node(ch); }</ul>
+            }
+        </li>
+    }
+}
+<div class="card mb-3"><div class="card-header d-flex align-items-center gap-2">@Icon("users") @T("Sơ đồ tổ chức & quan hệ")
+    <span class="small text-muted">@T("{0}/{1} người đã có thông tin quan hệ", mapped, Model.Contacts.Count)</span>
+    <a class="ms-auto small fw-normal" asp-controller="Contacts" asp-action="Create" asp-route-customerId="@Model.CustomerId">@T("+ Liên hệ")</a></div>
+    <div class="card-body">
+        @if (!roots.Any()) { <div class="text-muted small">@T("Chưa có người liên hệ.")</div> }
+        else
+        {
+            <div class="org-chart"><ul>@foreach (var r in roots) { await Node(r); }</ul></div>
+            <div class="small text-muted mt-2 d-flex flex-wrap gap-3">
+                <span><span class="org-dot att-success"></span> @T("Ủng hộ")</span><span><span class="org-dot att-secondary"></span> @T("Trung lập")</span>
+                <span><span class="org-dot att-danger"></span> @T("Phản đối")</span><span><span class="org-dot att-light"></span> @T("Chưa đánh giá")</span>
+                <span>@T("Chấm = độ thân thiết 1–5. Sửa người liên hệ để đặt cấp trên, vai trò mua hàng, thái độ.")</span>
+            </div>
+        }
+    </div>
+</div>

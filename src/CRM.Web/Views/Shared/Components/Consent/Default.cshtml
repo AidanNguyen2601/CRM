@@ -1,0 +1,45 @@
+@model CRM.Web.ViewComponents.ConsentModel
+@{
+    var uid = $"cs-{Model.Type}-{Model.Id}";
+    var users = Model.History.Where(h => h.RecordedById.HasValue).Select(h => h.RecordedById!.Value).Distinct().ToList();
+}
+<div class="card mb-3"><div class="card-header d-flex align-items-center gap-1">@Icon("check") @T("Đồng ý xử lý dữ liệu cá nhân")
+    <span class="ms-auto d-flex gap-2">@if (User.IsInRole(AppRoles.Admin) || User.IsInRole(AppRoles.Manager)) { <a class="btn btn-sm btn-link p-0" asp-controller="Privacy" asp-action="NewRequest" asp-route-subjectType="@Model.Type" asp-route-subjectId="@Model.Id" title="@T("Tiếp nhận yêu cầu của chủ thể dữ liệu")">@T("Yêu cầu")</a> }
+    <button type="button" class="btn btn-sm btn-link p-0" data-bs-toggle="collapse" data-bs-target="#@uid">@T("Ghi nhận")</button></span></div>
+    <div class="card-body small">
+        @if (Model.AnonymizedAt.HasValue) { <div class="text-muted mb-2">@T("Dữ liệu cá nhân đã được ẩn danh hoá ngày {0}.", Model.AnonymizedAt.Value.ToDate())</div> }
+        @foreach (ConsentPurpose p in Enum.GetValues(typeof(ConsentPurpose)))
+        {
+            var c = Model.Current.GetValueOrDefault(p);
+            <div class="d-flex align-items-center mb-1">
+                <span>@p.GetDisplayName()</span>
+                <span class="ms-auto">@if (c == null) { <span class="text-muted">@T("Chưa ghi nhận")</span> }
+                    else { <span class="badge @(c.Granted ? "text-bg-success" : "text-bg-danger")" title="@c.Source.GetDisplayName() · @c.RecordedAt.ToDateTime() · @c.Evidence">@(c.Granted ? T("Đồng ý") : T("Từ chối"))</span> }</span>
+            </div>
+        }
+        <div class="collapse mt-2" id="@uid">
+            <form asp-controller="Privacy" asp-action="Consent" method="post" class="border rounded p-2">
+                <input type="hidden" name="type" value="@Model.Type" /><input type="hidden" name="id" value="@Model.Id" />
+                <input type="hidden" name="returnUrl" value="@(Context.Request.Path + Context.Request.QueryString)" />
+                <select name="purpose" class="form-select form-select-sm mb-2" asp-items="Html.GetEnumSelectList<ConsentPurpose>()"></select>
+                <div class="btn-group btn-group-sm w-100 mb-2" role="group">
+                    <input type="radio" class="btn-check" name="granted" value="true" id="@uid-y" checked /><label class="btn btn-outline-success" for="@uid-y">@T("Đồng ý")</label>
+                    <input type="radio" class="btn-check" name="granted" value="false" id="@uid-n" /><label class="btn btn-outline-danger" for="@uid-n">@T("Từ chối / rút đồng ý")</label>
+                </div>
+                <input name="evidence" class="form-control form-control-sm mb-2" maxlength="500" required placeholder="@T("Căn cứ: VD ký phiếu đồng ý ngày…, ghi âm cuộc gọi…, email ngày…")" />
+                <button class="btn btn-sm btn-primary w-100">@T("Lưu")</button>
+            </form>
+            @if (Model.History.Any())
+            {
+                <div class="fw-semibold mt-2 mb-1">@T("Lịch sử")</div>
+                <ul class="list-unstyled mb-0">
+                    @foreach (var h in Model.History)
+                    {
+                        <li class="mb-1"><span class="badge @(h.Granted ? "text-bg-success" : "text-bg-danger")">@(h.Granted ? "+" : "−")</span> @h.Purpose.GetDisplayName()
+                            <div class="text-muted">@h.RecordedAt.ToDateTime() · @h.Source.GetDisplayName()@(string.IsNullOrEmpty(h.Evidence) ? "" : " · " + h.Evidence)</div></li>
+                    }
+                </ul>
+            }
+        </div>
+    </div>
+</div>

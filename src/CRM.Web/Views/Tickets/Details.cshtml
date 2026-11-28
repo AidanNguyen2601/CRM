@@ -227,11 +227,11 @@
             @if (t.Customer?.Code == InboundService.UnknownCode) { <div class="alert alert-warning py-1 px-2 small mb-1">@T("Chưa xác định khách hàng – bấm Sửa để gán.")</div> }
             @if (!string.IsNullOrEmpty(t.ReporterEmail)) { <div class="small">@T("Email người yêu cầu:") <a href="mailto:@t.ReporterEmail">@t.ReporterEmail</a></div> }
             <div class="fw-semibold"><a asp-controller="Customers" asp-action="Details" asp-route-id="@t.CustomerId">@t.Customer?.Name</a></div>
-            <div class="text-muted">@t.Customer?.Code · @t.Customer?.Phone</div>
+            <div class="text-muted">@t.Customer?.Code · @if (t.Customer != null) { @Mask.Phone(t.Customer.Phone, "Customer", t.Customer.Id) }</div>
             @if (t.Contact != null)
             {
                 <div class="mt-2">@Icon("contact") <b>@t.Contact.FullName</b> @t.Contact.JobTitle</div>
-                <div class="text-muted">@t.Contact.Phone @t.Contact.Email</div>
+                <div class="text-muted">@Mask.Phone(t.Contact.Phone, "Contact", t.Contact.Id) @Mask.Email(t.Contact.Email, "Contact", t.Contact.Id)</div>
             }
             @if (t.Contract != null) { <div class="mt-2">@Icon("contract") <a asp-controller="Contracts" asp-action="Details" asp-route-id="@t.ContractId">@t.Contract.Number</a> – @t.Contract.Title</div> }
             @if (t.Product != null) { <div class="mt-1">@Icon("product") @t.Product.Code – @t.Product.Name</div> }

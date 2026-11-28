@@ -1,0 +1,27 @@
+@model DataSubjectRequest
+@{
+    ViewData["Title"] = Model.Id == 0 ? T("Tiếp nhận yêu cầu của chủ thể dữ liệu") : T("Sửa yêu cầu {0}", Model.Number);
+}
+<div class="toolbar"><a asp-action="Index" class="small">← @T("Bảo vệ dữ liệu cá nhân")</a></div>
+<div class="card" style="max-width:900px"><div class="card-body">
+<form asp-action="SaveRequest" method="post">
+    <input type="hidden" asp-for="Id" />
+    <input type="hidden" asp-for="SubjectType" />
+    <input type="hidden" asp-for="SubjectId" />
+    <div asp-validation-summary="All" class="text-danger small mb-2"></div>
+    <div class="row g-3">
+        <div class="col-md-6"><label asp-for="Type" class="form-label"></label><select asp-for="Type" class="form-select" asp-items="Html.GetEnumSelectList<DsrType>()"></select></div>
+        <div class="col-md-6"><label asp-for="Channel" class="form-label"></label><input asp-for="Channel" class="form-control" list="dsrChannels" />
+            <datalist id="dsrChannels"><option value="Email" /><option value="@T("Điện thoại")" /><option value="@T("Văn bản")" /><option value="@T("Trực tiếp")" /><option value="@T("Cổng khách hàng")" /></datalist></div>
+        <div class="col-md-6"><label asp-for="RequesterName" class="form-label"></label><input asp-for="RequesterName" class="form-control" /></div>
+        <div class="col-md-3"><label asp-for="RequesterEmail" class="form-label"></label><input asp-for="RequesterEmail" class="form-control" /></div>
+        <div class="col-md-3"><label asp-for="RequesterPhone" class="form-label"></label><input asp-for="RequesterPhone" class="form-control" /></div>
+        <div class="col-12"><label asp-for="Details" class="form-label"></label><textarea asp-for="Details" rows="3" class="form-control"></textarea></div>
+        <div class="col-md-4"><label asp-for="ReceivedAt" class="form-label"></label><input asp-for="ReceivedAt" type="datetime-local" class="form-control" /></div>
+        <div class="col-md-4"><label asp-for="DueAt" class="form-label"></label><input asp-for="DueAt" type="datetime-local" class="form-control" /></div>
+        <div class="col-md-4"><label asp-for="AssignedToId" class="form-label"></label><select asp-for="AssignedToId" class="form-select" asp-items="ViewBag.Users"><option value="">--</option></select></div>
+    </div>
+    <div class="form-text mt-2">@T("Xác minh danh tính người yêu cầu trước khi cung cấp hoặc xóa dữ liệu. Sau khi lưu, gắn yêu cầu với khách hàng / liên hệ / lead tương ứng để xử lý.")</div>
+    <div class="mt-3 d-flex gap-2"><button class="btn btn-primary">@T("Lưu yêu cầu")</button><a asp-action="Index" class="btn btn-light">@T("Hủy")</a></div>
+</form>
+</div></div>

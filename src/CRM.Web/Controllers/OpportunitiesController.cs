@@ -63,7 +63,11 @@ public class OpportunitiesController : CrmControllerBase
             Opportunity = o,
             Activities = await Db.Activities.Include(a => a.Owner).Where(a => a.OpportunityId == id).OrderByDescending(a => a.DueDate).ToListAsync(),
             Quotes = await Db.Quotes.Where(q => q.OpportunityId == id).OrderByDescending(q => q.QuoteDate).ToListAsync(),
-            Plans = await Db.BusinessPlans.Where(p => p.OpportunityId == id).OrderByDescending(p => p.PlanDate).ThenByDescending(p => p.Id).ToListAsync()
+            Plans = await Db.BusinessPlans.Where(p => p.OpportunityId == id).OrderByDescending(p => p.PlanDate).ThenByDescending(p => p.Id).ToListAsync(),
+            Committee = await Db.OpportunityContacts.AsNoTracking().Include(x => x.Contact).Where(x => x.OpportunityId == id).OrderBy(x => x.Role).ToListAsync(),
+            CandidateContacts = o.CustomerId.HasValue
+                ? await Db.Contacts.AsNoTracking().Where(c => c.CustomerId == o.CustomerId && c.AnonymizedAt == null && !Db.OpportunityContacts.Any(x => x.OpportunityId == id && x.ContactId == c.Id)).OrderBy(c => c.FullName).ToListAsync()
+                : new()
         });
     }
 
@@ -179,6 +183,37 @@ public class OpportunitiesController : CrmControllerBase
         await DeleteAttachmentsAsync(AttachmentTarget.Opportunity, o.Id);
         TempData["Success"] = I18n.T("Đã xóa cơ hội.");
         return RedirectToAction(nameof(Index));
+    }
+
+    /// <summary>Thêm / cập nhật người liên hệ trong hội đồng mua hàng của cơ hội (đồng bộ vai trò, thái độ sang hồ sơ người liên hệ)</summary>
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveStakeholder(int id, int contactId, BuyingRole role, ContactAttitude attitude, int influence, int? strength, string? notes)
+    {
+        var o = await Db.Opportunities.FindAsync(id);
+        if (o == null) return NotFound();
+        if (!await CanAccessAsync(o)) return NotAllowed();
+        var contact = await Db.Contacts.FirstOrDefaultAsync(c => c.Id == contactId && c.CustomerId == o.CustomerId);
+        if (contact == null) { TempData["Error"] = I18n.T("Người liên hệ không thuộc khách hàng của cơ hội."); return RedirectToAction(nameof(Details), new { id }); }
+        var x = await Db.OpportunityContacts.FirstOrDefaultAsync(s => s.OpportunityId == id && s.ContactId == contactId);
+        if (x == null) Db.OpportunityContacts.Add(x = new OpportunityContact { OpportunityId = id, ContactId = contactId, CreatedAt = DateTime.Now });
+        x.Role = role; x.Attitude = attitude; x.Influence = Math.Clamp(influence, 1, 3); x.Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim()[..Math.Min(300, notes.Trim().Length)];
+        // Hồ sơ người liên hệ dùng cho sơ đồ tổ chức: cập nhật theo đánh giá mới nhất
+        contact.BuyingRole = role; contact.Attitude = attitude;
+        if (strength is >= 1 and <= 5) contact.RelationshipStrength = strength;
+        await Db.SaveChangesAsync();
+        TempData["Success"] = I18n.T("Đã cập nhật hội đồng mua hàng: {0}.", contact.FullName);
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> DropStakeholder(int id, int stakeholderId)
+    {
+        var o = await Db.Opportunities.FindAsync(id);
+        if (o == null) return NotFound();
+        if (!await CanAccessAsync(o)) return NotAllowed();
+        var x = await Db.OpportunityContacts.FirstOrDefaultAsync(s => s.Id == stakeholderId && s.OpportunityId == id);
+        if (x != null) { Db.OpportunityContacts.Remove(x); await Db.SaveChangesAsync(); }
+        return RedirectToAction(nameof(Details), new { id });
     }
 
     /// <summary>Quy tắc khi đổi giai đoạn: ngày chốt, xác suất, nâng khách tiềm năng thành khách hàng.</summary>

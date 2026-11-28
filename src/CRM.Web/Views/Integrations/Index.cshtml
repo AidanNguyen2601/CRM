@@ -1,0 +1,91 @@
+@{
+    ViewData["Title"] = T("Tích hợp: API & webhook");
+    var keys = (List<ApiKey>)ViewBag.Keys;
+    var hooks = (List<WebhookSubscription>)ViewBag.Hooks;
+    var stats = (Dictionary<int, Dictionary<WebhookDeliveryStatus, int>>)ViewBag.Stats;
+    var users = (IEnumerable<dynamic>)ViewBag.Users;
+    var newKey = (string?)ViewBag.NewKey;
+    var newSecret = (string?)ViewBag.NewSecret;
+    var baseUrl = $"{Context.Request.Scheme}://{Context.Request.Host}";
+}
+<div class="toolbar">
+    <div class="small text-muted">@T("Kết nối website, ERP, kế toán, tổng đài... với CRM qua REST API và webhook.")</div>
+    <a class="btn btn-outline-primary ms-auto" asp-action="Docs">@Icon("file") @T("Tài liệu API")</a>
+</div>
+@if (newKey != null)
+{
+    <div class="alert alert-success">
+        <div class="fw-semibold mb-1">@T("Khóa API mới – sao chép và lưu ở nơi an toàn. Khóa chỉ hiện một lần.")</div>
+        <div class="d-flex gap-2 align-items-center"><code class="fs-6 user-select-all" id="newKey">@newKey</code>
+            <button type="button" class="btn btn-sm btn-outline-success" onclick="navigator.clipboard.writeText(document.getElementById('newKey').textContent)">@T("Sao chép")</button></div>
+    </div>
+}
+@if (newSecret != null)
+{
+    <div class="alert alert-success">
+        <div class="fw-semibold mb-1">@T("Khóa ký webhook (dùng kiểm tra chữ ký X-CRM-Signature ở hệ thống nhận):")</div>
+        <code class="fs-6 user-select-all">@newSecret</code>
+    </div>
+}
+<div class="row g-3">
+    <div class="col-xl-7">
+        <div class="card"><div class="card-header">@Icon("key") @T("Khóa API")</div>
+            <div class="card-body p-0 table-responsive"><table class="table table-hover mb-0 align-middle">
+                <thead><tr><th>@T("Tên khóa")</th><th>@T("Chạy với quyền của")</th><th>@T("Quyền")</th><th>@T("Dùng gần nhất")</th><th class="text-end">@T("Số lượt gọi")</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var k in keys)
+                {
+                    var expired = k.ExpiresAt.HasValue && k.ExpiresAt < DateTime.Now;
+                    <tr class="@(k.IsActive && !expired ? "" : "text-muted")">
+                        <td><div class="fw-semibold">@k.Name</div><code class="small">@k.Prefix…</code>
+                            @if (!k.IsActive) { <span class="badge text-bg-secondary ms-1">@T("Đã thu hồi")</span> }
+                            else if (expired) { <span class="badge text-bg-warning ms-1">@T("Hết hạn")</span> }
+                            else if (k.ExpiresAt.HasValue) { <div class="small text-muted">@T("Hết hạn {0}", k.ExpiresAt.Value.ToDate())</div> }</td>
+                        <td class="small">@k.User?.FullName<div class="text-muted">@AppRoles.DisplayName(k.User?.Role ?? "")</div></td>
+                        <td>@if (k.CanWrite) { <span class="badge text-bg-primary">@T("Đọc & ghi")</span> } else { <span class="badge text-bg-light border">@T("Chỉ đọc")</span> }</td>
+                        <td class="small">@(k.LastUsedAt?.ToDateTime() ?? "–")<div class="text-muted">@k.LastUsedIp</div></td>
+                        <td class="text-end small">@k.UsageCount.ToString("N0")</td>
+                        <td class="text-end">@if (k.IsActive) {
+                            <form asp-action="RevokeKey" asp-route-id="@k.Id" method="post" data-confirm="@T("Thu hồi khóa \"{0}\"? Ứng dụng đang dùng khóa sẽ bị từ chối ngay.", k.Name)"><button class="btn btn-sm btn-outline-danger">@T("Thu hồi")</button></form> }</td>
+                    </tr>
+                }
+                @if (!keys.Any()) { <tr><td colspan="6" class="text-muted p-3">@T("Chưa có khóa API.")</td></tr> }
+                </tbody>
+            </table></div>
+            <div class="card-footer">
+                <form asp-action="CreateKey" method="post" class="row g-2 align-items-end">
+                    <div class="col-md-4"><label class="form-label small mb-1">@T("Tên khóa")</label><input name="name" class="form-control form-control-sm" required maxlength="100" placeholder="@T("VD: Website – form liên hệ")" /></div>
+                    <div class="col-md-3"><label class="form-label small mb-1">@T("Chạy với quyền của")</label>
+                        <select name="userId" class="form-select form-select-sm">@foreach (var u in users) { <option value="@u.Id">@u.FullName (@AppRoles.DisplayName((string)u.Role))</option> }</select></div>
+                    <div class="col-md-2"><label class="form-label small mb-1">@T("Hết hạn")</label><input name="expiresAt" type="date" class="form-control form-control-sm" /></div>
+                    <div class="col-md-2"><div class="form-check"><input class="form-check-input" type="checkbox" name="canWrite" value="true" id="cw" /><label class="form-check-label small" for="cw">@T("Cho phép ghi")</label></div></div>
+                    <div class="col-md-1"><button class="btn btn-sm btn-primary w-100">@T("Tạo")</button></div>
+                </form>
+                <div class="form-text">@T("Khóa dùng đúng quyền chức năng và vùng dữ liệu của người được chọn. Nên tạo một người dùng riêng cho mỗi hệ thống tích hợp và cấp quyền tối thiểu.")</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-5">
+        <div class="card"><div class="card-header d-flex align-items-center">@Icon("send") @T("Webhook")<a class="btn btn-sm btn-outline-primary ms-auto" asp-action="Webhook">@Icon("plus") @T("Thêm webhook")</a></div>
+            <div class="list-group list-group-flush">
+                @foreach (var h in hooks)
+                {
+                    var st = stats.GetValueOrDefault(h.Id) ?? new();
+                    <a class="list-group-item list-group-item-action" asp-action="Webhook" asp-route-id="@h.Id">
+                        <div class="d-flex align-items-center gap-2"><span class="fw-semibold">@h.Name</span>
+                            @if (!h.IsActive) { <span class="badge text-bg-secondary">@T("Đã tắt")</span> }
+                            else if (h.FailCount > 0) { <span class="badge text-bg-warning">@T("{0} lỗi liên tiếp", h.FailCount)</span> }</div>
+                        <div class="small text-muted text-truncate">@h.Url</div>
+                        <div class="small">@T("7 ngày:") <span class="text-success">@st.GetValueOrDefault(WebhookDeliveryStatus.Success) @T("thành công")</span> ·
+                            <span class="text-danger">@st.GetValueOrDefault(WebhookDeliveryStatus.Failed) @T("thất bại")</span> · @st.GetValueOrDefault(WebhookDeliveryStatus.Pending) @T("chờ gửi")</div>
+                    </a>
+                }
+                @if (!hooks.Any()) { <div class="list-group-item text-muted small">@T("Chưa có webhook. Webhook gửi sự kiện (lead mới, hợp đồng ký, phiếu thu...) tới hệ thống khác ngay khi phát sinh.")</div> }
+            </div>
+        </div>
+        <div class="card mt-3"><div class="card-body small">
+            <div class="fw-semibold mb-1">@T("Gọi thử")</div>
+            <pre class="mb-0 small bg-light p-2 rounded">curl -H "Authorization: Bearer crm_…" @baseUrl/api/v1/me</pre>
+        </div></div>
+    </div>
+</div>

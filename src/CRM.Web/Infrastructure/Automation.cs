@@ -310,6 +310,10 @@ public class AutomationWorker : BackgroundService
                 var (renew, bills) = await sp.GetRequiredService<RenewalService>().RunAsync(ct);
                 var health = await sp.GetRequiredService<CustomerHealthService>().RecalculateAsync(null, ct);
                 var expiredPts = await sp.GetRequiredService<LoyaltyService>().ExpireAsync(ct);
+                var privacy = sp.GetRequiredService<PrivacyService>();
+                var anonymized = await privacy.ApplyRetentionAsync(ct);
+                await privacy.RemindDueRequestsAsync(ct);
+                if (anonymized > 0) _log.LogInformation("Chính sách lưu trữ: ẩn danh hoá {Count} lead", anonymized);
                 if (n + renew + bills + health + expiredPts > 0) _log.LogInformation("Tự động hoá: {Rules} lượt quy tắc, {Renew} cơ hội gia hạn, {Bills} hoá đơn định kỳ; chấm điểm {Scored} lead, {Health} khách hàng đổi điểm sức khoẻ, {Expired} điểm thưởng hết hạn", n, renew, bills, scored, health, expiredPts);
             }
             catch (Exception ex) when (!ct.IsCancellationRequested) { _log.LogWarning(ex, "Lỗi tác vụ tự động hoá"); }
