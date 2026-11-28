@@ -890,6 +890,28 @@ public static class SchemaUpgrader
             END
             """;
 
+        // ---------- Mẫu chứng từ Word (trộn trường) ----------
+        yield return """
+            IF OBJECT_ID(N'[dbo].[DocumentTemplates]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[DocumentTemplates] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_DocumentTemplates] PRIMARY KEY,
+                    [Name] nvarchar(150) NOT NULL,
+                    [DocType] nvarchar(30) NOT NULL,
+                    [Description] nvarchar(500) NULL,
+                    [FileName] nvarchar(200) NOT NULL,
+                    [Content] varbinary(max) NOT NULL,
+                    [Size] int NOT NULL,
+                    [IsDefault] bit NOT NULL,
+                    [IsActive] bit NOT NULL,
+                    [CreatedById] int NULL,
+                    [CreatedAt] datetime2 NOT NULL,
+                    [UpdatedAt] datetime2 NULL
+                );
+                CREATE INDEX [IX_DocumentTemplates_DocType_IsActive] ON [dbo].[DocumentTemplates] ([DocType], [IsActive]);
+            END
+            """;
+
         // ---------- Khách hàng thân thiết: điểm thưởng ----------
         yield return """
             IF COL_LENGTH(N'dbo.Customers', N'LoyaltyPoints') IS NULL

@@ -47,6 +47,7 @@
     {
         <form asp-action="Delete" asp-route-id="@t.Id" method="post" data-confirm="@T("Xóa phiếu hỗ trợ {0}?", t.Number)"><button class="btn btn-outline-danger">@T("Xóa")</button></form>
     }
+    @await Component.InvokeAsync("DocTemplateMenu", new { type = "Ticket", id = t.Id })
 </div>
 
 @if (t.IsOpen)

@@ -134,6 +134,7 @@
                         <a class="@Active("Tags")" asp-controller="Tags" asp-action="Index">@Icon("category")<span>@T("Nhãn & trường tùy biến")</span></a>
                         <a class="@Active("Audit")" asp-controller="Audit" asp-action="Index">@Icon("clock")<span>@T("Nhật ký hệ thống")</span></a>
                         <a class="@Active("Privacy")" asp-controller="Privacy" asp-action="Index">@Icon("badge")<span>@T("Bảo vệ dữ liệu cá nhân")</span></a>
+                        @if (User.IsInRole(AppRoles.Admin) || User.IsInRole(AppRoles.Manager)) { <a class="@Active("DocTemplates")" asp-controller="DocTemplates" asp-action="Index">@Icon("file-doc")<span>@T("Mẫu chứng từ Word")</span></a> }
                     }
                     @if (User.IsInRole(AppRoles.Admin))
                     {

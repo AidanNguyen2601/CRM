@@ -80,6 +80,7 @@ public class CrmDbContext : DbContext
     public DbSet<JourneyEnrollment> JourneyEnrollments => Set<JourneyEnrollment>();
     public DbSet<JourneyLog> JourneyLogs => Set<JourneyLog>();
     public DbSet<UpsellAction> UpsellActions => Set<UpsellAction>();
+    public DbSet<DocumentTemplate> DocumentTemplates => Set<DocumentTemplate>();
     public DbSet<WebForm> WebForms => Set<WebForm>();
     public DbSet<InboundMessage> InboundMessages => Set<InboundMessage>();
     public DbSet<NpsSurvey> NpsSurveys => Set<NpsSurvey>();
@@ -226,6 +227,7 @@ public class CrmDbContext : DbContext
         modelBuilder.Entity<JourneyLog>().HasIndex(x => new { x.JourneyId, x.StepId });
         modelBuilder.Entity<JourneyLog>().HasIndex(x => x.EnrollmentId);
         modelBuilder.Entity<UpsellAction>().HasIndex(x => new { x.CustomerId, x.ProductId });
+        modelBuilder.Entity<DocumentTemplate>().HasIndex(x => new { x.DocType, x.IsActive });
 
         // ---- Kế hoạch bán hàng ----
         modelBuilder.Entity<SalesPlan>().HasIndex(x => x.Number).IsUnique();

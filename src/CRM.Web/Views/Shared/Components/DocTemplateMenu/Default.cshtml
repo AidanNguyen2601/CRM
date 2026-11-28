@@ -1,0 +1,31 @@
+@model CRM.Web.ViewComponents.DocTemplateMenuModel
+<div class="dropdown d-inline-block">
+    <button class="btn btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">@Icon("file-doc") @T("In theo mẫu")</button>
+    <ul class="dropdown-menu" style="min-width:300px">
+        @if (!Model.Templates.Any())
+        {
+            <li><span class="dropdown-item-text small text-muted">@T("Chưa có mẫu Word cho loại chứng từ này.")</span></li>
+        }
+        @foreach (var t in Model.Templates)
+        {
+            <li><h6 class="dropdown-header">@t.Name @if (t.IsDefault) { <span class="badge text-bg-primary">@T("Mặc định")</span> }</h6></li>
+            <li class="px-3 pb-2 d-flex flex-wrap gap-1">
+                <a class="btn btn-sm btn-outline-primary" asp-controller="DocTemplates" asp-action="Generate" asp-route-templateId="@t.Id" asp-route-id="@Model.Id" asp-route-format="docx">@Icon("file-doc") Word</a>
+                @if (Model.PdfReady)
+                {
+                    <a class="btn btn-sm btn-outline-danger" asp-controller="DocTemplates" asp-action="Generate" asp-route-templateId="@t.Id" asp-route-id="@Model.Id" asp-route-format="pdf">@Icon("file-pdf") PDF</a>
+                }
+                <a class="btn btn-sm btn-outline-secondary" asp-controller="DocTemplates" asp-action="Generate" asp-route-templateId="@t.Id" asp-route-id="@Model.Id" asp-route-format="@(Model.PdfReady ? "pdf" : "docx")" asp-route-mode="save" title="@T("Lưu vào tài liệu của bản ghi")">@Icon("paperclip") @T("Lưu")</a>
+                @if (Model.CanEmail)
+                {
+                    <a class="btn btn-sm btn-outline-secondary" asp-controller="DocTemplates" asp-action="Generate" asp-route-templateId="@t.Id" asp-route-id="@Model.Id" asp-route-format="@(Model.PdfReady ? "pdf" : "docx")" asp-route-mode="email">@Icon("email") @T("Gửi email")</a>
+                }
+            </li>
+        }
+        @if (User.IsInRole(AppRoles.Admin) || User.IsInRole(AppRoles.Manager))
+        {
+            <li><hr class="dropdown-divider" /></li>
+            <li><a class="dropdown-item small" asp-controller="DocTemplates" asp-action="Index" asp-route-type="@Model.Type">@Icon("panel") @T("Quản lý mẫu Word")</a></li>
+        }
+    </ul>
+</div>

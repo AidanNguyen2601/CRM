@@ -12,6 +12,7 @@
 <div class="toolbar">
     <a class="btn btn-outline-primary" asp-action="Edit" asp-route-id="@c.Id">@T("Sửa")</a>
     <a class="btn btn-outline-primary" asp-controller="Emails" asp-action="Compose" asp-route-type="Customer" asp-route-id="@c.Id">@Icon("email") @T("Gửi email")</a>
+    @await Component.InvokeAsync("DocTemplateMenu", new { type = "Customer", id = c.Id })
     <a class="btn btn-outline-secondary" asp-controller="Activities" asp-action="Create" asp-route-customerId="@c.Id">@T("+ Hoạt động")</a>
     <a class="btn btn-outline-secondary" asp-controller="Opportunities" asp-action="Create" asp-route-customerId="@c.Id">@T("+ Cơ hội")</a>
     <a class="btn btn-outline-secondary" asp-controller="Quotes" asp-action="Create" asp-route-customerId="@c.Id">@T("+ Báo giá")</a>

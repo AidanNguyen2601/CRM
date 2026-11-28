@@ -16,6 +16,7 @@
     {
         <a class="btn btn-outline-secondary ms-auto" asp-action="Pdf" asp-route-id="@Model.Id" asp-route-inline="true" target="_blank">@Icon("file-pdf") @T("Xem PDF")</a>
         <a class="btn btn-outline-secondary" asp-action="Pdf" asp-route-id="@Model.Id">@Icon("download") @T("Tải PDF")</a>
+        @await Component.InvokeAsync("DocTemplateMenu", new { type = "Quote", id = Model.Id })
     }
     <button class="btn btn-outline-secondary @(blocked ? "ms-auto" : "")" onclick="window.print()">@T("In")</button>
 </div>

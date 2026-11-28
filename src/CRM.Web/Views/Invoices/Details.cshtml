@@ -16,6 +16,7 @@
     <a class="btn btn-outline-primary" asp-controller="Emails" asp-action="Compose" asp-route-type="Invoice" asp-route-id="@Model.Id">@Icon("email") @T("Gửi email")</a>
     <a class="btn btn-outline-secondary ms-auto" asp-action="Pdf" asp-route-id="@Model.Id" asp-route-inline="true" target="_blank" title="@T("Đề nghị thanh toán (PDF)")">@Icon("file-pdf") @T("Xem PDF")</a>
     <a class="btn btn-outline-secondary" asp-action="Pdf" asp-route-id="@Model.Id">@Icon("download") @T("Tải PDF")</a>
+    @await Component.InvokeAsync("DocTemplateMenu", new { type = "Invoice", id = Model.Id })
     <button class="btn btn-outline-secondary" onclick="window.print()">@T("In")</button>
     @if (User.SeesAll() && Model.IsBillable && !payments.Any())
     {

@@ -1,0 +1,89 @@
+@{
+    ViewData["Title"] = T("Mẫu chứng từ Word");
+    var templates = (List<DocumentTemplate>)ViewBag.Templates;
+    var current = (string?)ViewBag.Type ?? DocTypes.All[0].Key;
+    var pdfReady = (bool)ViewBag.PdfReady;
+}
+<div class="alert alert-light border small">
+    @T("Soạn mẫu trong Microsoft Word (logo, bố cục, điều khoản riêng của công ty), đặt biến dạng {{TenBien}} vào chỗ cần điền rồi tải lên. Bảng dòng hàng: đặt biến {{Dong.TenHang}}, {{Dong.SoLuong}}... vào một dòng của bảng – hệ thống tự nhân dòng đó theo từng sản phẩm. Trên trang báo giá, hợp đồng, hoá đơn... bấm \"In theo mẫu\" để xuất Word / PDF, lưu vào tài liệu hoặc gửi email.")
+    @if (!pdfReady) { <div class="text-danger mt-1">@T("Máy chủ chưa cài LibreOffice – hiện chỉ xuất được Word, chưa xuất được PDF.")</div> }
+</div>
+<ul class="nav nav-tabs mb-3">
+    @foreach (var d in DocTypes.All)
+    {
+        var n = templates.Count(t => t.DocType == d.Key);
+        <li class="nav-item"><a class="nav-link @(d.Key == current ? "active" : "")" asp-route-type="@d.Key">@Icon(d.Icon) @T(d.Label) @if (n > 0) { <span class="badge rounded-pill text-bg-light">@n</span> }</a></li>
+    }
+</ul>
+@{ var def = DocTypes.Get(current)!; var list = templates.Where(t => t.DocType == def.Key).ToList(); }
+<div class="row g-3">
+    <div class="col-xl-7">
+        <div class="card mb-3"><div class="card-header d-flex align-items-center">@Icon("file-doc") @T("Mẫu {0}", T(def.Label))
+            <a class="btn btn-sm btn-outline-secondary ms-auto" asp-action="Sample" asp-route-type="@def.Key">@Icon("download") @T("Tải file mẫu ví dụ")</a></div>
+            <div class="card-body p-0 table-responsive"><table class="table table-hover mb-0 align-middle">
+                <thead><tr><th>@T("Tên mẫu")</th><th>@T("Tệp")</th><th>@T("Cập nhật")</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var t in list)
+                {
+                    <tr class="@(t.IsActive ? "" : "text-muted")">
+                        <td><span class="fw-semibold">@t.Name</span>
+                            @if (t.IsDefault) { <span class="badge text-bg-primary ms-1">@T("Mặc định")</span> }
+                            @if (!t.IsActive) { <span class="badge text-bg-secondary ms-1">@T("Ngừng dùng")</span> }
+                            @if (!string.IsNullOrEmpty(t.Description)) { <div class="small text-muted">@t.Description</div> }</td>
+                        <td class="small"><a asp-action="Download" asp-route-id="@t.Id">@t.FileName</a><div class="text-muted">@((t.Size / 1024.0).ToString("0.#")) KB</div></td>
+                        <td class="small text-nowrap">@((t.UpdatedAt ?? t.CreatedAt).ToDateTime())</td>
+                        <td class="text-end text-nowrap">
+                            <a class="btn btn-sm btn-outline-primary" asp-action="Batch" asp-route-id="@t.Id">@T("Trộn hàng loạt")</a>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#edit-@t.Id">@T("Sửa")</button>
+                            <form asp-action="Delete" asp-route-id="@t.Id" method="post" class="d-inline" data-confirm="@T("Xóa mẫu \"{0}\"?", t.Name)"><button class="btn btn-sm btn-outline-danger">@T("Xóa")</button></form>
+                        </td>
+                    </tr>
+                    <tr class="collapse" id="edit-@t.Id"><td colspan="4" class="bg-light">
+                        <form asp-action="Save" method="post" enctype="multipart/form-data" class="row g-2 align-items-end">
+                            <input type="hidden" name="id" value="@t.Id" /><input type="hidden" name="docType" value="@t.DocType" />
+                            <div class="col-md-4"><label class="form-label small mb-1">@T("Tên mẫu")</label><input name="name" value="@t.Name" class="form-control form-control-sm" required maxlength="150" /></div>
+                            <div class="col-md-4"><label class="form-label small mb-1">@T("Thay tệp .docx (tuỳ chọn)")</label><input name="file" type="file" accept=".docx" class="form-control form-control-sm" /></div>
+                            <div class="col-md-4"><label class="form-label small mb-1">@T("Mô tả")</label><input name="description" value="@t.Description" class="form-control form-control-sm" maxlength="500" /></div>
+                            <div class="col-md-8 d-flex gap-3">
+                                <div class="form-check"><input class="form-check-input" type="checkbox" name="isDefault" value="true" id="d-@t.Id" checked="@t.IsDefault" /><label class="form-check-label small" for="d-@t.Id">@T("Mặc định")</label></div>
+                                <div class="form-check"><input class="form-check-input" type="checkbox" name="isActive" value="true" id="a-@t.Id" checked="@t.IsActive" /><label class="form-check-label small" for="a-@t.Id">@T("Đang dùng")</label></div></div>
+                            <div class="col-md-4 text-end"><button class="btn btn-sm btn-primary">@T("Lưu")</button></div>
+                        </form>
+                    </td></tr>
+                }
+                @if (!list.Any()) { <tr><td colspan="4" class="text-muted p-3">@T("Chưa có mẫu. Tải file mẫu ví dụ về, chỉnh trong Word rồi tải lên – hoặc dùng ngay mẫu ví dụ.")</td></tr> }
+                </tbody>
+            </table></div>
+            <div class="card-footer">
+                <form asp-action="Save" method="post" enctype="multipart/form-data" class="row g-2 align-items-end">
+                    <input type="hidden" name="id" value="0" /><input type="hidden" name="docType" value="@def.Key" /><input type="hidden" name="isActive" value="true" />
+                    <div class="col-md-4"><label class="form-label small mb-1">@T("Tên mẫu")</label><input name="name" class="form-control form-control-sm" required maxlength="150" placeholder="@T("VD: Hợp đồng dịch vụ phần mềm")" /></div>
+                    <div class="col-md-5"><label class="form-label small mb-1">@T("Tệp Word (.docx)")</label><input name="file" type="file" accept=".docx" class="form-control form-control-sm" /></div>
+                    <div class="col-md-3"><div class="form-check"><input class="form-check-input" type="checkbox" name="isDefault" value="true" id="nd" /><label class="form-check-label small" for="nd">@T("Mặc định")</label></div></div>
+                    <div class="col-12 d-flex gap-2">
+                        <button class="btn btn-sm btn-primary">@Icon("upload") @T("Tải lên mẫu")</button>
+                        <button class="btn btn-sm btn-outline-primary" name="useSample" value="true" formnovalidate>@T("Dùng ngay mẫu ví dụ (không cần tệp)")</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-5">
+        <div class="card"><div class="card-header">@Icon("catalog") @T("Biến dùng được – {0}", T(def.Label))</div>
+            <div class="card-body small" style="max-height:640px;overflow:auto">
+                <div class="fw-semibold mb-1">@T("Riêng của chứng từ")</div>
+                <table class="table table-sm mb-3"><tbody>@foreach (var (n, d) in def.Fields) { <tr><td><code class="user-select-all">{{@n}}</code></td><td>@T(d)</td></tr> }</tbody></table>
+                @foreach (var (listName, cols) in def.Lists)
+                {
+                    <div class="fw-semibold mb-1">@T("Dòng bảng lặp \"{0}\" – đặt các biến này trong cùng một dòng của bảng", listName)</div>
+                    <table class="table table-sm mb-3"><tbody>@foreach (var (n, d) in cols) { <tr><td><code class="user-select-all">{{@(listName).@n}}</code></td><td>@T(d)</td></tr> }</tbody></table>
+                }
+                <div class="fw-semibold mb-1">@T("Khách hàng")</div>
+                <table class="table table-sm mb-3"><tbody>@foreach (var (n, d) in DocTypes.CustomerFields) { <tr><td><code class="user-select-all">{{@n}}</code></td><td>@T(d)</td></tr> }</tbody></table>
+                <div class="fw-semibold mb-1">@T("Chung")</div>
+                <table class="table table-sm mb-0"><tbody>@foreach (var (n, d) in DocTypes.Common) { <tr><td><code class="user-select-all">{{@n}}</code></td><td>@T(d)</td></tr> }</tbody></table>
+                <div class="text-muted mt-2">@T("Gõ liền mạch cả cụm {{TenBien}} trong Word. Biến không có dữ liệu sẽ để trống; biến gõ sai tên được giữ nguyên để dễ phát hiện.")</div>
+            </div>
+        </div>
+    </div>
+</div>

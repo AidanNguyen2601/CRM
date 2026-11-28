@@ -102,7 +102,7 @@ public class EmailsController : CrmControllerBase
     private async Task<bool> QuoteBlockedAsync(string type, int id) =>
         type == nameof(Quote) && await Db.Quotes.AnyAsync(q => q.Id == id && (q.ApprovalStatus == QuoteApproval.Pending || q.ApprovalStatus == QuoteApproval.Rejected));
 
-    public async Task<IActionResult> Compose(string type, int id, int? templateId)
+    public async Task<IActionResult> Compose(string type, int id, int? templateId, int? attach)
     {
         var ctx = await _composer.BuildAsync(type, id, User);
         if (ctx == null) return NotAllowed();
@@ -116,6 +116,7 @@ public class EmailsController : CrmControllerBase
         var vm = new ComposeEmailViewModel
         {
             Type = type, Id = id, To = ctx.To, TemplateId = tpl?.Id,
+            AttachmentIds = attach.HasValue ? new[] { attach.Value } : Array.Empty<int>(),
             Subject = tpl != null ? EmailService.Merge(tpl.Subject, ctx.Vars) : ctx.Title,
             Body = tpl != null ? EmailService.Merge(tpl.Body, ctx.Vars) : I18n.T("Kính gửi {0},", ctx.Vars.GetValueOrDefault("NguoiLienHe") ?? "") + "\n\n\n\n" + I18n.T("Trân trọng,") + "\n" + ctx.Vars["NhanVien"]
         };
