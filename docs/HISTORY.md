@@ -28,6 +28,16 @@ Tóm tắt các phiên bản, quyết định thiết kế và việc còn dở.
 | 14/11 | Add data Campaign | Nạp chiến dịch mẫu trên dữ liệu đang có (giao diện hoặc `dotnet CRM.Web.dll --seed-marketing [n]`) |
 | 16/11 | Thêm docs | Thêm thư mục `docs` (bản đầu chép nhầm lịch sử của Sổ Sức Khỏe – đã viết lại thành file này) |
 | 16/11 | *(chưa commit)* Khách hàng 360° | Trang chi tiết khách hàng viết lại thành 7 tab: Tổng quan, Dòng thời gian, Bán hàng, Hợp đồng & tài chính, Sản phẩm đã mua, Liên hệ & tiếp thị, Tài liệu. **Điểm sức khỏe 0–100**, mục **Cần chú ý**, dòng thời gian hợp nhất có lọc, biểu đồ xuất HĐ – thu tiền 12 tháng. Không đổi database |
+| 20–21/11 | Thông báo popup; tính năng tiêu chuẩn & nâng cao | Thông báo popup; PDF báo giá / hợp đồng / đề nghị thanh toán; tra cứu MST và cảnh báo trùng; SLA & giờ làm việc; form thu lead website (UTM, đồng ý); dự báo doanh số theo nhóm; điểm sức khoẻ khách hàng toàn danh mục; dữ liệu mẫu mở rộng |
+| 21/11 | Phân quyền báo cáo | Cho phép / chặn từng báo cáo theo vai trò hoặc người dùng kèm vùng dữ liệu (của mình / đơn vị / chỉ định / toàn hệ thống) và quyền xuất Excel |
+| 24/11 | Kịch bản nghiệp vụ | Trang `/Scenarios`: các luồng nghiệp vụ từng bước, tài khoản nên dùng, chứng từ mẫu đang ở đúng bước (`Infrastructure/Scenarios.cs`) |
+| 24/11 | Báo cáo chuẩn & động | 27 báo cáo chuẩn có biểu đồ cột / đường / tròn và drill-down; trình dựng báo cáo không cần SQL; gửi báo cáo định kỳ qua email (mỗi người nhận theo vùng dữ liệu của mình) |
+| 24/11 | Khách hàng thân thiết | Tích điểm theo phiếu thu, hạng thành viên, hết hạn điểm, đổi / điều chỉnh điểm, báo cáo theo hạng (`Infrastructure/Loyalty.cs`) |
+| 26/11 | Sức khoẻ đội ngũ & cảnh báo phản hồi | Trang sức khoẻ quy trình & dữ liệu, cảnh báo phản hồi / liên hệ lead trễ hạn |
+| 28/11 | Tích hợp, dữ liệu cá nhân, quan hệ, hành trình, bán thêm | REST API `/api/v1` + khóa API + webhook (`Integration.cs`); đồng ý / yêu cầu chủ thể / ẩn danh hoá / che SĐT (`Privacy.cs`); sơ đồ quan hệ + hội đồng mua hàng (`RelationshipMap.cs`); hành trình tự động có theo dõi mở / bấm (`Journeys.cs`); gợi ý bán thêm (`Upsell.cs`) |
+| 28/11 | Mẫu chứng từ Word | Mẫu `.docx` trộn trường cho 7 loại chứng từ, xuất Word / PDF (LibreOffice trong image), lưu vào tài liệu, gửi email, trộn hàng loạt (`WordMerge.cs`, `DocumentData.cs`) |
+| 03/12 | Lịch thanh toán tự động | Hợp đồng N kỳ: tự lập / phát hành hoá đơn, đề nghị thanh toán, nhắc trước hạn / quá hạn, tự ghi hoặc nhắc phiếu thu, gửi phiếu thu (`PaymentPlans.cs`) |
+| 03/12 | *(chưa commit)* Kịch bản & sổ tay | Kịch bản nghiệp vụ thêm 7 luồng (lịch thanh toán, chứng từ Word, quan hệ & bán thêm, hành trình & thân thiết, báo cáo, tích hợp, dữ liệu cá nhân); thêm `docs/SO-TAY-HUONG-DAN.md`; cập nhật README và file này |
 
 ## Quyết định thiết kế (và lý do)
 
@@ -42,6 +52,12 @@ Tóm tắt các phiên bản, quyết định thiết kế và việc còn dở.
 - **Khách hàng 360°**: logic ở `Infrastructure/Customer360Service.cs`; điểm sức khỏe là hàm thuần C# `CustomerHealth.Evaluate` (tương tác gần đây 30, thanh toán đúng hạn 25, doanh thu 12 tháng 20 – lấy max(hoá đơn, cơ hội thắng), cơ hội đang mở 15, chăm sóc đúng hẹn 10; ≥ 70 Tốt, 40–69 Cần chú ý, < 40 Rủi ro). Khách "Ngừng giao dịch" không bị cảnh báo lâu không tương tác.
 - **Dữ liệu mẫu** sinh bằng chạy qua nghiệp vụ thật, seed cố định để lần nào cũng giống nhau; luôn là nạp thêm.
 - **Đặt tên tách biệt** với các app khác: project `crm`, container `crm-web` / `crm-sqlserver`, DB `CRM_DB`, login `crm_app`, cổng 8100 / 1435.
+- **API dùng scheme xác thực riêng** (`ApiKeyAuthHandler`, header `Bearer crm_…`), không dùng cookie. Khóa chỉ lưu băm SHA-256, chạy với quyền + vùng dữ liệu của người dùng gắn khóa; handler dùng DI scope riêng để `BranchScope` của request không bị khởi tạo bằng người dùng chưa xác thực.
+- **Webhook thu thập sự kiện ngay trong `CrmDbContext.SaveChanges`** (`WebhookEvents.Collect` → `Enqueue` sau khi lưu để có Id); bỏ qua khi `SuppressAudit` (nạp dữ liệu hàng loạt) và bỏ qua thay đổi kỹ thuật của khách hàng (điểm sức khoẻ, điểm thưởng).
+- **Dữ liệu cá nhân: ẩn danh hoá thay vì xóa** để giữ chứng từ kế toán; đồng ý (`ConsentRecord`) chỉ thêm, không sửa / xóa. Trạng thái hiện tại = bản ghi mới nhất theo mục đích.
+- **Hành trình dùng quét định kỳ** (5 phút) để đưa đối tượng vào, không gắn sự kiện: đơn giản, chịu được sự cố; chống trùng bằng bảng `JourneyEnrollments`. Email hành trình lưu trong giao dịch để tác vụ gửi email không đọc được thư khi nội dung (mã theo dõi) chưa đủ.
+- **Mẫu Word**: thay biến theo từng nút văn bản của đoạn (chịu được Word tách biến thành nhiều đoạn định dạng), nhân dòng bảng theo tiền tố `Dong.` / `Moc.`; PDF qua LibreOffice (`soffice --headless`, tối đa 2 lượt đồng thời, hết thời gian 90 giây).
+- **Lịch thanh toán**: trạng thái từng kỳ suy ra từ hoá đơn (không lưu trùng); hợp đồng có lịch thì bỏ qua bộ lập hoá đơn định kỳ cũ; phiếu thu tự ghi lấy ngày thu = hạn thanh toán; không kết nối ngân hàng nên phiếu thu chỉ tự ghi khi nhân viên chọn chế độ thu tự động.
 
 ## Bài học khi vận hành
 
@@ -50,17 +66,20 @@ Tóm tắt các phiên bản, quyết định thiết kế và việc còn dở.
 - Trên máy này, Git Bash tự đổi đường dẫn khi gọi `docker exec ... /opt/...` → thêm `MSYS_NO_PATHCONV=1` (hoặc chạy từ PowerShell). Máy không cài Python.
 - Muốn thử tính năng có dữ liệu đầy đủ mà không đụng DB thật: chạy app trỏ vào một database tạm (ví dụ `CRM_360TEST`, `crm_app` có quyền tạo DB), nạp dữ liệu mẫu ở trang Dữ liệu mẫu, kiểm tra xong thì xoá DB tạm.
 - DB thật `CRM_DB` (tại 16/11/2026) chưa có hợp đồng / hoá đơn / thanh toán, nên các phần tài chính, KPI thu tiền, sản phẩm đã mua còn trống.
+- Trong biểu thức `ExecuteUpdate` / `ExecuteDelete` của EF, `DateTime.Now` bị dịch thành `GETDATE()` (giờ máy chủ SQL, container là UTC) → luôn gán ra biến cục bộ trước rồi truyền vào.
+- Khi thử tính năng: test app (`CRM.Web.exe`) còn chạy sẽ khoá file làm `dotnet build` báo lỗi MSB3021 → tắt tiến trình trước khi build; dọn container / DB thử sau khi xong.
+- Gọi `curl` từ Git Bash trên Windows với tiếng Việt trong tham số dòng lệnh sẽ bị lỗi mã hoá (hiện dấu `?`) → dùng `--data-binary @file` (UTF-8) khi thử API.
+- Triển khai phải **sao lưu `CRM_DB` trước**, rồi `docker compose -f docker-compose.shared-db.yml up -d --build`, đợi trang đăng nhập 200, kiểm tra bảng mới trong DB. Image có LibreOffice nên build lâu hơn và nặng ~840 MB.
 
 ## Việc còn dở / ý tưởng tiếp theo
 
-1. Commit tính năng **Khách hàng 360°** và chạy lại `run-crm-B.cmd`.
-2. Chuyển sang **EF Core Migrations** thay cho `SchemaUpgrader`.
-3. **Unit test** (xUnit) cho `CustomerHealth`, `KpiService`, `CatalogCode`, tính tiền hợp đồng / hoá đơn.
-4. Thêm `CLAUDE.md` (quy tắc khi sửa code: luôn thêm bước `SchemaUpgrader`, bản dịch `I18n`, icon trong `Icons.cs`).
-5. README mục 2 (cấu trúc) và mục 6 (hướng mở rộng) chưa cập nhật theo các tính năng đã làm sau bản khởi tạo.
-6. Ý tưởng: nhắc việc / cảnh báo 360° qua email, phân bổ lead tự động, import Excel, tích hợp Zalo OA / tổng đài, audit log, Web API cho mobile, đồng bộ khách hàng – đơn bán với ERP và nhân sự với HRM.
+1. Chuyển sang **EF Core Migrations** thay cho `SchemaUpgrader`.
+2. **Unit test** (xUnit) cho `CustomerHealth`, `KpiService`, `CatalogCode`, tính tiền hợp đồng / hoá đơn.
+3. Thêm `CLAUDE.md` (quy tắc khi sửa code: luôn thêm bước `SchemaUpgrader`, bản dịch `I18n`, icon trong `Icons.cs`).
+4. Ý tưởng tiếp theo: Zalo OA / ZNS + SMS brandname gửi thật, tổng đài (click-to-call), hoá đơn điện tử + kế toán, đối soát ngân hàng để tự ghi phiếu thu, ký số báo giá / hợp đồng, luồng duyệt nhiều cấp dùng chung, ứng dụng di động / PWA, trợ lý AI; gia hạn hợp đồng tự sao chép lịch thanh toán; báo cáo chuẩn cho lịch thu tiền.
 
 ## Tài liệu liên quan
 
 - `README.md`: tính năng, cấu trúc, cách chạy, Docker PA A/B, đóng gói cài đặt.
+- `docs/SO-TAY-HUONG-DAN.md`: sổ tay hướng dẫn sử dụng theo từng nghiệp vụ và vai trò (cùng nội dung với trang Kịch bản nghiệp vụ trong ứng dụng).
 - `deploy/package/HUONG-DAN.txt`, `HUONG-DAN-CAI-DAT.html`: hướng dẫn cài cho máy khác.

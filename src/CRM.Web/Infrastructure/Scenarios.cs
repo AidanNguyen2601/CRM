@@ -103,6 +103,22 @@ public class ScenarioService
                 .Select(c => new { c.Id, c.Name, c.HealthScore }).ToListAsync())
             .Select(x => Lk(x.Name, T("Điểm {0}/100", x.HealthScore), $"/Customers/Details/{x.Id}")).ToList();
 
+        async Task<List<ScenarioLink>> JourneyLinks(Expression<Func<Journey, bool>> p) => !seesAll ? none :
+            (await db.Journeys.Where(p).OrderByDescending(x => x.Id).Take(Samples).Select(x => new { x.Id, x.Name }).ToListAsync())
+            .Select(x => Lk(x.Name, null, $"/Journeys/Details/{x.Id}")).ToList();
+        async Task<List<ScenarioLink>> TemplateLinks(string type) => !seesAll ? none :
+            (await db.DocumentTemplates.AsNoTracking().Where(t => t.DocType == type && t.IsActive).OrderByDescending(t => t.IsDefault).ThenBy(t => t.Id).Take(Samples).Select(t => new { t.Name, t.FileName }).ToListAsync())
+            .Select(x => Lk(x.Name, x.FileName, $"/DocTemplates?type={type}")).ToList();
+        async Task<List<ScenarioLink>> LoyalCustomers() =>
+            (await db.Customers.VisibleTo(user, db).Where(c => c.LoyaltyLifetime > 0).OrderByDescending(c => c.LoyaltyLifetime).Take(Samples).Select(c => new { c.Id, c.Name, c.LoyaltyPoints }).ToListAsync())
+            .Select(x => Lk(x.Name, T("{0} điểm", x.LoyaltyPoints.ToString("N0")), $"/Loyalty/Customer/{x.Id}")).ToList();
+        async Task<List<ScenarioLink>> OpenRequests() => !seesAll ? none :
+            (await db.DataSubjectRequests.Where(r => r.Status == DsrStatus.New || r.Status == DsrStatus.InProgress).OrderBy(r => r.DueAt).Take(Samples).Select(r => new { r.Id, r.Number, r.RequesterName }).ToListAsync())
+            .Select(x => Lk(x.Number, x.RequesterName, $"/Privacy/Request/{x.Id}")).ToList();
+        async Task<List<ScenarioLink>> PlanPayments() =>
+            (await db.Payments.VisibleTo(user, db).Where(p => p.InvoiceId != null && db.PaymentScheduleItems.Any(i => i.InvoiceId == p.InvoiceId)).OrderByDescending(x => x.Id).Take(Samples).Select(x => new { x.Id, x.Number, x.Amount }).ToListAsync())
+            .Select(x => Lk(x.Number, x.Amount.ToShortMoney(), $"/Payments/Details/{x.Id}")).ToList();
+
         var today = DateTime.Today;
         var flows = new List<ScenarioFlow>();
 
@@ -208,6 +224,33 @@ public class ScenarioService
                     T("Tuổi nợ phải thu theo khách hàng; hoá đơn quá hạn được quy tắc tự động nhắc người phụ trách thu tiền."),
                     await Invoices(i => (i.Status == InvoiceStatus.Issued || i.Status == InvoiceStatus.PartiallyPaid) && i.DueDate != null && i.DueDate < today),
                     new() { Go(T("Tuổi nợ phải thu"), "/Reports/Run/ar-aging"), Go(T("Quy tắc tự động"), "/Automation") })
+            }));
+
+        // ---------- 4b. Hợp đồng nhiều kỳ → lịch thanh toán tự động ----------
+        flows.Add(new("payplan", "receivable", T("Lịch thanh toán tự động theo hợp đồng"),
+            T("Hợp đồng ký nhiều tháng (vd. 12 tháng): hệ thống chia kỳ, mỗi kỳ tự lập hoá đơn, gửi đề nghị thanh toán, nhắc trước hạn / quá hạn, ghi hoặc nhắc phiếu thu và gửi phiếu thu cho khách."),
+            new()
+            {
+                new(T("Tạo lịch thanh toán"), R(AppRoles.Sales, AppRoles.Manager),
+                    T("Trên hợp đồng đang thực hiện bấm \"Tạo lịch\": số kỳ (gợi ý theo thời hạn), chu kỳ, ngày bắt đầu kỳ 1, hạn thanh toán, hoá đơn nháp hay tự phát hành, phiếu thu tự ghi hay nhắc. Giá trị hợp đồng chia đều các kỳ, sửa được từng kỳ."),
+                    await Contracts(c => db.ContractPaymentPlans.Any(p => p.ContractId == c.Id)),
+                    new() { Go(T("Danh sách hợp đồng"), "/Contracts") }),
+                new(T("Hoá đơn & đề nghị thanh toán"), R("System"),
+                    T("Đến ngày lập của kỳ, hệ thống lập hoá đơn nháp hoặc tự phát hành; hoá đơn phát hành được gửi khách bằng email \"đề nghị thanh toán\" kèm file (mẫu Word mặc định hoặc PDF dựng sẵn)."),
+                    await Invoices(i => i.Status != InvoiceStatus.Cancelled && db.PaymentScheduleItems.Any(x => x.InvoiceId == i.Id)),
+                    new() { Go(T("Mẫu chứng từ Word"), "/DocTemplates?type=Invoice"), Go(T("Cấu hình email"), "/Emails/Settings") }),
+                new(T("Nhắc trước hạn & quá hạn"), R("System", AppRoles.Manager),
+                    T("Trước hạn N ngày nhắc khách và người phụ trách; quá hạn nhắc người phụ trách và quản lý (lặp 7 ngày/lần) và báo khách một lần."),
+                    await Invoices(i => (i.Status == InvoiceStatus.Issued || i.Status == InvoiceStatus.PartiallyPaid) && i.DueDate != null && i.DueDate < today && db.PaymentScheduleItems.Any(x => x.InvoiceId == i.Id)),
+                    new() { Go(T("Lịch thu tiền theo hợp đồng"), "/PaymentPlans?tab=overdue") }),
+                new(T("Phiếu thu"), R("System", AppRoles.Sales, AppRoles.Manager),
+                    T("Khách thu tự động / ủy nhiệm chi: hệ thống tự ghi phiếu thu khi đến hạn. Khách chuyển khoản: nhân viên ghi phiếu thu, hoá đơn chuyển Đã thu và phiếu thu được gửi cho khách."),
+                    await PlanPayments(),
+                    new() { Go(T("Thanh toán"), "/Payments") }),
+                new(T("Theo dõi lịch thu"), R(AppRoles.Manager),
+                    T("Trang tổng quan: kỳ quá hạn, đến hạn trong 7 ngày, cần lập hoá đơn, tiền đã thu trong tháng; lọc theo người phụ trách."),
+                    none,
+                    new() { Go(T("Lịch thu tiền theo hợp đồng"), "/PaymentPlans"), Go(T("Tuổi nợ phải thu"), "/Reports/Run/ar-aging") })
             }));
 
         // ---------- 5. Gia hạn & thanh toán định kỳ ----------
@@ -329,7 +372,137 @@ public class ScenarioService
                     new() { Go(T("Sức khoẻ khách hàng"), "/Health") })
             }));
 
-        // ---------- 10. Quản trị & chất lượng dữ liệu ----------
+        // ---------- 10. Chứng từ Word & PDF ----------
+        flows.Add(new("docs", "file-doc", T("Chứng từ theo mẫu Word & PDF"),
+            T("Công ty soạn mẫu Word riêng (báo giá, hợp đồng, hoá đơn, phiếu thu, thư khách hàng...) → hệ thống trộn dữ liệu thật → xuất Word hoặc PDF, lưu vào tài liệu, gửi email hoặc trộn hàng loạt."),
+            new()
+            {
+                new(T("Chuẩn bị mẫu"), R(AppRoles.Admin, AppRoles.Manager),
+                    T("Tải file mẫu ví dụ, chỉnh trong Word (logo, bố cục, điều khoản) rồi tải lên. Đặt biến dạng {{KhachHang}}; dòng bảng có {{Dong.TenHang}} được nhân theo từng sản phẩm. Khai báo MST, địa chỉ, người đại diện ở Công ty & chi nhánh để điền thông tin bên bán."),
+                    await TemplateLinks("Contract"),
+                    new() { Go(T("Mẫu chứng từ Word"), "/DocTemplates"), Go(T("Công ty & chi nhánh"), "/Branches") }),
+                new(T("In theo mẫu"), R(AppRoles.Sales, AppRoles.Manager),
+                    T("Trên trang báo giá, hợp đồng, hoá đơn, phiếu thu, khách hàng, cơ hội, phiếu hỗ trợ bấm \"In theo mẫu\": tải Word hoặc PDF, lưu vào tài liệu của bản ghi hoặc gửi email kèm file."),
+                    await Contracts(c => c.Status == ContractStatus.Active),
+                    new() { Go(T("Danh sách hợp đồng"), "/Contracts"), Go(T("Danh sách báo giá"), "/Quotes") }),
+                new(T("Trộn hàng loạt"), R(AppRoles.Manager),
+                    T("Chọn tối đa 100 bản ghi (vd. thư thông báo gia hạn cho nhiều khách) và tải về một tệp ZIP gồm các file Word hoặc PDF. Mọi lần xuất đều ghi nhật ký truy xuất."),
+                    await TemplateLinks("Customer"),
+                    new() { Go(T("Mẫu chứng từ Word"), "/DocTemplates?type=Customer") })
+            }));
+
+        // ---------- 11. Bản đồ quan hệ & bán thêm ----------
+        flows.Add(new("accounts", "users", T("Bản đồ quan hệ & bán thêm"),
+            T("Với khách hàng doanh nghiệp: hiểu ai quyết định mua, theo dõi mức độ phủ quan hệ của từng cơ hội; chủ động bán thêm sản phẩm phù hợp và gọi lại khách quá chu kỳ mua."),
+            new()
+            {
+                new(T("Vẽ sơ đồ người liên hệ"), R(AppRoles.Sales),
+                    T("Trên người liên hệ đặt cấp trên, vai trò mua hàng (người quyết định, người duyệt ngân sách, người ủng hộ...), thái độ và độ thân thiết 1–5; sơ đồ hiện ở tab \"Sơ đồ quan hệ\" của khách hàng."),
+                    await Opps(o => db.OpportunityContacts.Any(x => x.OpportunityId == o.Id)),
+                    new() { Go(T("Người liên hệ"), "/Contacts") }),
+                new(T("Hội đồng mua hàng của cơ hội"), R(AppRoles.Sales, AppRoles.Manager),
+                    T("Thêm người tham gia quyết định vào cơ hội; hệ thống chấm độ phủ quan hệ và cảnh báo khi chưa gặp người quyết định, người quyết định phản đối hoặc chỉ có một đầu mối."),
+                    await Opps(o => o.Stage != OpportunityStage.ClosedWon && o.Stage != OpportunityStage.ClosedLost && db.OpportunityContacts.Any(x => x.OpportunityId == o.Id)),
+                    new() { Go(T("Pipeline"), "/Opportunities/Pipeline") }),
+                new(T("Gợi ý bán thêm / bán chéo"), R(AppRoles.Sales, AppRoles.Manager),
+                    T("Gợi ý sản phẩm khách chưa mua dựa trên sản phẩm thường mua cùng và mức phổ biến trong ngành, kèm lý do và giá trị ước tính; bấm \"Tạo cơ hội\" hoặc \"Bỏ qua\" (ẩn 180 ngày)."),
+                    none,
+                    new() { Go(T("Gợi ý bán thêm"), "/Upsell") }),
+                new(T("Khách quá chu kỳ mua lại"), R(AppRoles.Sales, AppRoles.Manager),
+                    T("Khách có từ 3 lần mua đã quá 1,5 lần chu kỳ mua thường lệ được liệt kê để gọi chăm sóc và tạo cơ hội mua lại."),
+                    none,
+                    new() { Go(T("Khách quá chu kỳ mua lại"), "/Upsell?tab=repurchase") })
+            }));
+
+        // ---------- 12. Hành trình chăm sóc tự động & khách hàng thân thiết ----------
+        flows.Add(new("journey", "send", T("Hành trình tự động & khách hàng thân thiết"),
+            T("Chăm sóc nhiều bước tự động (email → chờ → điều kiện → giao việc) cho lead, khách mới, khách sắp hết hạn; kết hợp điểm thưởng và hạng thành viên để giữ chân khách."),
+            new()
+            {
+                new(T("Thiết kế hành trình"), R(AppRoles.Manager),
+                    T("Chọn mẫu dựng sẵn (nuôi dưỡng lead, chào mừng khách mới, nhắc gia hạn, kéo khách quay lại) hoặc tự dựng: điều kiện vào, các bước, nội dung email có biến cá nhân hoá. Gửi thử cho mình trước khi chạy."),
+                    await JourneyLinks(j => j.Status == JourneyStatus.Draft),
+                    new() { Go(T("Tạo hành trình"), "/Journeys/Create"), Go(T("Mẫu email"), "/Emails/Templates") }),
+                new(T("Chạy & theo dõi"), R("System", AppRoles.Manager),
+                    T("Mỗi 5 phút hệ thống đưa đối tượng mới vào hành trình và chạy bước đến hạn. Theo dõi số người đang chạy, tỷ lệ mở / bấm email theo từng bước; lead chuyển đổi hoặc người từ chối nhận tin tự thoát."),
+                    await JourneyLinks(j => j.Status == JourneyStatus.Active || j.Status == JourneyStatus.Paused),
+                    new() { Go(T("Hành trình tự động"), "/Journeys") }),
+                new(T("Tích điểm & hạng thành viên"), R("System", AppRoles.Manager),
+                    T("Mỗi phiếu thu tự cộng điểm theo số tiền (nhân hệ số hạng); điểm hết hạn sau thời gian cấu hình; đủ điểm tích lũy thì lên hạng và báo người phụ trách."),
+                    await LoyalCustomers(),
+                    new() { Go(T("Khách hàng thân thiết"), "/Loyalty"), Go(T("Cấu hình chương trình"), "/Loyalty/Settings") }),
+                new(T("Đổi điểm & điều chỉnh"), R(AppRoles.Manager),
+                    T("Quản lý đổi điểm lấy ưu đãi (trừ điểm cũ nhất trước) hoặc cộng / trừ điểm kèm lý do; sổ điểm lưu từng giao dịch."),
+                    await LoyalCustomers(),
+                    new() { Go(T("Báo cáo khách hàng thân thiết theo hạng"), "/Reports/Run/loyalty-tiers") })
+            }));
+
+        // ---------- 13. Báo cáo & phân tích ----------
+        flows.Add(new("reports", "report", T("Báo cáo & phân tích"),
+            T("Báo cáo chuẩn cho từng mảng, công cụ dựng báo cáo không cần SQL, gửi báo cáo định kỳ qua email và phân quyền xem báo cáo theo vùng dữ liệu."),
+            new()
+            {
+                new(T("Xem báo cáo chuẩn"), R(AppRoles.Manager, AppRoles.Sales),
+                    T("Hơn 25 báo cáo: doanh số, tỷ lệ chốt báo giá, MRR/ARR và gia hạn, tuân thủ SLA, NPS, lead theo UTM, sức khoẻ khách hàng... có biểu đồ cột / đường / tròn và bấm vào dòng để mở chi tiết; xuất Excel."),
+                    none,
+                    new() { Go(T("Báo cáo"), "/Reports") }),
+                new(T("Dựng báo cáo riêng"), R(AppRoles.Manager),
+                    T("Chọn bộ dữ liệu, cột, nhóm theo ngày / tháng / quý, phép tính, điều kiện lọc (có thể hỏi khi chạy) và biểu đồ; hoặc viết SQL chỉ đọc cho người rành kỹ thuật."),
+                    none,
+                    new() { Go(T("Tạo báo cáo mới"), "/Reports/CustomCreate") }),
+                new(T("Gửi báo cáo định kỳ"), R(AppRoles.Manager),
+                    T("Đặt lịch hằng ngày / tuần / tháng; mỗi người nhận số liệu trong đúng vùng dữ liệu của mình, kèm Excel."),
+                    none,
+                    new() { Go(T("Gửi báo cáo định kỳ"), "/ReportSchedules") }),
+                new(T("Phân quyền báo cáo"), R(AppRoles.Admin),
+                    T("Cho phép / chặn từng báo cáo theo vai trò hoặc người dùng, giới hạn vùng dữ liệu và quyền xuất Excel."),
+                    none,
+                    new() { Go(T("Phân quyền báo cáo"), "/Reports/Access") })
+            }));
+
+        // ---------- 14. Tích hợp hệ thống (API & webhook) ----------
+        flows.Add(new("integration", "globe", T("Tích hợp hệ thống: API & webhook"),
+            T("Kết nối website, ERP, kế toán, tổng đài với CRM: hệ thống ngoài gọi API bằng khóa riêng, CRM bắn sự kiện sang hệ thống ngoài qua webhook."),
+            new()
+            {
+                new(T("Tạo khóa API"), R(AppRoles.Admin),
+                    T("Tạo người dùng riêng cho mỗi hệ thống tích hợp (quyền tối thiểu), rồi tạo khóa API chạy với quyền và vùng dữ liệu của người đó; khóa chỉ hiện một lần, có thể chỉ đọc, đặt hạn, thu hồi."),
+                    none,
+                    new() { Go(T("Tích hợp: API & webhook"), "/Integrations"), Go(T("Người dùng"), "/Users") }),
+                new(T("Hệ thống ngoài gọi API"), R("System"),
+                    T("REST /api/v1: khách hàng, liên hệ, lead, cơ hội, phiếu hỗ trợ (đọc, thêm, sửa) và hợp đồng, hoá đơn, phiếu thu, sản phẩm (đọc). Lead gửi từ website có thể kèm đồng ý xử lý dữ liệu. Giới hạn 120 lượt / phút / khóa."),
+                    none,
+                    new() { Go(T("Tài liệu API"), "/Integrations/Docs") }),
+                new(T("Nhận sự kiện qua webhook"), R(AppRoles.Admin, "System"),
+                    T("Đăng ký địa chỉ nhận và chọn sự kiện (lead mới, cơ hội thắng, hợp đồng ký, phiếu thu...). Mỗi lần gửi ký HMAC; lỗi thì tự gửi lại sau 1, 5, 30 phút, 2 và 6 giờ; xem lịch sử và gửi lại thủ công."),
+                    none,
+                    new() { Go(T("Thêm webhook"), "/Integrations/Webhook") })
+            }));
+
+        // ---------- 15. Bảo vệ dữ liệu cá nhân ----------
+        flows.Add(new("privacy", "badge", T("Bảo vệ dữ liệu cá nhân"),
+            T("Ghi nhận sự đồng ý của chủ thể dữ liệu theo từng mục đích, xử lý yêu cầu xem / xóa / rút đồng ý đúng hạn, che thông tin liên hệ và lưu vết mọi lần truy xuất."),
+            new()
+            {
+                new(T("Ghi nhận đồng ý"), R(AppRoles.Sales, AppRoles.Manager),
+                    T("Đồng ý được ghi từ form website, API, nút \"Từ chối nhận tin\" trong email hoặc nhân viên ghi tay kèm căn cứ trên trang khách hàng / liên hệ / lead. Chiến dịch và hành trình tự bỏ qua người đã rút đồng ý."),
+                    await Leads(l => l.ConsentAt != null),
+                    new() { Go(T("Bảo vệ dữ liệu cá nhân"), "/Privacy") }),
+                new(T("Xử lý yêu cầu của chủ thể"), R(AppRoles.Manager),
+                    T("Tiếp nhận yêu cầu (xem, sửa, xóa, rút đồng ý, phản đối), xác định chủ thể trong CRM, tải bản sao dữ liệu (JSON), rút đồng ý tiếp thị hoặc ẩn danh hoá; hệ thống nhắc khi sắp quá hạn."),
+                    await OpenRequests(),
+                    new() { Go(T("Tiếp nhận yêu cầu"), "/Privacy/NewRequest") }),
+                new(T("Che thông tin & nhật ký truy xuất"), R(AppRoles.Admin),
+                    T("Bật che số điện thoại / email với vai trò không được xem đầy đủ (bấm \"Hiện\" có ghi nhật ký); theo dõi ai xuất file hoặc xem thông tin bị che."),
+                    none,
+                    new() { Go(T("Cấu hình bảo vệ dữ liệu cá nhân"), "/Privacy/Settings"), Go(T("Nhật ký hệ thống"), "/Audit") }),
+                new(T("Chính sách lưu trữ"), R(AppRoles.Admin, "System"),
+                    T("Tự ẩn danh hoá lead không chuyển đổi, không có hoạt động sau N tháng; chứng từ kế toán vẫn được giữ."),
+                    none,
+                    new() { Go(T("Cấu hình bảo vệ dữ liệu cá nhân"), "/Privacy/Settings") })
+            }));
+
+        // ---------- 16. Quản trị & chất lượng dữ liệu ----------
         flows.Add(new("admin", "key", T("Quản trị & chất lượng dữ liệu"),
             T("Thiết lập hệ thống, nạp dữ liệu, giữ dữ liệu sạch và kiểm soát quyền truy cập."),
             new()

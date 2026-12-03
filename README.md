@@ -2,6 +2,8 @@
 
 Hệ thống quản lý quan hệ khách hàng (CRM) cơ bản cho đội kinh doanh B2B: từ lead → khách hàng → cơ hội → báo giá → chốt hợp đồng, kèm lịch chăm sóc và dashboard doanh số.
 
+> Hướng dẫn sử dụng: [`docs/SO-TAY-HUONG-DAN.md`](docs/SO-TAY-HUONG-DAN.md) · Lịch sử và quyết định thiết kế: [`docs/HISTORY.md`](docs/HISTORY.md)
+
 ## 1. Tính năng
 
 | Module | Chức năng chính |
@@ -18,23 +20,43 @@ Hệ thống quản lý quan hệ khách hàng (CRM) cơ bản cho đội kinh d
 | Sản phẩm / dịch vụ | Danh mục, đơn vị tính, đơn giá (Quản lý cập nhật) |
 | Báo giá | Nhiều dòng sản phẩm, chiết khấu từng dòng + chiết khấu chung, VAT 0/5/8/10%, tính tiền trực tiếp trên form; gửi → khách chấp nhận (tự cập nhật giá trị & giai đoạn cơ hội) / từ chối; nhân bản; in / lưu PDF |
 | Người dùng | Tạo tài khoản, vai trò, khóa/mở, thống kê số lead/cơ hội/khách hàng đang phụ trách |
+| Hợp đồng, hoá đơn, thanh toán | Hợp đồng có đợt thanh toán theo %, ký → cơ hội thắng; hoá đơn theo đợt / hợp đồng / lẻ, phát hành → công nợ; phiếu thu cập nhật trạng thái hoá đơn; gia hạn và chu kỳ thanh toán định kỳ (MRR / ARR) |
+| **Lịch thanh toán tự động** | Hợp đồng nhiều tháng (vd. 12 kỳ): mỗi kỳ tự lập / phát hành hoá đơn, gửi đề nghị thanh toán, nhắc trước hạn / quá hạn, tự ghi hoặc nhắc phiếu thu, gửi phiếu thu cho khách; trang tổng quan lịch thu. Logic: `Infrastructure/PaymentPlans.cs` |
+| **Mẫu chứng từ Word & PDF** | Mẫu `.docx` có trường trộn `{{Bien}}` và dòng bảng lặp `{{Dong.*}}` cho 7 loại chứng từ; xuất Word / PDF (LibreOffice), lưu vào tài liệu, gửi email, trộn hàng loạt ra ZIP. Logic: `WordMerge.cs`, `DocumentData.cs` |
+| Hỗ trợ & SLA | Phiếu hỗ trợ (điện thoại, email, cổng khách hàng), chính sách SLA theo giờ làm việc, kho kiến thức, khảo sát NPS, điểm sức khoẻ khách hàng |
+| Tiếp thị nâng cao | Form thu lead website (UTM, đồng ý xử lý dữ liệu), chấm điểm và tự phân bổ lead, **hành trình tự động** nhiều bước (email → chờ → điều kiện → giao việc) có theo dõi mở / bấm; dự báo doanh số theo nhóm |
+| Khách hàng thân thiết | Tích điểm theo phiếu thu, hạng thành viên, hết hạn điểm, đổi / điều chỉnh điểm, báo cáo theo hạng |
+| Bản đồ quan hệ & bán thêm | Sơ đồ tổ chức người liên hệ, hội đồng mua hàng của cơ hội và điểm độ phủ; gợi ý bán thêm / bán chéo và khách quá chu kỳ mua lại |
+| Báo cáo | Hơn 25 báo cáo chuẩn (biểu đồ cột / đường / tròn, drill-down), trình dựng báo cáo không cần SQL, gửi báo cáo định kỳ qua email, phân quyền báo cáo theo vùng dữ liệu |
+| Tích hợp | REST API `/api/v1` bằng khóa API (quyền + vùng dữ liệu của người dùng gắn khóa, giới hạn 120 lượt/phút) và webhook 17 sự kiện ký HMAC, tự gửi lại khi lỗi |
+| Bảo vệ dữ liệu cá nhân | Nhật ký đồng ý theo mục đích, yêu cầu của chủ thể dữ liệu (xuất / rút đồng ý / ẩn danh hoá), che SĐT / email theo vai trò, nhật ký truy xuất, chính sách lưu trữ |
+| Kịch bản nghiệp vụ | Trang 17 luồng nghiệp vụ từng bước kèm tài khoản nên dùng và chứng từ mẫu đang ở đúng bước |
 
 ## 2. Cấu trúc (MVC)
 
 ```
 CRM.sln
 src/CRM.Web/
-├── Controllers/   Account, Home (Dashboard), Leads, Customers, Contacts, Opportunities,
-│                  Activities, Products, Quotes, Users  (+ CrmControllerBase: dropdown, phân quyền)
-├── Models/Entities/   AppUser, Customer, Contact, Lead, Opportunity, Activity, Product, Quote, QuoteLine
+├── Controllers/       mỗi chức năng một controller (Leads, Customers, Opportunities, Quotes, Contracts, Invoices, Payments,
+│   │                  PaymentPlans, DocTemplates, Journeys, Loyalty, Upsell, Privacy, Integrations, Reports, Scenarios...)
+│   └── Api/           REST API /api/v1 (xác thực bằng khóa API, không dùng cookie)
+├── Models/Entities/   thực thể EF Core theo nhóm file (Entities, Finance, Marketing, Support, Sla, Loyalty, Privacy,
+│                      Integration, Engagement, PaymentPlan, DocumentTemplate, Reports...)
 ├── ViewModels/        dữ liệu riêng cho từng màn hình
-├── Views/             Razor + Bootstrap 5, tiếng Việt
-├── Data/              CrmDbContext (EF Core), DbSeeder (dữ liệu mẫu)
-├── Infrastructure/    định dạng tiền VNĐ, lọc dữ liệu theo người phụ trách, phân trang
+├── Views/             Razor + Bootstrap 5; Views/Shared/Components = khối dùng lại (Tags, Consent, PaymentPlan, DocTemplateMenu...)
+├── ViewComponents/    code của các khối dùng lại
+├── Data/              CrmDbContext, SchemaUpgrader (nâng cấp DB cũ), DbSeeder + DemoData* (dữ liệu mẫu), ReportingSchema (view báo cáo)
+├── Infrastructure/    nghiệp vụ và dịch vụ nền: Customer360, Loyalty, Journeys, Upsell, PaymentPlans, WordMerge, DocumentData,
+│   │                  Integration (API + webhook), Privacy, Sla, Forecast, Email, Pdf, I18n, Permissions, BranchScope...
+│   └── Reports/       báo cáo chuẩn, trình dựng, báo cáo động, gửi định kỳ, phân quyền báo cáo
+├── wwwroot/           css, js, thư viện
 └── appsettings.json
-Dockerfile, docker-compose.yml (PA A), docker-compose.shared-db.yml (PA B)
+Dockerfile (có LibreOffice để xuất PDF từ mẫu Word), docker-compose.yml (PA A), docker-compose.shared-db.yml (PA B)
 deploy-crm-shared-db.ps1 + run-crm-B.cmd   (tự triển khai PA B trên Windows)
+docs/              HISTORY.md (lịch sử và quyết định thiết kế), SO-TAY-HUONG-DAN.md (hướng dẫn sử dụng)
 ```
+
+Tác vụ nền (`BackgroundService`): email, webhook, hành trình, gửi báo cáo định kỳ, thông báo nhắc hạn, tự động hoá hằng giờ (quy tắc, gia hạn, lịch thanh toán, sức khoẻ khách hàng, điểm thưởng, chính sách lưu trữ).
 
 ## 3. Chạy trên máy (Visual Studio / dotnet)
 
@@ -79,4 +101,7 @@ Tạo `dist\crm-1.0.0.zip` (~560 MB) gồm image ứng dụng đã biên dịch 
 
 ## 6. Hướng mở rộng
 
-Hợp đồng & công nợ, chiến dịch marketing + email hàng loạt, phân bổ lead tự động, tích hợp tổng đài / Zalo OA, nhắc việc qua email, báo cáo KPI theo nhân viên, import Excel, Web API cho mobile, đồng bộ khách hàng với HRM/ERP.
+- Kết nối thật với dịch vụ ngoài: Zalo OA / ZNS và SMS brandname (hiện chiến dịch Zalo / SMS chỉ xuất danh sách), tổng đài (click-to-call, ghi âm), hoá đơn điện tử và phần mềm kế toán, ngân hàng (đối soát tự động để ghi phiếu thu).
+- Ký số / ký điện tử báo giá và hợp đồng; luồng duyệt nhiều cấp dùng chung (hợp đồng, hạn mức tín dụng).
+- Ứng dụng di động / PWA cho nhân viên thị trường (check-in GPS); trợ lý AI (tóm tắt khách hàng, soạn email).
+- Chuyển sang EF Core Migrations thay `SchemaUpgrader`; unit test cho `CustomerHealth`, `KpiService`, `PaymentPlanService`, `WordMerge`.
