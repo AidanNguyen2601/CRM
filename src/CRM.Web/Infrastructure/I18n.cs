@@ -4215,6 +4215,11 @@ public static class I18n
         ["Bật che số điện thoại / email với vai trò không được xem đầy đủ (bấm \"Hiện\" có ghi nhật ký); theo dõi ai xuất file hoặc xem thông tin bị che."] = "Turn on masking of phone / email for roles not allowed to see full details (clicking \"Show\" is logged); track who exports files or views masked data.",
         ["Chính sách lưu trữ"] = "Retention policy",
         ["Tự ẩn danh hoá lead không chuyển đổi, không có hoạt động sau N tháng; chứng từ kế toán vẫn được giữ."] = "Automatically anonymize leads that did not convert and had no activity for N months; accounting documents are still kept.",
+        // ---- HÆ°á»ng dáº«n sá»­ dá»¥ng ----
+        ["Hướng dẫn sử dụng"] = "User guide",
+        ["Tìm trong hướng dẫn..."] = "Search the guide...",
+        ["Mục lục"] = "Contents",
+        ["Hướng dẫn hiện có bản tiếng Việt."] = "The guide is currently available in Vietnamese.",
     };
 }
 

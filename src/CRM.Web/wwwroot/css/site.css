@@ -541,3 +541,17 @@ html[data-theme="dark"] .rc-xlabels { color: #94a3b8; }
 .jstep .jnum { position: absolute; left: -12px; top: 10px; width: 24px; height: 24px; border-radius: 50%; background: var(--accent, #0d6efd); color: #fff; font-size: 12px; display: flex; align-items: center; justify-content: center; }
 .jflow { padding-left: 14px; border-left: 2px dashed var(--bs-border-color, #ccd); margin-left: 10px; }
 .funnel-bar { height: 8px; border-radius: 4px; background: var(--accent, #0d6efd); }
+
+/* ===== Trang hướng dẫn sử dụng ===== */
+.guide-toc { position: sticky; top: 12px; max-height: calc(100vh - 40px); overflow: auto; }
+.guide-toc .list-group-item { font-size: .86rem; padding: .35rem .75rem; }
+.guide-body { max-width: 980px; line-height: 1.6; }
+.guide-body h2 { font-size: 1.35rem; margin-top: 2rem; padding-top: .5rem; border-top: 1px solid var(--bs-border-color, #dde); scroll-margin-top: 12px; }
+.guide-body h2:first-of-type { margin-top: .5rem; border-top: 0; }
+.guide-body h3 { font-size: 1.08rem; margin-top: 1.4rem; scroll-margin-top: 12px; }
+.guide-body code { font-size: .85em; padding: .1em .35em; border-radius: 4px; background: var(--bs-tertiary-bg, #f1f3f5); color: inherit; }
+.guide-body table { font-size: .9rem; }
+.guide-body hr { display: none; }
+.guide-body blockquote { border-left: 3px solid var(--accent, #0d6efd); padding-left: 1rem; color: var(--bs-secondary-color, #6c757d); }
+mark.guide-hit { background: #fff3a3; color: inherit; padding: 0 1px; border-radius: 2px; }
+@media print { .guide-toc { display: none; } .guide-body { max-width: none; } }

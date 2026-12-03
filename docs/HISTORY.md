@@ -37,7 +37,8 @@ Tóm tắt các phiên bản, quyết định thiết kế và việc còn dở.
 | 28/11 | Tích hợp, dữ liệu cá nhân, quan hệ, hành trình, bán thêm | REST API `/api/v1` + khóa API + webhook (`Integration.cs`); đồng ý / yêu cầu chủ thể / ẩn danh hoá / che SĐT (`Privacy.cs`); sơ đồ quan hệ + hội đồng mua hàng (`RelationshipMap.cs`); hành trình tự động có theo dõi mở / bấm (`Journeys.cs`); gợi ý bán thêm (`Upsell.cs`) |
 | 28/11 | Mẫu chứng từ Word | Mẫu `.docx` trộn trường cho 7 loại chứng từ, xuất Word / PDF (LibreOffice trong image), lưu vào tài liệu, gửi email, trộn hàng loạt (`WordMerge.cs`, `DocumentData.cs`) |
 | 03/12 | Lịch thanh toán tự động | Hợp đồng N kỳ: tự lập / phát hành hoá đơn, đề nghị thanh toán, nhắc trước hạn / quá hạn, tự ghi hoặc nhắc phiếu thu, gửi phiếu thu (`PaymentPlans.cs`) |
-| 03/12 | *(chưa commit)* Kịch bản & sổ tay | Kịch bản nghiệp vụ thêm 7 luồng (lịch thanh toán, chứng từ Word, quan hệ & bán thêm, hành trình & thân thiết, báo cáo, tích hợp, dữ liệu cá nhân); thêm `docs/SO-TAY-HUONG-DAN.md`; cập nhật README và file này |
+| 03/12 | Kịch bản & sổ tay | Kịch bản nghiệp vụ thêm 7 luồng (lịch thanh toán, chứng từ Word, quan hệ & bán thêm, hành trình & thân thiết, báo cáo, tích hợp, dữ liệu cá nhân); thêm `src/CRM.Web/Guide/SO-TAY-HUONG-DAN.md`; cập nhật README và file này |
+| 03/12 | Trang Hướng dẫn sử dụng | Menu Tổng quan → **Hướng dẫn sử dụng** (`GuideController`): hiển thị sổ tay ngay trong ứng dụng (Markdown nhúng vào assembly, dựng bằng Markdig), có mục lục, tìm kiếm không dấu và in. Sửa file `.md` rồi build lại là trang cập nhật; chỉ có bản tiếng Việt (theo yêu cầu) |
 
 ## Quyết định thiết kế (và lý do)
 
@@ -81,5 +82,5 @@ Tóm tắt các phiên bản, quyết định thiết kế và việc còn dở.
 ## Tài liệu liên quan
 
 - `README.md`: tính năng, cấu trúc, cách chạy, Docker PA A/B, đóng gói cài đặt.
-- `docs/SO-TAY-HUONG-DAN.md`: sổ tay hướng dẫn sử dụng theo từng nghiệp vụ và vai trò (cùng nội dung với trang Kịch bản nghiệp vụ trong ứng dụng).
+- `src/CRM.Web/Guide/SO-TAY-HUONG-DAN.md`: sổ tay hướng dẫn sử dụng theo từng nghiệp vụ và vai trò (cùng nội dung với trang Kịch bản nghiệp vụ trong ứng dụng).
 - `deploy/package/HUONG-DAN.txt`, `HUONG-DAN-CAI-DAT.html`: hướng dẫn cài cho máy khác.
