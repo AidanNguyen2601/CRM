@@ -5,9 +5,20 @@ using Markdig.Extensions.Tables;
 using Markdig.Renderers.Html;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
+using CRM.Web.Guide;
+using CRM.Web.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CRM.Web.Controllers;
+
+public class GuideIndexViewModel
+{
+    public string Query { get; set; } = "";
+    public List<GuideModule> Modules { get; set; } = new();
+    public GuideModule? Selected { get; set; }
+    public HashSet<string> Allowed { get; set; } = new();
+    public List<(GuideModule Module, GuideFunction Func)> Hits { get; set; } = new();
+}
 
 public record GuideSection(string Id, string Title, int Level);
 
@@ -20,9 +31,36 @@ public class GuideViewModel
 /// <summary>Trang "Hướng dẫn sử dụng": hiển thị sổ tay (Guide/SO-TAY-HUONG-DAN.md nhúng trong ứng dụng) có mục lục và tìm kiếm</summary>
 public class GuideController : Controller
 {
+    private readonly PermissionService _perms;
+    public GuideController(PermissionService perms) { _perms = perms; }
     private static readonly Lazy<GuideViewModel> Cached = new(Build);
 
-    public IActionResult Index() => View(Cached.Value);
+    public IActionResult Handbook() => View(Cached.Value);
+
+    /// <summary>Hướng dẫn theo phân hệ: chọn phân hệ (m), tìm kiếm không phân biệt dấu (q)</summary>
+    public IActionResult Index(string? m, string? q)
+    {
+        var vm = new GuideIndexViewModel { Query = q?.Trim() ?? "" };
+        vm.Modules = GuideContent.Modules.ToList();
+        vm.Selected = vm.Modules.FirstOrDefault(x => x.Key == m);
+        vm.Allowed = GuideContent.Modules.SelectMany(x => x.Functions)
+            .Where(f => (f.Perm == null || _perms.CanController(User, f.Perm)) && (!f.ManagerOnly || User.SeesAll()))
+            .Select(f => f.Key).ToHashSet();
+        if (vm.Query.Length > 0)
+        {
+            var key = Fold(vm.Query);
+            vm.Hits = GuideContent.Modules.SelectMany(x => x.Functions.Select(f => (Module: x, Func: f)))
+                .Where(t => Fold(string.Join(' ', t.Func.Title, t.Func.Purpose, t.Func.Why, string.Join(' ', t.Func.Steps), string.Join(' ', t.Func.Tips), t.Module.Title)).Contains(key))
+                .ToList();
+        }
+        return View(vm);
+    }
+
+    private static string Fold(string s)
+    {
+        var n = s.ToLowerInvariant().Replace('đ', 'd').Normalize(System.Text.NormalizationForm.FormD);
+        return new string(n.Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark).ToArray());
+    }
 
     private static GuideViewModel Build()
     {

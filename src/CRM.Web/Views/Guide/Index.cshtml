@@ -1,70 +1,130 @@
-@model CRM.Web.Controllers.GuideViewModel
+@using CRM.Web.Guide
+@model CRM.Web.Controllers.GuideIndexViewModel
 @{
     ViewData["Title"] = T("Hướng dẫn sử dụng");
+    string Badge(Importance l) => l switch { Importance.Core => "text-bg-danger", Importance.Common => "text-bg-primary", _ => "text-bg-secondary" };
+    string BadgeText(Importance l) => l switch { Importance.Core => "Quan trọng", Importance.Common => "Thường dùng", _ => "Nâng cao / tuỳ chọn" };
+    var sel = Model.Selected;
 }
-<div class="toolbar no-print">
-    <div class="input-group" style="max-width:420px">
+<ul class="nav nav-tabs mb-3 no-print">
+    <li class="nav-item"><a class="nav-link active" asp-action="Index">@Icon("catalog") Theo phân hệ</a></li>
+    <li class="nav-item"><a class="nav-link" asp-action="Handbook">@Icon("file") Sổ tay đầy đủ</a></li>
+    <li class="nav-item"><a class="nav-link" asp-controller="Scenarios" asp-action="Index">@Icon("plan") Kịch bản nghiệp vụ</a></li>
+</ul>
+<form method="get" class="toolbar no-print">
+    @if (sel != null) { <input type="hidden" name="m" value="@sel.Key" /> }
+    <div class="input-group" style="max-width:460px">
         <span class="input-group-text">@Icon("catalog")</span>
-        <input id="guideSearch" type="search" class="form-control" placeholder="@T("Tìm trong hướng dẫn...")" autocomplete="off" />
+        <input name="q" value="@Model.Query" type="search" class="form-control" placeholder="Tìm nghiệp vụ (vd: hoá đơn, báo giá, SLA...)" autocomplete="off" />
+        <button class="btn btn-outline-secondary">Tìm</button>
     </div>
-    <span class="small text-muted" id="guideCount"></span>
-    <a class="btn btn-outline-secondary ms-auto" asp-controller="Scenarios" asp-action="Index">@Icon("catalog") @T("Kịch bản nghiệp vụ")</a>
-    <button class="btn btn-outline-secondary" onclick="window.print()">@T("In / Lưu PDF")</button>
+    @if (Model.Query.Length > 0) { <a class="btn btn-link" asp-action="Index" asp-route-m="@sel?.Key">Xoá tìm kiếm</a> }
+</form>
+
+<div class="d-flex flex-wrap gap-3 small mb-3">
+    @foreach (var l in new[] { Importance.Core, Importance.Common, Importance.Advanced })
+    {
+        <span><span class="badge @Badge(l)">@BadgeText(l)</span> @GuideContent.Legend[(int)l - 1].Substring(GuideContent.Legend[(int)l - 1].IndexOf(':') + 2)</span>
+    }
 </div>
-@if (I18n.IsEnglish)
+
+@if (Model.Query.Length > 0)
 {
-    <div class="alert alert-light border small no-print">@T("Hướng dẫn hiện có bản tiếng Việt.")</div>
+    <h2 class="h5">Kết quả cho “@Model.Query”: @Model.Hits.Count nghiệp vụ</h2>
+    @if (Model.Hits.Count == 0) { <div class="alert alert-light border">Không tìm thấy. Thử từ khoá khác hoặc chọn phân hệ bên dưới.</div> }
+    <div class="row g-2 mb-4">
+        @foreach (var (mod, f) in Model.Hits.OrderBy(h => h.Func.Level))
+        {
+            <div class="col-md-6"><a class="card h-100 text-decoration-none" asp-action="Index" asp-route-m="@mod.Key" asp-fragment="@f.Key">
+                <div class="card-body py-2"><span class="badge @Badge(f.Level)">@BadgeText(f.Level)</span> <strong>@f.Title</strong> <span class="text-muted small">· @mod.Title</span>
+                    <div class="small text-muted">@f.Purpose</div></div></a></div>
+        }
+    </div>
 }
+
 <div class="row g-3">
     <div class="col-lg-3 no-print">
-        <div class="card guide-toc"><div class="card-header">@T("Mục lục")</div>
-            <div class="list-group list-group-flush" id="guideToc">
-                @foreach (var s in Model.Sections)
-                {
-                    <a class="list-group-item list-group-item-action @(s.Level == 3 ? "ps-4 small" : "")" href="#@s.Id">@s.Title</a>
-                }
-            </div>
+        <div class="list-group guide-toc">
+            @foreach (var mod in Model.Modules)
+            {
+                var core = mod.Functions.Count(f => f.Level == Importance.Core);
+                <a class="list-group-item list-group-item-action d-flex align-items-center gap-2 @(sel?.Key == mod.Key ? "active" : "")" asp-action="Index" asp-route-m="@mod.Key">
+                    @Icon(mod.Icon)<span class="flex-grow-1">@mod.Title</span>
+                    <span class="badge @(sel?.Key == mod.Key ? "text-bg-light" : "text-bg-danger")" title="Số nghiệp vụ quan trọng">@core</span>
+                    <span class="small opacity-75">/ @mod.Functions.Length</span>
+                </a>
+            }
         </div>
+        <div class="small text-muted mt-2">Số đỏ: nghiệp vụ quan trọng / tổng số nghiệp vụ của phân hệ.</div>
     </div>
     <div class="col-lg-9">
-        <div class="card"><div class="card-body guide-body" id="guideBody">@Html.Raw(Model.Html)</div></div>
+    @if (sel == null)
+    {
+        <div class="row g-3">
+            @foreach (var mod in Model.Modules)
+            {
+                <div class="col-md-6">
+                    <a class="card h-100 text-decoration-none" asp-action="Index" asp-route-m="@mod.Key">
+                        <div class="card-body">
+                            <h3 class="h6 mb-1">@Icon(mod.Icon) @mod.Title</h3>
+                            <div class="small text-muted mb-2">@mod.Summary</div>
+                            <div class="small"><span class="badge text-bg-danger">@mod.Functions.Count(f => f.Level == Importance.Core) quan trọng</span>
+                                <span class="badge text-bg-primary">@mod.Functions.Count(f => f.Level == Importance.Common) thường dùng</span>
+                                <span class="badge text-bg-secondary">@mod.Functions.Count(f => f.Level == Importance.Advanced) nâng cao</span></div>
+                            <div class="small mt-2">Gồm: @string.Join(", ", mod.Functions.Where(f => f.Level == Importance.Core).Select(f => f.Title))</div>
+                        </div>
+                    </a>
+                </div>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="card mb-3"><div class="card-body">
+            <h2 class="h4">@Icon(sel.Icon) @sel.Title</h2>
+            <p class="mb-2">@sel.Summary</p>
+            <div class="small text-muted mb-2"><strong>Ai dùng:</strong> @sel.Audience</div>
+            <div class="small"><strong>Luồng nghiệp vụ điển hình:</strong>
+                @{ var byKey = sel.Functions.ToDictionary(f => f.Key); var i = 0; }
+                @foreach (var k in sel.Flow)
+                {
+                    if (!byKey.TryGetValue(k, out var ff)) { continue; }
+                    if (i++ > 0) { <span class="text-muted"> → </span> }
+                    <a href="#@ff.Key">@ff.Title</a>
+                }
+            </div>
+        </div></div>
+
+        @foreach (var grp in sel.Functions.GroupBy(f => f.Level).OrderBy(g => g.Key))
+        {
+            <h3 class="h6 mt-3"><span class="badge @Badge(grp.Key)">@BadgeText(grp.Key)</span> <span class="text-muted">@grp.Count() nghiệp vụ</span></h3>
+            @foreach (var f in grp)
+            {
+                var ok = Model.Allowed.Contains(f.Key);
+                <div class="card mb-3 @(ok ? "" : "opacity-75")" id="@f.Key">
+                    <div class="card-header d-flex flex-wrap align-items-center gap-2">
+                        <span class="badge @Badge(f.Level)">@BadgeText(f.Level)</span>
+                        <strong>@f.Title</strong>
+                        <span class="small text-muted">Dành cho: @f.Roles</span>
+                        <span class="ms-auto">
+                            @if (ok) { <a class="btn btn-sm btn-primary no-print" href="@Url.Content("~" + f.Url)">Mở chức năng</a> }
+                            else { <span class="badge text-bg-light border">Bạn chưa có quyền dùng</span> }
+                        </span>
+                    </div>
+                    <div class="card-body small">
+                        <p class="mb-2"><strong>Dùng để làm gì:</strong> @f.Purpose</p>
+                        <p class="mb-2"><strong>Vì sao @(f.Level == Importance.Core ? "quan trọng" : "cần biết"):</strong> @f.Why</p>
+                        <div class="mb-2"><strong>Các bước thực hiện:</strong>
+                            <ol class="mb-0">@foreach (var st in f.Steps) { <li>@st</li> }</ol></div>
+                        @if (f.Tips.Length > 0)
+                        {
+                            <div class="alert alert-light border mb-0 py-2"><strong>Lưu ý:</strong>
+                                <ul class="mb-0">@foreach (var t in f.Tips) { <li>@t</li> }</ul></div>
+                        }
+                    </div>
+                </div>
+            }
+        }
+    }
     </div>
 </div>
-@section Scripts {
-<script>
-    (function () {
-        const body = document.getElementById('guideBody'), box = document.getElementById('guideSearch'), count = document.getElementById('guideCount');
-        // Chia nội dung thành các mục (mỗi tiêu đề ## kèm phần thân) để lọc khi tìm kiếm
-        const groups = []; let cur = null;
-        [...body.children].forEach(el => {
-            if (el.tagName === 'H2' || el.tagName === 'HR' && !cur) { cur = { head: el, nodes: [el] }; groups.push(cur); }
-            else if (cur) cur.nodes.push(el);
-            else { cur = { head: null, nodes: [el] }; groups.push(cur); }
-        });
-        const tocLinks = [...document.querySelectorAll('#guideToc a')];
-        // Bỏ dấu từng ký tự để giữ nguyên độ dài chuỗi (vị trí tô sáng khớp văn bản gốc)
-        const fold = c => { const f = c.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd'); return f.length === 1 ? f : c.toLowerCase(); };
-        const norm = s => Array.from(s, fold).join('');
-        function clearMarks() { body.querySelectorAll('mark.guide-hit').forEach(m => m.replaceWith(document.createTextNode(m.textContent))); body.normalize(); }
-        function mark(root, q) {
-            const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), hits = [];
-            while (w.nextNode()) { const n = w.currentNode; if (n.parentElement.closest('mark')) continue; const i = norm(n.nodeValue).indexOf(q); if (i >= 0) hits.push([n, i]); }
-            hits.forEach(([n, i]) => { const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + q.length); const m = document.createElement('mark'); m.className = 'guide-hit'; r.surroundContents(m); });
-        }
-        function run() {
-            const q = norm(box.value.trim());
-            clearMarks();
-            let shown = 0;
-            groups.forEach(g => {
-                const text = norm(g.nodes.map(n => n.textContent).join(' '));
-                const hit = !q || text.includes(q);
-                g.nodes.forEach(n => n.style.display = hit ? '' : 'none');
-                if (hit) { shown++; if (q) g.nodes.forEach(n => mark(n, q)); }
-                if (g.head && g.head.id) { const a = tocLinks.find(l => l.getAttribute('href') === '#' + g.head.id); if (a) a.style.display = hit ? '' : 'none'; }
-            });
-            count.textContent = q ? shown + ' / ' + groups.length : '';
-        }
-        let t; box.addEventListener('input', () => { clearTimeout(t); t = setTimeout(run, 150); });
-    })();
-</script>
-}

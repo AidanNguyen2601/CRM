@@ -31,7 +31,7 @@ Hệ thống quản lý quan hệ khách hàng (CRM) cơ bản cho đội kinh d
 | Tích hợp | REST API `/api/v1` bằng khóa API (quyền + vùng dữ liệu của người dùng gắn khóa, giới hạn 120 lượt/phút) và webhook 17 sự kiện ký HMAC, tự gửi lại khi lỗi |
 | Bảo vệ dữ liệu cá nhân | Nhật ký đồng ý theo mục đích, yêu cầu của chủ thể dữ liệu (xuất / rút đồng ý / ẩn danh hoá), che SĐT / email theo vai trò, nhật ký truy xuất, chính sách lưu trữ |
 | Kịch bản nghiệp vụ | Trang 17 luồng nghiệp vụ từng bước kèm tài khoản nên dùng và chứng từ mẫu đang ở đúng bước |
-| Hướng dẫn sử dụng | Trang /Guide trong ứng dụng: sổ tay theo nghiệp vụ và vai trò, có mục lục và tìm kiếm không dấu (nguồn: `src/CRM.Web/Guide/SO-TAY-HUONG-DAN.md`, nhúng vào ứng dụng) |
+| Hướng dẫn sử dụng | Trang /Guide trong ứng dụng: chọn phân hệ để xem các nghiệp vụ, đánh dấu mức quan trọng (nội dung: `src/CRM.Web/Guide/GuideContent.cs`); sổ tay đầy đủ ở /Guide/Handbook: sổ tay theo nghiệp vụ và vai trò, có mục lục và tìm kiếm không dấu (nguồn: `src/CRM.Web/Guide/SO-TAY-HUONG-DAN.md`, nhúng vào ứng dụng) |
 
 ## 2. Cấu trúc (MVC)
 
