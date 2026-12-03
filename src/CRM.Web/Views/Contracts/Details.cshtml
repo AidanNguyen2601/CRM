@@ -131,6 +131,8 @@
     @if (!string.IsNullOrEmpty(c.Notes)) { <div class="small mt-2"><b>@T("Ghi chú:")</b><div class="pre">@c.Notes</div></div> }
 </div></div>
 
+<div class="no-print">@await Component.InvokeAsync("PaymentPlan", new { contractId = c.Id })</div>
+
 <div class="row g-3 no-print">
     <div class="col-lg-7">
         <div class="card h-100"><div class="card-header">@Icon("invoice") @L("Hoá đơn", "Invoices")</div>

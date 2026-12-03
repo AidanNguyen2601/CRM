@@ -75,6 +75,7 @@
                         <div class="nav-items"><div class="nav-inner">
                             @if (Perms.CanController(User, "Contracts")) { <a class="@Active("Contracts")" asp-controller="Contracts" asp-action="Index">@Icon("contract")<span>@L("Hợp đồng", "Contracts")</span></a> }
                             @if (Perms.CanController(User, "Renewals")) { <a class="@Active("Renewals")" asp-controller="Renewals" asp-action="Index">@Icon("undo")<span>@T("Gia hạn & định kỳ")</span></a> }
+                            @if (Perms.CanController(User, "PaymentPlans")) { <a class="@Active("PaymentPlans")" asp-controller="PaymentPlans" asp-action="Index">@Icon("receivable")<span>@T("Lịch thu tiền theo hợp đồng")</span></a> }
                             @if (Perms.CanController(User, "Invoices")) { <a class="@Active("Invoices")" asp-controller="Invoices" asp-action="Index">@Icon("invoice")<span>@L("Hoá đơn", "Invoices")</span></a> }
                             @if (Perms.CanController(User, "Payments")) { <a class="@Active("Payments")" asp-controller="Payments" asp-action="Index">@Icon("wallet")<span>@T("Thanh toán")</span></a> }
                         </div></div>

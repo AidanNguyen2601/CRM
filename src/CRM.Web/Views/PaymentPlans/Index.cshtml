@@ -1,0 +1,47 @@
+@{
+    ViewData["Title"] = T("Lịch thu tiền theo hợp đồng");
+    var tab = (string)ViewBag.Tab;
+    var rows = (List<CRM.Web.Controllers.PaymentPlansController.Row>)ViewBag.Rows;
+    var (overN, overV) = ((int, decimal))ViewBag.Overdue;
+    var (weekN, weekV) = ((int, decimal))ViewBag.Week;
+    var (billN, billV) = ((int, decimal))ViewBag.ToBill;
+}
+<div class="row g-3 mb-3">
+    <div class="col-6 col-lg-3"><a class="card h-100 text-decoration-none" asp-route-tab="overdue" asp-route-ownerId="@ViewBag.OwnerId"><div class="card-body"><div class="small text-muted">@T("Quá hạn chưa thu")</div>
+        <div class="fs-3 fw-semibold text-danger">@overN</div><div class="small text-muted">@overV.ToShortMoney()</div></div></a></div>
+    <div class="col-6 col-lg-3"><a class="card h-100 text-decoration-none" asp-route-tab="upcoming" asp-route-ownerId="@ViewBag.OwnerId"><div class="card-body"><div class="small text-muted">@T("Đến hạn trong 7 ngày")</div>
+        <div class="fs-3 fw-semibold text-warning">@weekN</div><div class="small text-muted">@weekV.ToShortMoney()</div></div></a></div>
+    <div class="col-6 col-lg-3"><a class="card h-100 text-decoration-none" asp-route-tab="billing" asp-route-ownerId="@ViewBag.OwnerId"><div class="card-body"><div class="small text-muted">@T("Cần lập / phát hành hoá đơn")</div>
+        <div class="fs-3 fw-semibold">@billN</div><div class="small text-muted">@billV.ToShortMoney()</div></div></a></div>
+    <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><div class="small text-muted">@T("Đã thu tháng này (theo lịch)")</div>
+        <div class="fs-3 fw-semibold text-success">@(((decimal)ViewBag.PaidMonth).ToShortMoney())</div><div class="small text-muted">@T("{0} hợp đồng có lịch", ViewBag.PlanCount)</div></div></div></div>
+</div>
+<form method="get" class="toolbar align-items-end">
+    <input type="hidden" name="tab" value="@tab" />
+    <div class="btn-group">
+        <a class="btn @(tab == "upcoming" ? "btn-primary" : "btn-outline-primary")" asp-route-tab="upcoming" asp-route-ownerId="@ViewBag.OwnerId">@T("Sắp tới")</a>
+        <a class="btn @(tab == "overdue" ? "btn-primary" : "btn-outline-primary")" asp-route-tab="overdue" asp-route-ownerId="@ViewBag.OwnerId">@T("Quá hạn")</a>
+        <a class="btn @(tab == "billing" ? "btn-primary" : "btn-outline-primary")" asp-route-tab="billing" asp-route-ownerId="@ViewBag.OwnerId">@T("Cần lập hoá đơn")</a>
+        <a class="btn @(tab == "all" ? "btn-primary" : "btn-outline-primary")" asp-route-tab="all" asp-route-ownerId="@ViewBag.OwnerId">@T("Tất cả chưa thu")</a></div>
+    @if (ViewBag.Owners != null) { <div class="ms-auto"><select name="ownerId" class="form-select" asp-items="ViewBag.Owners" onchange="this.form.submit()"><option value="">@T("-- Tất cả người phụ trách --")</option></select></div> }
+</form>
+<div class="card"><div class="card-body p-0 table-responsive"><table class="table table-hover mb-0 align-middle">
+    <thead><tr><th>@T("Hợp đồng")</th><th>@T("Khách hàng")</th><th>@T("Kỳ")</th><th>@T("Lập hoá đơn")</th><th>@T("Hạn thu")</th><th class="money">@T("Cần thu")</th><th>@T("Hoá đơn")</th><th>@T("Trạng thái")</th></tr></thead>
+    <tbody>
+    @foreach (var r in rows)
+    {
+        var due = r.Invoice?.Outstanding ?? r.Item.Amount + Math.Round(r.Item.Amount * r.Contract.VatPercent / 100m, 0);
+        <tr>
+            <td><a asp-controller="Contracts" asp-action="Details" asp-route-id="@r.Contract.Id" class="fw-semibold">@r.Contract.Number</a><div class="small text-muted">@r.Contract.Title</div></td>
+            <td class="small">@r.Customer</td>
+            <td>@r.Item.Seq</td>
+            <td class="small">@r.Item.BillingDate.ToDate()</td>
+            <td class="small @(r.State.Key == "overdue" ? "text-danger fw-semibold" : "")">@r.Item.DueDate.ToDate()</td>
+            <td class="money">@due.ToMoney()</td>
+            <td class="small">@if (r.Invoice != null) { <a asp-controller="Invoices" asp-action="Details" asp-route-id="@r.Invoice.Id">@r.Invoice.FullNumber</a> }</td>
+            <td><span class="badge @r.State.Css">@r.State.Label</span></td>
+        </tr>
+    }
+    @if (!rows.Any()) { <tr><td colspan="8" class="text-muted p-3">@T("Không có kỳ nào. Mở hợp đồng đang thực hiện và bấm \"Tạo lịch\" để lập lịch thanh toán tự động.")</td></tr> }
+    </tbody>
+</table></div></div>

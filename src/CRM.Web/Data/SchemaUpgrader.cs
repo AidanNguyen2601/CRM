@@ -890,6 +890,57 @@ public static class SchemaUpgrader
             END
             """;
 
+        // ---------- Lịch thanh toán tự động của hợp đồng ----------
+        yield return """
+            IF OBJECT_ID(N'[dbo].[ContractPaymentPlans]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[ContractPaymentPlans] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_ContractPaymentPlans] PRIMARY KEY,
+                    [ContractId] int NOT NULL CONSTRAINT [FK_ContractPaymentPlans_Contracts_ContractId] REFERENCES [dbo].[Contracts] ([Id]),
+                    [IsActive] bit NOT NULL,
+                    [Periods] int NOT NULL,
+                    [CycleMonths] int NOT NULL,
+                    [FirstBillingDate] datetime2 NOT NULL,
+                    [InvoiceLeadDays] int NOT NULL,
+                    [DueDays] int NOT NULL,
+                    [InvoiceMode] int NOT NULL,
+                    [SendRequest] bit NOT NULL,
+                    [RemindBeforeDays] int NOT NULL,
+                    [RemindOverdue] bit NOT NULL,
+                    [ReceiptMode] int NOT NULL,
+                    [AutoReceiptMethod] nvarchar(100) NULL,
+                    [SendReceipt] bit NOT NULL,
+                    [CreatedById] int NULL,
+                    [CreatedAt] datetime2 NOT NULL,
+                    [UpdatedAt] datetime2 NULL
+                );
+                CREATE UNIQUE INDEX [IX_ContractPaymentPlans_ContractId] ON [dbo].[ContractPaymentPlans] ([ContractId]);
+            END
+            IF OBJECT_ID(N'[dbo].[PaymentScheduleItems]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[PaymentScheduleItems] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_PaymentScheduleItems] PRIMARY KEY,
+                    [PlanId] int NOT NULL CONSTRAINT [FK_PaymentScheduleItems_ContractPaymentPlans_PlanId] REFERENCES [dbo].[ContractPaymentPlans] ([Id]),
+                    [ContractId] int NOT NULL,
+                    [Seq] int NOT NULL,
+                    [PeriodFrom] datetime2 NOT NULL,
+                    [PeriodTo] datetime2 NOT NULL,
+                    [BillingDate] datetime2 NOT NULL,
+                    [DueDate] datetime2 NOT NULL,
+                    [Amount] decimal(18,0) NOT NULL,
+                    [InvoiceId] int NULL,
+                    [Skipped] bit NOT NULL,
+                    [RequestSentAt] datetime2 NULL,
+                    [ReminderSentAt] datetime2 NULL,
+                    [OverdueRemindedAt] datetime2 NULL,
+                    [ReceiptSentAt] datetime2 NULL
+                );
+                CREATE UNIQUE INDEX [IX_PaymentScheduleItems_PlanId_Seq] ON [dbo].[PaymentScheduleItems] ([PlanId], [Seq]);
+                CREATE INDEX [IX_PaymentScheduleItems_ContractId] ON [dbo].[PaymentScheduleItems] ([ContractId]);
+                CREATE INDEX [IX_PaymentScheduleItems_InvoiceId] ON [dbo].[PaymentScheduleItems] ([InvoiceId]);
+            END
+            """;
+
         // ---------- Mẫu chứng từ Word (trộn trường) ----------
         yield return """
             IF OBJECT_ID(N'[dbo].[DocumentTemplates]', N'U') IS NULL

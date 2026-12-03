@@ -135,6 +135,7 @@ builder.Services.AddHostedService<JourneyWorker>();
 builder.Services.AddScoped<UpsellService>();
 builder.Services.AddScoped<DocumentDataService>();
 builder.Services.AddSingleton<WordPdfConverter>();
+builder.Services.AddScoped<PaymentPlanService>();
 // Giới hạn tần suất API: 120 lượt / phút cho mỗi khóa (hoặc mỗi IP khi chưa có khóa)
 builder.Services.AddRateLimiter(o =>
 {

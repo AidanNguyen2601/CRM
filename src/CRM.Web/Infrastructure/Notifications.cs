@@ -47,6 +47,7 @@ public class NotificationService
         "nps" => "star",
         "health" => "alert",
         "loyalty" => "star",
+        "payplan" => "wallet",
         _ => "bell"
     };
 }

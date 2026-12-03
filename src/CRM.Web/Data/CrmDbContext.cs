@@ -81,6 +81,8 @@ public class CrmDbContext : DbContext
     public DbSet<JourneyLog> JourneyLogs => Set<JourneyLog>();
     public DbSet<UpsellAction> UpsellActions => Set<UpsellAction>();
     public DbSet<DocumentTemplate> DocumentTemplates => Set<DocumentTemplate>();
+    public DbSet<ContractPaymentPlan> ContractPaymentPlans => Set<ContractPaymentPlan>();
+    public DbSet<PaymentScheduleItem> PaymentScheduleItems => Set<PaymentScheduleItem>();
     public DbSet<WebForm> WebForms => Set<WebForm>();
     public DbSet<InboundMessage> InboundMessages => Set<InboundMessage>();
     public DbSet<NpsSurvey> NpsSurveys => Set<NpsSurvey>();
@@ -228,6 +230,12 @@ public class CrmDbContext : DbContext
         modelBuilder.Entity<JourneyLog>().HasIndex(x => x.EnrollmentId);
         modelBuilder.Entity<UpsellAction>().HasIndex(x => new { x.CustomerId, x.ProductId });
         modelBuilder.Entity<DocumentTemplate>().HasIndex(x => new { x.DocType, x.IsActive });
+        modelBuilder.Entity<ContractPaymentPlan>().HasOne(x => x.Contract).WithMany().HasForeignKey(x => x.ContractId);
+        modelBuilder.Entity<ContractPaymentPlan>().HasIndex(x => x.ContractId).IsUnique();
+        modelBuilder.Entity<PaymentScheduleItem>().HasOne(x => x.Plan).WithMany(p => p.Items).HasForeignKey(x => x.PlanId);
+        modelBuilder.Entity<PaymentScheduleItem>().HasIndex(x => new { x.PlanId, x.Seq }).IsUnique();
+        modelBuilder.Entity<PaymentScheduleItem>().HasIndex(x => x.ContractId);
+        modelBuilder.Entity<PaymentScheduleItem>().HasIndex(x => x.InvoiceId);
 
         // ---- Kế hoạch bán hàng ----
         modelBuilder.Entity<SalesPlan>().HasIndex(x => x.Number).IsUnique();
