@@ -353,6 +353,13 @@ public class AccountController : Controller
 
     // ======================= Xác thực 2 lớp =======================
 
+    /// <summary>Giải mã khoá xác thực 2 lớp (dùng chung cho đăng nhập web và ứng dụng di động)</summary>
+    public static string? UnprotectSecret(IDataProtectionProvider dp, string? cipher)
+    {
+        if (string.IsNullOrEmpty(cipher)) return null;
+        try { return dp.CreateProtector("CRM.Totp").Unprotect(cipher); } catch (System.Security.Cryptography.CryptographicException) { return null; }
+    }
+
     private string? Unprotect(string? cipher)
     {
         if (string.IsNullOrEmpty(cipher)) return null;

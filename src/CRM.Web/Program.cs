@@ -40,7 +40,9 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         o.SlidingExpiration = true;
     })
     // REST API: khóa API (Authorization: Bearer crm_…)
-    .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, ApiKeyAuthHandler>(ApiKeyAuthHandler.Scheme, null);
+    .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, ApiKeyAuthHandler>(ApiKeyAuthHandler.Scheme, null)
+    // Ứng dụng di động: đăng nhập bằng tài khoản người dùng (Authorization: Bearer m1.…)
+    .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, MobileAuthHandler>(MobileAuthHandler.Scheme, null);
 
 // Mặc định mọi trang đều yêu cầu đăng nhập (trừ [AllowAnonymous])
 builder.Services.AddControllersWithViews(o =>
@@ -124,9 +126,11 @@ builder.Services.AddScoped<CampaignService>();
 builder.Services.AddScoped<Customer360Service>();
 
 // ---------- Tích hợp (API + webhook), bảo vệ dữ liệu cá nhân, hành trình, gợi ý bán thêm ----------
+builder.Services.AddSingleton<MobileTokens>();
 builder.Services.AddScoped<ConsentService>();
 builder.Services.AddScoped<PrivacyService>();
 builder.Services.AddScoped<PrivacyMask>();
+builder.Services.AddScoped<MobileMaskFilter>();
 builder.Services.AddScoped<WebhookService>();
 builder.Services.AddHostedService<WebhookWorker>();
 builder.Services.AddHttpClient("webhook", c => { c.Timeout = TimeSpan.FromSeconds(10); c.DefaultRequestHeaders.UserAgent.ParseAdd("CRM-Webhook/1.0"); });

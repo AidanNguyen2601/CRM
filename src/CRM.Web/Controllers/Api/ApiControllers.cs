@@ -14,7 +14,8 @@ namespace CRM.Web.Controllers.Api;
 /// của người dùng gắn với khóa; khóa chỉ đọc không gọi được POST / PATCH. Giới hạn 120 lượt / phút / khóa.
 /// </summary>
 [ApiController]
-[Authorize(AuthenticationSchemes = ApiKeyAuthHandler.Scheme)]
+[Authorize(AuthenticationSchemes = ApiKeyAuthHandler.Scheme + "," + MobileAuthHandler.Scheme)]
+[ServiceFilter(typeof(MobileMaskFilter))]
 [EnableRateLimiting(ApiBase.RatePolicy)]
 [Produces("application/json")]
 public abstract class ApiBase : ControllerBase
@@ -79,10 +80,11 @@ public class MeApiController : ApiBase
     [HttpGet("me")]
     public async Task<IActionResult> Me()
     {
-        var keyId = int.Parse(User.FindFirst(ApiKeys.KeyClaim)!.Value);
+        var user = new { id = UserId, username = User.Identity!.Name, fullName = User.GetFullName(), role = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value };
+        if (User.FindFirst(ApiKeys.KeyClaim) is not { } claim) return Ok(new { user });   // ứng dụng di động
+        var keyId = int.Parse(claim.Value);
         var key = await Db.ApiKeys.AsNoTracking().FirstAsync(k => k.Id == keyId);
-        return Ok(new { user = new { id = UserId, username = User.Identity!.Name, fullName = User.GetFullName(), role = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value },
-            key = new { key.Id, key.Name, key.Prefix, canWrite = key.CanWrite, key.ExpiresAt }, events = WebhookEvents.All.Select(e => e.Key) });
+        return Ok(new { user, key = new { key.Id, key.Name, key.Prefix, canWrite = key.CanWrite, key.ExpiresAt }, events = WebhookEvents.All.Select(e => e.Key) });
     }
 }
 

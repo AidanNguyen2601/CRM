@@ -40,6 +40,7 @@ Tóm tắt các phiên bản, quyết định thiết kế và việc còn dở.
 | 03/12 | Kịch bản & sổ tay | Kịch bản nghiệp vụ thêm 7 luồng (lịch thanh toán, chứng từ Word, quan hệ & bán thêm, hành trình & thân thiết, báo cáo, tích hợp, dữ liệu cá nhân); thêm `src/CRM.Web/Guide/SO-TAY-HUONG-DAN.md`; cập nhật README và file này |
 | 03/12 | Trang Hướng dẫn sử dụng | Menu Tổng quan → **Hướng dẫn sử dụng** (`GuideController`): hiển thị sổ tay ngay trong ứng dụng (Markdown nhúng vào assembly, dựng bằng Markdig), có mục lục, tìm kiếm không dấu và in. Sửa file `.md` rồi build lại là trang cập nhật; chỉ có bản tiếng Việt (theo yêu cầu) |
 | 03/12 | Hướng dẫn theo phân hệ | `/Guide` chuyển thành hướng dẫn **theo phân hệ** (8 nhóm khớp menu trái, ~55 nghiệp vụ, nội dung trong `Guide/GuideContent.cs`): mỗi nghiệp vụ gắn mức **Quan trọng / Thường dùng / Nâng cao**, ai dùng, dùng để làm gì, vì sao quan trọng, các bước, lưu ý, nút mở chức năng; nghiệp vụ người dùng chưa có quyền được làm mờ; tìm kiếm không dấu phía máy chủ. Sổ tay đầy đủ chuyển sang `/Guide/Handbook`. |
+| 07/12 | Ứng dụng di động | App Flutter (Android) trong `mobile/`: đăng nhập bằng tài khoản CRM, trang chủ, kinh doanh, công việc, hỗ trợ, màn hình quản lý. Thêm xác thực `Mobile` (token DataProtection 30 ngày, không đổi CSDL), `/api/mobile/v1`, `/api/v1` nhận thêm token di động và che SĐT / email theo cấu hình bảo vệ dữ liệu. |
 
 ## Quyết định thiết kế (và lý do)
 

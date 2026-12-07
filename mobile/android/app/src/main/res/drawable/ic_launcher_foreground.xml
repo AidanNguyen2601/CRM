@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Biểu tượng: ba cột tăng trưởng và mũi tên -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#B3FFFFFF" android:pathData="M31,62h10a2,2 0 0 1 2,2v12a2,2 0 0 1 -2,2H31a2,2 0 0 1 -2,-2V64a2,2 0 0 1 2,-2z"/>
+    <path android:fillColor="#D9FFFFFF" android:pathData="M49,54h10a2,2 0 0 1 2,2v20a2,2 0 0 1 -2,2H49a2,2 0 0 1 -2,-2V56a2,2 0 0 1 2,-2z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M67,45h10a2,2 0 0 1 2,2v29a2,2 0 0 1 -2,2H67a2,2 0 0 1 -2,-2V47a2,2 0 0 1 2,-2z"/>
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M31,50L48,38L57,44L76,30M64,29.5L77,29L74,41.5"/>
+</vector>
