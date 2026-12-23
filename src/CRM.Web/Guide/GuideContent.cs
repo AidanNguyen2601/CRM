@@ -140,7 +140,7 @@ public static class GuideContent
                     S("Tạo form → chọn trường, nguồn, chiến dịch, người nhận (hoặc để tự phân bổ).", "Sao chép liên kết / mã nhúng gắn vào website; thêm ?utm_source=...&utm_medium=...&utm_campaign=... vào đường dẫn quảng cáo.", "Theo dõi số lượt gửi và lead sinh ra."),
                     S("Lead trùng email / điện thoại được ghi thêm vào lead đang mở thay vì tạo trùng.")),
                 F("journeys", "Hành trình tự động", "/Journeys", Importance.Advanced, "Quản lý", "Journeys",
-                    "Chăm sóc nhiều bước tự động: gửi email → chờ → điều kiện (đã mở / bấm email...) → giao việc / báo người phụ trách.",
+                    "Chăm sóc nhiều bước tự động: gửi email → chờ → điều kiện (đã mở / bấm email...) → giao việc / báo người phụ trách / tặng điểm thưởng. Có mẫu Chúc mừng sinh nhật khách hàng cá nhân (tặng điểm, email đúng ngày sinh nhật, giao việc gọi chúc mừng).",
                     "Chăm sóc lead và khách hàng đều đặn mà không tốn công thủ công.",
                     S("Thêm hành trình → chọn mẫu dựng sẵn hoặc trống → đặt điều kiện vào.", "Thêm các bước, viết email có biến cá nhân hoá; Gửi thử cho mình.", "Bấm Bắt đầu chạy; theo dõi tỷ lệ mở / bấm theo từng bước."),
                     S("Cần địa chỉ website trong cấu hình email để đếm mở / bấm.", "Lead chuyển đổi hoặc người từ chối nhận tin tự thoát hành trình."), true)

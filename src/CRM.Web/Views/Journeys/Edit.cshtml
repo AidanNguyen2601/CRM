@@ -19,6 +19,7 @@
         ["subject"] = T("Tiêu đề"), ["body"] = T("Nội dung"), ["tpl"] = T("Chèn từ mẫu email…"), ["days"] = T("ngày"), ["hours"] = T("giờ"), ["wait"] = T("Chờ"),
         ["cond"] = T("Điều kiện"), ["value"] = T("Hạng tối thiểu"), ["yes"] = T("Đúng → bước tiếp theo; sai →"), ["end"] = T("Kết thúc hành trình"), ["step"] = T("Bước"),
         ["task"] = T("Nội dung công việc"), ["due"] = T("Hạn sau (ngày)"), ["note"] = T("Nội dung thông báo"), ["tag"] = T("Nhãn"), ["up"] = T("Lên"), ["down"] = T("Xuống"), ["del"] = T("Xóa bước"),
+        ["points"] = T("Số điểm tặng"), ["pointsHint"] = T("Cộng vào điểm thưởng của khách hàng, có hạn dùng như điểm tích; bỏ qua nếu chương trình khách hàng thân thiết đang tắt."),
         ["empty"] = T("Chưa có bước nào – bấm \"Thêm bước\".")
     }, json);
     var industries = (List<string>)ViewBag.Industries;
@@ -35,8 +36,9 @@
                 <div class="mb-3"><label asp-for="Name" class="form-label"></label><input asp-for="Name" class="form-control" /></div>
                 <div class="mb-3"><label asp-for="Description" class="form-label"></label><textarea asp-for="Description" rows="2" class="form-control"></textarea></div>
                 <div class="mb-2"><label asp-for="Entry" class="form-label"></label><select asp-for="Entry" id="entry" class="form-select" asp-items="Html.GetEnumSelectList<JourneyEntry>()"></select></div>
-                <div class="mb-3" data-entry="5,6,7"><label asp-for="EntryDays" class="form-label"></label><input asp-for="EntryDays" type="number" min="1" class="form-control" />
-                    <div class="form-text">@T("Hợp đồng hết hạn trong N ngày tới / không mua trong N ngày / điểm hết hạn trong N ngày tới.")</div></div>
+                <div class="mb-3" data-entry="5,6,7,8"><label asp-for="EntryDays" class="form-label"></label><input asp-for="EntryDays" type="number" min="0" class="form-control" />
+                    <div class="form-text" data-entry="5,6,7">@T("Hợp đồng hết hạn trong N ngày tới / không mua trong N ngày / điểm hết hạn trong N ngày tới.")</div>
+                    <div class="form-text" data-entry="8">@T("Vào hành trình trước sinh nhật N ngày (0 = đúng ngày sinh nhật, tối đa 30). Mỗi khách vào một lần mỗi năm; không cần có email.")</div></div>
                 <div class="border rounded p-2 mb-3" data-entry="1">
                     <div class="small fw-semibold mb-2">@T("Phân khúc")</div>
                     <div class="row g-2">
@@ -83,7 +85,7 @@
                 </div>
             </div></div>
             <div class="card"><div class="card-body small text-muted">
-                @T("Biến trộn trong email / công việc:") <code>{{Ten}}</code> <code>{{KhachHang}}</code> <code>{{NhanVien}}</code> <code>{{EmailNhanVien}}</code> <code>{{DiemThuong}}</code> <code>{{HangThanhVien}}</code> <code>{{Ngay}}</code>.
+                @T("Biến trộn trong email / công việc:") <code>{{Ten}}</code> <code>{{KhachHang}}</code> <code>{{NhanVien}}</code> <code>{{EmailNhanVien}}</code> <code>{{DiemThuong}}</code> <code>{{HangThanhVien}}</code> <code>{{Ngay}}</code> <code>{{Tuoi}}</code> <code>{{NgaySinh}}</code>.
                 @T("Cuối mỗi email luôn có liên kết từ chối nhận tin; liên kết trong email được theo dõi lượt bấm. Người đã rút đồng ý nhận email tiếp thị tự động thoát hành trình.")
             </div></div>
         </div>
@@ -125,6 +127,8 @@
                 + '<div class="d-flex gap-2 align-items-center small">' + esc(L.due) + '<input type="number" min="0" max="60" class="form-control form-control-sm" style="width:80px" data-f="taskDueDays" value="' + (s.taskDueDays ?? 1) + '"></div>';
             case 5: return '<input class="form-control form-control-sm" data-f="taskTitle" placeholder="' + esc(L.note) + '" value="' + esc(s.taskTitle) + '" maxlength="200">';
             case 6: return '<select class="form-select form-select-sm" data-f="tagId">' + opts(TAGS.map(t => ({ v: t.id, n: t.name })), s.tagId, '--') + '</select>';
+            case 7: return '<div class="d-flex gap-2 align-items-center small">' + esc(L.points) + '<input type="number" min="1" max="100000" class="form-control form-control-sm" style="width:110px" data-f="conditionValue" value="' + (s.conditionValue || '') + '"></div>'
+                + '<div class="form-text">' + esc(L.pointsHint) + '</div>';
         }
         return '';
     }
@@ -160,7 +164,7 @@
     });
     document.getElementById('addStep').addEventListener('click', () => {
         const t = parseInt(document.getElementById('addType').value, 10);
-        steps.push({ id: 0, type: t, waitDays: t === 2 ? 3 : 0, waitHours: 0, taskDueDays: 1, elseGoto: 0 });
+        steps.push({ id: 0, type: t, waitDays: t === 2 ? 3 : 0, waitHours: 0, taskDueDays: 1, elseGoto: 0, conditionValue: t === 7 ? 100 : null });
         render();
     });
     document.getElementById('jform').addEventListener('submit', () => { document.getElementById('stepsJson').value = JSON.stringify(steps); });

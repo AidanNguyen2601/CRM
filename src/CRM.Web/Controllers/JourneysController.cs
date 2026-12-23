@@ -63,6 +63,13 @@ public class JourneysController : CrmControllerBase
                 steps.Add(new() { Type = JourneyStepType.Notify, TaskTitle = ("{{KhachHang}} đã có cơ hội gia hạn – theo dõi tiếp") });
                 steps.Add(new() { Type = JourneyStepType.Notify, TaskTitle = ("{{KhachHang}} chưa có cơ hội gia hạn sau 2 tuần – cần xử lý") });
                 break;
+            case "birthday":
+                j.Name = I18n.T("Chúc mừng sinh nhật khách hàng"); j.Entry = JourneyEntry.CustomerBirthday; j.EntryDays = 0; j.ExitOnConversion = false;
+                j.Description = I18n.T("Khách hàng cá nhân: tặng điểm thưởng, gửi email chúc mừng đúng ngày sinh nhật và giao việc gọi điện chúc mừng.");
+                steps.Add(new() { Type = JourneyStepType.AddPoints, ConditionValue = 200 });
+                steps.Add(new() { Type = JourneyStepType.SendEmail, Subject = ("Chúc mừng sinh nhật {{Ten}}!"), Body = ("Chào {{Ten}},\n\nNhân dịp sinh nhật lần thứ {{Tuoi}}, chúng tôi xin gửi lời chúc sức khoẻ, hạnh phúc và thành công.\n\nQuà tặng: 200 điểm thưởng đã được cộng vào tài khoản. Hiện Quý khách có {{DiemThuong}} điểm (hạng {{HangThanhVien}}) để dùng cho lần mua tiếp theo.\n\nTrân trọng,\n{{NhanVien}}") });
+                steps.Add(new() { Type = JourneyStepType.CreateTask, TaskTitle = ("Gọi chúc mừng sinh nhật {{Ten}}"), TaskDueDays = 0 });
+                break;
             case "winback":
                 j.Name = I18n.T("Kéo khách quay lại mua"); j.Entry = JourneyEntry.NoPurchase; j.EntryDays = 180; j.AllowReentry = true; j.ReentryDays = 180;
                 steps.Add(new() { Type = JourneyStepType.SendEmail, Subject = ("{{KhachHang}} – ưu đãi dành riêng cho Quý khách"), Body = ("Kính gửi {{Ten}},\n\nĐã lâu chúng tôi chưa có dịp phục vụ Quý khách. Quý khách đang có {{DiemThuong}} điểm thưởng (hạng {{HangThanhVien}}) có thể dùng cho đơn hàng tiếp theo.\n\nTrân trọng.") });
@@ -116,6 +123,7 @@ public class JourneysController : CrmControllerBase
             if (s.Type == JourneyStepType.Condition && s.Condition == null) ModelState.AddModelError("", I18n.T("Bước {0}: chọn điều kiện.", n));
             if (s.Type == JourneyStepType.Condition && s.ElseGoto is > 0 && (s.ElseGoto > steps.Count || s.ElseGoto == n)) ModelState.AddModelError("", I18n.T("Bước {0}: bước nhảy tới không hợp lệ.", n));
             if (s.Type == JourneyStepType.AddTag && s.TagId == null) ModelState.AddModelError("", I18n.T("Bước {0}: chọn nhãn.", n));
+            if (s.Type == JourneyStepType.AddPoints && s.ConditionValue is not (> 0 and <= 100_000)) ModelState.AddModelError("", I18n.T("Bước {0}: số điểm tặng từ 1 đến 100.000.", n));
             if (s.Type is JourneyStepType.CreateTask && string.IsNullOrWhiteSpace(s.TaskTitle)) ModelState.AddModelError("", I18n.T("Bước {0}: nhập nội dung công việc.", n));
         }
         if (steps.Count > 30) ModelState.AddModelError("", I18n.T("Tối đa 30 bước."));
@@ -134,7 +142,7 @@ public class JourneysController : CrmControllerBase
             Db.Journeys.Add(j);
         }
         else j = await Db.Journeys.Include(x => x.Steps).FirstOrDefaultAsync(x => x.Id == model.Id) ?? throw new InvalidOperationException();
-        j.Name = model.Name.Trim(); j.Description = model.Description; j.Entry = model.Entry; j.EntryDays = Math.Clamp(model.EntryDays, 1, 3650);
+        j.Name = model.Name.Trim(); j.Description = model.Description; j.Entry = model.Entry; j.EntryDays = model.Entry == JourneyEntry.CustomerBirthday ? Math.Clamp(model.EntryDays, 0, 30) : Math.Clamp(model.EntryDays, 1, 3650);
         j.AllowReentry = model.AllowReentry; j.ReentryDays = Math.Clamp(model.ReentryDays, 1, 3650); j.ExitOnConversion = model.ExitOnConversion;
         j.SegmentJson = model.Entry == JourneyEntry.Segment ? JsonSerializer.Serialize(seg) : null;
         j.UpdatedAt = DateTime.Now;
@@ -161,7 +169,7 @@ public class JourneysController : CrmControllerBase
         Id = s.Id, JourneyId = journeyId, Position = pos, Type = s.Type, Subject = s.Type == JourneyStepType.SendEmail ? Cut(s.Subject, 300) : null,
         Body = s.Type == JourneyStepType.SendEmail ? s.Body : null, WaitDays = s.Type == JourneyStepType.Wait ? Math.Clamp(s.WaitDays, 0, 365) : 0,
         WaitHours = s.Type == JourneyStepType.Wait ? Math.Clamp(s.WaitHours, 0, 23) : 0, Condition = s.Type == JourneyStepType.Condition ? s.Condition : null,
-        ConditionValue = s.Type == JourneyStepType.Condition ? s.ConditionValue : null, ElseGoto = s.Type == JourneyStepType.Condition ? s.ElseGoto : null,
+        ConditionValue = s.Type is JourneyStepType.Condition or JourneyStepType.AddPoints ? s.ConditionValue : null, ElseGoto = s.Type == JourneyStepType.Condition ? s.ElseGoto : null,
         TaskTitle = s.Type is JourneyStepType.CreateTask or JourneyStepType.Notify ? Cut(s.TaskTitle, 200) : null, TaskDueDays = Math.Clamp(s.TaskDueDays, 0, 60),
         TagId = s.Type == JourneyStepType.AddTag ? s.TagId : null
     };

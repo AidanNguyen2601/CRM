@@ -45,10 +45,11 @@ public class JourneyService
     private readonly ConsentService _consent;
     private readonly SettingsStore _settings;
     private readonly IDataProtector _track;
+    private readonly LoyaltyService _loyalty;
 
-    public JourneyService(CrmDbContext db, EmailService mail, NotificationService notify, ConsentService consent, SettingsStore settings, IDataProtectionProvider dp)
+    public JourneyService(CrmDbContext db, EmailService mail, NotificationService notify, ConsentService consent, SettingsStore settings, IDataProtectionProvider dp, LoyaltyService loyalty)
     {
-        _db = db; _mail = mail; _notify = notify; _consent = consent; _settings = settings; _track = dp.CreateProtector("CRM.Track");
+        _db = db; _mail = mail; _notify = notify; _consent = consent; _settings = settings; _track = dp.CreateProtector("CRM.Track"); _loyalty = loyalty;
     }
 
     public string Token(string payload) => _track.Protect(payload);
@@ -83,6 +84,17 @@ public class JourneyService
                 return (await _db.Contacts.IgnoreQueryFilters().Where(c => c.BirthDate != null && c.BirthDate.Value.Month == today.Month && c.BirthDate.Value.Day == today.Day
                         && c.AnonymizedAt == null && c.Email != null && c.Email != "")
                     .Select(c => new { c.Id, c.CustomerId }).Take(MaxEnrollPerRun).ToListAsync(ct)).Select(c => (nameof(Contact), c.Id, c.CustomerId)).ToList();
+            case JourneyEntry.CustomerBirthday:
+            {
+                // Sinh nhật rơi vào ngày (hôm nay + N ngày); 29/2 tính vào 28/2 năm không nhuận. Không bắt buộc email: bước giao việc / tặng điểm vẫn chạy
+                var day = today.AddDays(Math.Clamp(j.EntryDays, 0, 30));
+                var keys = new List<int> { day.Month * 100 + day.Day };
+                if (day.Month == 2 && day.Day == 28 && !DateTime.IsLeapYear(day.Year)) keys.Add(229);
+                var ids = await _db.Customers.IgnoreQueryFilters().Where(c => c.Kind == CustomerKind.Individual && c.BirthDate != null && c.AnonymizedAt == null
+                        && c.Type != CustomerType.Inactive && keys.Contains(c.BirthDate.Value.Month * 100 + c.BirthDate.Value.Day))
+                    .Select(c => c.Id).Take(MaxEnrollPerRun).ToListAsync(ct);
+                return ids.Select(id => (nameof(Customer), id, (int?)id)).ToList();
+            }
             case JourneyEntry.ContractExpiring:
             {
                 var until = today.AddDays(Math.Max(1, j.EntryDays));
@@ -174,8 +186,9 @@ public class JourneyService
             {
                 if (ex.Active) continue;
                 // Sinh nhật: mỗi năm một lần; còn lại theo cấu hình "cho vào lại"
-                var gap = j.Entry == JourneyEntry.ContactBirthday ? 300 : j.ReentryDays;
-                if (j.Entry != JourneyEntry.ContactBirthday && !j.AllowReentry) continue;
+                var birthday = j.Entry is JourneyEntry.ContactBirthday or JourneyEntry.CustomerBirthday;
+                var gap = birthday ? 300 : j.ReentryDays;
+                if (!birthday && !j.AllowReentry) continue;
                 if ((now - ex.Last).TotalDays < Math.Max(1, gap)) continue;
             }
             _db.JourneyEnrollments.Add(new JourneyEnrollment { JourneyId = j.Id, SubjectType = type, SubjectId = id, CustomerId = customerId, StepPosition = 1, NextRunAt = now, EnrolledAt = now });
@@ -293,6 +306,23 @@ public class JourneyService
                         Log(e, step, null, I18n.T("Thông báo người phụ trách"));
                         e.StepPosition++;
                         break;
+                    case JourneyStepType.AddPoints:
+                    {
+                        var points = Math.Clamp(step.ConditionValue ?? 0, 0, 100_000);
+                        string note;
+                        if (!loyalty.Enabled) note = I18n.T("Bỏ qua: chương trình khách hàng thân thiết đang tắt");
+                        else if (r.Type != nameof(Customer) || r.CustomerId is not int cid) note = I18n.T("Bỏ qua: chỉ tặng điểm cho khách hàng");
+                        else if (points <= 0) note = I18n.T("Bỏ qua: chưa nhập số điểm");
+                        else
+                        {
+                            // Lưu luôn để bước email phía sau đọc được số điểm mới ({{DiemThuong}})
+                            var res = await _loyalty.AdjustAsync(cid, points, I18n.T("Quà từ hành trình \"{0}\"", e.Journey.Name), null, ct);
+                            note = res.Ok ? I18n.T("Tặng {0} điểm", points) : I18n.T("Không tặng được điểm: {0}", res.Error ?? "");
+                        }
+                        Log(e, step, null, note);
+                        e.StepPosition++;
+                        break;
+                    }
                     case JourneyStepType.AddTag:
                         if (step.TagId.HasValue && !await _db.EntityTags.AnyAsync(t => t.TagId == step.TagId && t.EntityType == r.Type && t.EntityId == r.Id, ct))
                             _db.EntityTags.Add(new EntityTag { TagId = step.TagId.Value, EntityType = r.Type, EntityId = r.Id });
@@ -366,6 +396,12 @@ public class JourneyService
         {
             v["DiemThuong"] = cust.LoyaltyPoints.ToString("N0");
             v["HangThanhVien"] = loyalty.TierById(cust.LoyaltyTierId)?.Label;
+            if (cust.BirthDate is DateTime b)
+            {
+                // Tuổi tròn vào sinh nhật sắp tới (hoặc hôm nay)
+                v["NgaySinh"] = b.ToString("dd/MM");
+                v["Tuoi"] = CustomerUi.Age(b, DateTime.Today.AddDays(CustomerUi.DaysToBirthday(b) ?? 0))?.ToString();
+            }
         }
         return v;
     }
