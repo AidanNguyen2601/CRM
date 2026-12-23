@@ -13,6 +13,8 @@
     <style>
         :root { --c: @color; }
         * { box-sizing: border-box; }
+        /* CSS "form { display: flex }" bên dưới đè thuộc tính hidden: buộc ẩn phần tử có hidden */
+        [hidden] { display: none !important; }
         html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 14px; color: #111827; background: #fff; }
         .wrap { display: flex; flex-direction: column; height: 100%; }
         header { background: var(--c); color: #fff; padding: 14px 16px; display: flex; align-items: center; gap: 8px; }
