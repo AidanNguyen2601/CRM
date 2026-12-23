@@ -144,13 +144,15 @@ class Section extends StatelessWidget {
       );
 }
 
-/// Số điện thoại / email: bấm để gọi, gửi. Giá trị đang bị che thì bấm "Hiện" (có ghi nhật ký).
+enum ContactKind { phone, email, idCard }
+
+/// Số điện thoại / email / CCCD: bấm để gọi, gửi. Giá trị đang bị che thì bấm "Hiện" (có ghi nhật ký).
 class ContactLine extends StatefulWidget {
-  const ContactLine({super.key, required this.value, required this.type, required this.id, required this.isPhone});
+  const ContactLine({super.key, required this.value, required this.type, required this.id, required this.kind});
   final String? value;
   final String type;
   final int id;
-  final bool isPhone;
+  final ContactKind kind;
 
   @override
   State<ContactLine> createState() => _ContactLineState();
@@ -159,24 +161,28 @@ class ContactLine extends StatefulWidget {
 class _ContactLineState extends State<ContactLine> {
   String? revealed;
 
+  static const _icons = {ContactKind.phone: Icons.call, ContactKind.email: Icons.mail, ContactKind.idCard: Icons.badge_outlined};
+  // Khoá trong kết quả /mobile/v1/reveal (đặt tên khác "phone"/"email"/"idNumber" để bộ lọc che không che lại)
+  static const _revealKeys = {ContactKind.phone: 'number', ContactKind.email: 'mail', ContactKind.idCard: 'card'};
+
   @override
   Widget build(BuildContext context) {
     final value = revealed ?? widget.value;
     if (value == null || value.isEmpty) return const SizedBox.shrink();
     final masked = value.contains('•');
     return ListTile(
-      leading: Icon(widget.isPhone ? Icons.call : Icons.mail),
-      title: Text(value),
+      leading: Icon(_icons[widget.kind]),
+      title: Text(widget.kind == ContactKind.idCard ? 'CCCD: $value' : value),
       trailing: masked
           ? TextButton(
               onPressed: () => run(context, () async {
                 final r = await api.get('mobile/v1/reveal', {'type': widget.type, 'id': '${widget.id}'});
-                setState(() => revealed = r[widget.isPhone ? 'number' : 'mail'] as String?);
+                setState(() => revealed = r[_revealKeys[widget.kind]] as String?);
               }),
               child: const Text('Hiện'),
             )
           : null,
-      onTap: masked ? null : () => openLink(context, widget.isPhone ? 'tel' : 'mailto', value),
+      onTap: masked || widget.kind == ContactKind.idCard ? null : () => openLink(context, widget.kind == ContactKind.phone ? 'tel' : 'mailto', value),
     );
   }
 }

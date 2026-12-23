@@ -5,6 +5,14 @@ namespace CRM.Web.Infrastructure;
 /// <summary>Hiển thị thông tin khách hàng cá nhân: tuổi, sinh nhật, giới tính</summary>
 public static class CustomerUi
 {
+    /// <summary>Chuẩn hoá số CCCD / hộ chiếu: bỏ dấu cách, dấu chấm, gạch ngang; chữ in hoa. Rỗng → null</summary>
+    public static string? NormalizeIdNumber(string? v)
+    {
+        if (string.IsNullOrWhiteSpace(v)) return null;
+        var s = new string(v.Where(ch => !char.IsWhiteSpace(ch) && ch is not ('.' or '-')).ToArray()).ToUpperInvariant();
+        return s.Length == 0 ? null : s;
+    }
+
     public static int? Age(DateTime? birth, DateTime? today = null)
     {
         if (birth is not DateTime b) return null;
