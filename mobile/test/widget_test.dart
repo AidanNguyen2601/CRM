@@ -16,4 +16,10 @@ void main() {
     expect(shortMoney(3000000), '3 tr');
     expect(shortMoney(null), '0');
   });
+  test('Thông tin khách cá nhân', () {
+    expect(personLine({'gender': 'Female'}), 'Nữ');
+    final b = DateTime.now().subtract(const Duration(days: 365 * 30 + 20));
+    expect(personLine({'birthDate': b.toIso8601String()}), startsWith('30 tuổi'));
+    expect(personLine({}), '');
+  });
 }

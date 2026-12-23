@@ -4,7 +4,7 @@
     ViewData["Title"] = T("Nhật ký hệ thống");
     var f = (AuditFilter)ViewBag.Filter;
     var lookups = (Dictionary<string, Dictionary<string, string>>)ViewBag.Lookups;
-    var vm = new CRM.Web.ViewComponents.AuditTrailModel { Lookups = lookups };
+    var vm = new CRM.Web.ViewComponents.AuditTrailModel { Lookups = lookups, Masked = Mask.Masked };
     string D(DateTime? d) => d?.ToString("yyyy-MM-dd") ?? "";
 }
 <ul class="nav nav-tabs mb-3">

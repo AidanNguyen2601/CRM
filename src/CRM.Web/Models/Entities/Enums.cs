@@ -2,6 +2,20 @@ using System.ComponentModel.DataAnnotations;
 
 namespace CRM.Web.Models.Entities;
 
+/// <summary>Loại hình khách hàng: doanh nghiệp / tổ chức (B2B) hoặc cá nhân (B2C)</summary>
+public enum CustomerKind
+{
+    [Display(Name = "Doanh nghiệp")] Business = 1,
+    [Display(Name = "Cá nhân")] Individual = 2
+}
+
+public enum Gender
+{
+    [Display(Name = "Nam")] Male = 1,
+    [Display(Name = "Nữ")] Female = 2,
+    [Display(Name = "Khác")] Other = 3
+}
+
 public enum CustomerType
 {
     [Display(Name = "Tiềm năng")] Prospect = 1,

@@ -256,7 +256,8 @@ public class PrivacyController : CrmControllerBase
         if (s == null) return NotFound();
         DataAccessLog.Write(Db, "Reveal", I18n.T("Xem thông tin liên hệ: {0}", s.Value.Name), null, $"{type} #{id}");
         await Db.SaveChangesAsync();
-        return Json(new { phone = s.Value.Phone, email = s.Value.Email });
+        var idNumber = type == nameof(Customer) ? await Db.Customers.Where(c => c.Id == id).Select(c => c.IdNumber).FirstOrDefaultAsync() : null;
+        return Json(new { phone = s.Value.Phone, email = s.Value.Email, idNumber });
     }
 
     private async Task LoadUsersAsync(int? selected) =>

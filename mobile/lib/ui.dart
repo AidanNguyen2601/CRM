@@ -180,3 +180,21 @@ class _ContactLineState extends State<ContactLine> {
     );
   }
 }
+
+const genders = {'Male': 'Nam', 'Female': 'Nữ', 'Other': 'Khác'};
+
+/// "Nữ · 34 tuổi · SN 12/05" cho khách hàng cá nhân
+String personLine(Map<String, dynamic> c) {
+  final birth = DateTime.tryParse(c['birthDate'] as String? ?? '');
+  final now = DateTime.now();
+  int? age;
+  if (birth != null) {
+    age = now.year - birth.year;
+    if (DateTime(now.year, birth.month, birth.day).isAfter(DateTime(now.year, now.month, now.day))) age--;
+  }
+  return [
+    genders[c['gender']],
+    if (age != null) '$age tuổi',
+    if (birth != null) 'SN ${DateFormat('dd/MM').format(birth)}',
+  ].whereType<String>().join(' · ');
+}

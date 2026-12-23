@@ -87,6 +87,9 @@ public class LeadFilter : ListFilter
 public class CustomerFilter : ListFilter
 {
     public CustomerType? Type { get; set; }
+    public CustomerKind? Kind { get; set; }
+    /// <summary>Sinh nhật trong N ngày tới (7 / 30) – khách hàng cá nhân</summary>
+    public int? Birthday { get; set; }
     /// <summary>good / warn / risk – lọc theo điểm sức khoẻ đã tính</summary>
     public string? Health { get; set; }
 }

@@ -1,24 +1,39 @@
 @model Customer
-@{ ViewData["Title"] = Model.Id == 0 ? T("Thêm khách hàng") : T("Sửa khách hàng: {0}", Model.Name); }
+@{
+    ViewData["Title"] = Model.Id == 0 ? (Model.IsIndividual ? T("Thêm khách hàng cá nhân") : T("Thêm khách hàng")) : T("Sửa khách hàng: {0}", Model.Name);
+    var ind = Model.IsIndividual;
+}
 <div class="card" style="max-width:960px"><div class="card-body">
 <form asp-action="Save" method="post" data-dupcheck="Customer">
     <input type="hidden" asp-for="Id" /><input type="hidden" asp-for="CreatedAt" />
     <div asp-validation-summary="ModelOnly" class="text-danger small mb-2"></div>
     <partial name="_DupBox" />
+    @* Loại hình quyết định các ô hiển thị: doanh nghiệp (MST, ngành, quy mô) hoặc cá nhân (giới tính, ngày sinh, CCCD) *@
+    <div class="btn-group mb-3" role="group" aria-label="@T("Loại hình")">
+        @foreach (var k in Enum.GetValues<CustomerKind>())
+        {
+            <input type="radio" class="btn-check" name="Kind" id="kind-@k" value="@k" checked="@(Model.Kind == k)" autocomplete="off" />
+            <label class="btn btn-outline-primary" for="kind-@k">@Icon(k == CustomerKind.Individual ? "contact" : "customer") @k.GetDisplayName()</label>
+        }
+    </div>
     <div class="row g-3">
         <div class="col-md-2"><label asp-for="Code" class="form-label"></label><input asp-for="Code" class="form-control" /><span asp-validation-for="Code" class="text-danger small"></span></div>
-        <div class="col-md-4"><label asp-for="TaxCode" class="form-label"></label>
+        <div class="col-md-4 biz-only"><label asp-for="TaxCode" class="form-label"></label>
             <partial name="_TaxLookup" model='("TaxCode", Model.TaxCode, "#Name", "#Address", "#City")' />
             <span asp-validation-for="TaxCode" class="text-danger small"></span></div>
-        <div class="col-md-6"><label asp-for="Name" class="form-label"></label><input asp-for="Name" class="form-control" data-dc="name" autocomplete="off" /><span asp-validation-for="Name" class="text-danger small"></span></div>
+        <div class="col-md-6"><label for="Name" class="form-label" data-biz="@T("Tên khách hàng")" data-ind="@T("Họ và tên")">@(ind ? T("Họ và tên") : T("Tên khách hàng"))</label>
+            <input asp-for="Name" class="form-control" data-dc="name" autocomplete="off" /><span asp-validation-for="Name" class="text-danger small"></span></div>
+        <div class="col-md-2 ind-only"><label asp-for="Gender" class="form-label"></label><select asp-for="Gender" class="form-select" asp-items="Html.GetEnumSelectList<Gender>()"><option value="">--</option></select></div>
+        <div class="col-md-2 ind-only"><label asp-for="BirthDate" class="form-label"></label><input asp-for="BirthDate" type="date" class="form-control" /><span asp-validation-for="BirthDate" class="text-danger small"></span></div>
         <div class="col-md-2"><label asp-for="Type" class="form-label"></label><select asp-for="Type" class="form-select" asp-items="Html.GetEnumSelectList<CustomerType>()"></select></div>
-        <div class="col-md-4"><label asp-for="Industry" class="form-label"></label><select asp-for="Industry" class="form-select" asp-items="Catalogs.Options(CatalogGroup.Industry, Model.Industry)"><option value="">--</option></select></div>
+        <div class="col-md-4 biz-only"><label asp-for="Industry" class="form-label"></label><select asp-for="Industry" class="form-select" asp-items="Catalogs.Options(CatalogGroup.Industry, Model.Industry)"><option value="">--</option></select></div>
         <div class="col-md-3"><label asp-for="Phone" class="form-label"></label><input asp-for="Phone" class="form-control" data-dc="phone" /></div>
         <div class="col-md-3"><label asp-for="Email" class="form-label"></label><input asp-for="Email" class="form-control" data-dc="email" /><span asp-validation-for="Email" class="text-danger small"></span></div>
-        <div class="col-md-4"><label asp-for="Website" class="form-label"></label><input asp-for="Website" class="form-control" /></div>
+        <div class="col-md-3 ind-only"><label asp-for="IdNumber" class="form-label"></label><input asp-for="IdNumber" class="form-control" autocomplete="off" /><span asp-validation-for="IdNumber" class="text-danger small"></span></div>
+        <div class="col-md-4 biz-only"><label asp-for="Website" class="form-label"></label><input asp-for="Website" class="form-control" /></div>
         <div class="col-md-5"><label asp-for="Address" class="form-label"></label><input asp-for="Address" class="form-control" /></div>
         <div class="col-md-3"><label asp-for="City" class="form-label"></label><select asp-for="City" class="form-select" asp-items="Catalogs.Options(CatalogGroup.City, Model.City)"><option value="">--</option></select></div>
-        <div class="col-md-3"><label asp-for="EmployeeCount" class="form-label"></label><input asp-for="EmployeeCount" class="form-control" /></div>
+        <div class="col-md-3 biz-only"><label asp-for="EmployeeCount" class="form-label"></label><input asp-for="EmployeeCount" class="form-control" /></div>
         @if (User.SeesAll()) { <div class="col-md-3"><label asp-for="PriceListId" class="form-label"></label><select asp-for="PriceListId" class="form-select" asp-items="ViewBag.PriceLists"><option value="">@T("-- Giá bán chuẩn --")</option></select></div> }
         @if (User.SeesAll() && ((SelectList)ViewBag.SlaPolicies).Any()) { <div class="col-md-3"><label asp-for="SlaPolicyId" class="form-label"></label><select asp-for="SlaPolicyId" class="form-select" asp-items="ViewBag.SlaPolicies"><option value="">@T("-- Theo chính sách mặc định --")</option></select></div> }
         @if (User.SeesAll()) { <div class="col-md-4"><label asp-for="OwnerId" class="form-label"></label><select asp-for="OwnerId" class="form-select" asp-items="ViewBag.Owners"></select></div> }
@@ -28,4 +43,20 @@
     <div class="mt-4"><button class="btn btn-primary">@T("Lưu")</button> <a asp-action="Index" class="btn btn-light">@T("Hủy")</a></div>
 </form>
 </div></div>
-@section Scripts { <partial name="_ValidationScriptsPartial" /><script src="~/js/datacheck.js" asp-append-version="true"></script> }
+@section Scripts {
+<partial name="_ValidationScriptsPartial" /><script src="~/js/datacheck.js" asp-append-version="true"></script>
+<script>
+    (function () {
+        const form = document.querySelector('form[data-dupcheck="Customer"]');
+        const label = form.querySelector('label[for="Name"]');
+        function apply() {
+            const ind = form.querySelector('input[name="Kind"]:checked').value === 'Individual';
+            form.querySelectorAll('.biz-only').forEach(e => e.hidden = ind);
+            form.querySelectorAll('.ind-only').forEach(e => e.hidden = !ind);
+            label.textContent = ind ? label.dataset.ind : label.dataset.biz;
+        }
+        form.querySelectorAll('input[name="Kind"]').forEach(r => r.addEventListener('change', apply));
+        apply();
+    })();
+</script>
+}

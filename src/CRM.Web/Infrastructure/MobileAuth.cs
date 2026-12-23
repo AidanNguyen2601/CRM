@@ -117,6 +117,7 @@ public class MobileMaskFilter : IAsyncResultFilter
             {
                 if (key.EndsWith("phone", StringComparison.OrdinalIgnoreCase)) o[key] = PrivacyMask.MaskPhone(s);
                 else if (key.EndsWith("email", StringComparison.OrdinalIgnoreCase)) o[key] = PrivacyMask.MaskEmail(s);
+                else if (key.Equals("idNumber", StringComparison.OrdinalIgnoreCase)) o[key] = PrivacyMask.MaskIdNumber(s);
             }
             else Walk(child);
         }

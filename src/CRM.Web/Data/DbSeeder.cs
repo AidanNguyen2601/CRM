@@ -12,7 +12,7 @@ public static class DbSeeder
     /// Đảm bảo schema + danh mục dùng chung; nạp dữ liệu mẫu nếu <paramref name="seedSampleData"/> và DB còn trống.
     /// <paramref name="sampleCustomers"/> (cấu hình Database:SampleCustomers): nếu có, chỉ tạo tài khoản + hàng hoá cố định
     /// rồi sinh đúng N khách hàng mẫu kèm trọn chuỗi nghiệp vụ (bộ sinh DemoDataGenerator, seed cố định để lần nào cũng như nhau);
-    /// nếu không, nạp bộ 8 khách hàng mẫu viết tay như trước.
+    /// nếu không, nạp bộ 8 khách hàng doanh nghiệp + 2 khách cá nhân mẫu viết tay.
     /// </summary>
     public static async Task SeedAsync(IServiceProvider services, bool seedSampleData = true, int? sampleCustomers = null)
     {
@@ -137,7 +137,23 @@ public static class DbSeeder
         db.Contacts.AddRange(contacts);
         await db.SaveChangesAsync();
 
+        // ---------- Khách hàng cá nhân (B2C) – thêm sau để không đổi thứ tự các khách hàng doanh nghiệp ở trên ----------
+        var bday = today.AddDays(3);
+        db.Customers.AddRange(
+            new Customer
+            {
+                Code = "KH0009", Name = "Nguyễn Thị Mai", Kind = CustomerKind.Individual, Gender = Gender.Female, BirthDate = new DateTime(1990, bday.Month, Math.Min(bday.Day, 28)),
+                Type = CustomerType.Customer, City = "TP. Hồ Chí Minh", Phone = "0908765432", Email = "mai.nguyen@example.vn", OwnerId = sales1.Id, CreatedAt = today.AddDays(-90)
+            },
+            new Customer
+            {
+                Code = "KH0010", Name = "Trần Văn Hùng", Kind = CustomerKind.Individual, Gender = Gender.Male, BirthDate = new DateTime(1985, 6, 15),
+                Type = CustomerType.Prospect, City = "Hà Nội", Phone = "0987123456", Email = "hung.tran@example.vn", OwnerId = sales2.Id, CreatedAt = today.AddDays(-20)
+            });
+        await db.SaveChangesAsync();
+
         // ---------- Cơ hội ----------
+
         Opportunity O(string name, int ci, OpportunityStage st, decimal amount, int closeInDays, AppUser owner, LeadSource src)
         {
             var o = new Opportunity

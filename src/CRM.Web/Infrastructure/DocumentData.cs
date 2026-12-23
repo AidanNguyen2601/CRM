@@ -28,6 +28,8 @@ public static class DocTypes
     {
         ("KhachHang", "Tên khách hàng"), ("MaKH", "Mã khách hàng"), ("MaSoThue", "Mã số thuế khách hàng"), ("DiaChi", "Địa chỉ khách hàng"), ("ThanhPho", "Tỉnh / thành"),
         ("DienThoai", "Điện thoại khách hàng"), ("Email", "Email khách hàng"), ("NganhNghe", "Ngành nghề"),
+        ("LoaiHinh", "Doanh nghiệp / Cá nhân"), ("GioiTinh", "Giới tính (khách cá nhân)"), ("NgaySinh", "Ngày sinh (khách cá nhân)"), ("SoCCCD", "Số CCCD / hộ chiếu (khách cá nhân)"),
+        ("DinhDanh", "\"Mã số thuế: …\" (doanh nghiệp) hoặc \"CCCD: …\" (cá nhân)"),
         ("NguoiLienHe", "Người liên hệ"), ("ChucVuLienHe", "Chức vụ người liên hệ"), ("DienThoaiLienHe", "Điện thoại người liên hệ"), ("EmailLienHe", "Email người liên hệ"),
         ("HangThanhVien", "Hạng thành viên"), ("DiemThuong", "Điểm thưởng hiện có")
     };
@@ -124,6 +126,8 @@ public class DocumentDataService
         if (c == null) return;
         m.Fields["KhachHang"] = c.Name; m.Fields["MaKH"] = c.Code; m.Fields["MaSoThue"] = c.TaxCode; m.Fields["DiaChi"] = c.Address; m.Fields["ThanhPho"] = c.City;
         m.Fields["DienThoai"] = c.Phone; m.Fields["Email"] = c.Email; m.Fields["NganhNghe"] = c.Industry;
+        m.Fields["LoaiHinh"] = c.Kind.GetDisplayName(); m.Fields["GioiTinh"] = c.Gender?.GetDisplayName(); m.Fields["NgaySinh"] = c.BirthDate?.ToString("dd/MM/yyyy"); m.Fields["SoCCCD"] = c.IdNumber;
+        m.Fields["DinhDanh"] = c.IsIndividual ? (string.IsNullOrEmpty(c.IdNumber) ? null : "CCCD: " + c.IdNumber) : (string.IsNullOrEmpty(c.TaxCode) ? null : "Mã số thuế: " + c.TaxCode);
         var ct = contactId.HasValue
             ? await _db.Contacts.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(x => x.Id == contactId)
             : await _db.Contacts.IgnoreQueryFilters().AsNoTracking().Where(x => x.CustomerId == customerId && x.AnonymizedAt == null).OrderByDescending(x => x.IsPrimary).ThenBy(x => x.Id).FirstOrDefaultAsync();
@@ -354,7 +358,7 @@ public static class SampleTemplates
             if (def.Key == "Contract")
             {
                 body.Append(P("BÊN A (Khách hàng): {{KhachHang}}", true));
-                body.Append(P("Mã số thuế: {{MaSoThue}} – Địa chỉ: {{DiaChi}}"));
+                body.Append(P("{{DinhDanh}} – Địa chỉ: {{DiaChi}}"));
                 body.Append(P("Đại diện: {{NguoiLienHe}} – Chức vụ: {{ChucVuLienHe}}", after: 120));
                 body.Append(P("BÊN B (Bên bán): {{CongTy}}", true));
                 body.Append(P("Mã số thuế: {{MSTCongTy}} – Địa chỉ: {{DiaChiCongTy}}"));

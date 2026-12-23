@@ -95,6 +95,11 @@ public class CustomerInput
     [StringLength(20)] public string? Code { get; set; }
     [StringLength(200)] public string? Name { get; set; }
     public string? Type { get; set; }
+    /// <summary>Business / Individual</summary>
+    public string? Kind { get; set; }
+    public string? Gender { get; set; }
+    public DateTime? BirthDate { get; set; }
+    [StringLength(20)] public string? IdNumber { get; set; }
     [StringLength(100)] public string? Industry { get; set; }
     [StringLength(20)] public string? TaxCode { get; set; }
     [StringLength(20)] public string? Phone { get; set; }
@@ -147,6 +152,7 @@ public class CustomersApiController : ApiBase
         }
         else if (await Db.Customers.IgnoreQueryFilters().AnyAsync(x => x.Code == m.Code)) return Error(409, "duplicate_code", I18n.T("Mã khách hàng đã tồn tại."));
         c.OwnerId = await OwnerAsync(m.OwnerId);
+        if (await CheckPersonAsync(c) is { } badPerson) return badPerson;
         if (Validate(c) is { } bad) return bad;
         Db.Customers.Add(c);
         await Db.SaveChangesAsync();
@@ -164,6 +170,7 @@ public class CustomersApiController : ApiBase
         Apply(m, c);
         if (m.OwnerId.HasValue && User.SeesAll()) c.OwnerId = await OwnerAsync(m.OwnerId);
         c.UpdatedAt = DateTime.Now;
+        if (await CheckPersonAsync(c) is { } badPerson) return badPerson;
         if (Validate(c) is { } bad) return bad;
         await Db.SaveChangesAsync();
         return Ok(ApiMapper.Customer(c));
@@ -183,6 +190,21 @@ public class CustomersApiController : ApiBase
         if (m.City != null) c.City = m.City;
         if (m.EmployeeCount != null) c.EmployeeCount = m.EmployeeCount;
         if (m.Description != null) c.Description = m.Description;
+        if (TryEnum<CustomerKind>(m.Kind, out var k)) c.Kind = k;
+        if (TryEnum<Gender>(m.Gender, out var g)) c.Gender = g;
+        if (m.BirthDate.HasValue) c.BirthDate = m.BirthDate.Value.Date;
+        if (m.IdNumber != null) c.IdNumber = string.IsNullOrWhiteSpace(m.IdNumber) ? null : new string(m.IdNumber.Where(ch => !char.IsWhiteSpace(ch) && ch != '.').ToArray()).ToUpperInvariant();
+        if (c.IsIndividual) { c.Industry = null; c.EmployeeCount = null; }
+        else { c.Gender = null; c.BirthDate = null; c.IdNumber = null; }
+    }
+
+    /// <summary>Ngày sinh hợp lệ và CCCD không trùng khách hàng khác</summary>
+    private async Task<IActionResult?> CheckPersonAsync(Customer c)
+    {
+        if (c.BirthDate is DateTime b && (b > DateTime.Today || b < new DateTime(1900, 1, 1))) return Error(400, "invalid_birth_date", I18n.T("Ngày sinh không hợp lệ"));
+        if (c.IdNumber != null && await Db.Customers.IgnoreQueryFilters().AnyAsync(x => x.Id != c.Id && x.IdNumber == c.IdNumber))
+            return Error(409, "duplicate_id_number", I18n.T("Số CCCD / hộ chiếu đã thuộc về khách hàng khác"));
+        return null;
     }
 }
 

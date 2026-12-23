@@ -570,8 +570,10 @@ document.addEventListener('click', async function (e) {
         if (!r.ok) return;
         const d = await r.json();
         document.querySelectorAll('[data-pii-key="' + b.dataset.type + ':' + b.dataset.id + '"]').forEach(function (s) {
-            const v = s.dataset.piiKind === 'phone' ? d.phone : d.email;
+            const kind = s.dataset.piiKind;
+            const v = kind === 'phone' ? d.phone : kind === 'id' ? d.idNumber : d.email;
             if (!v) return;
+            if (kind === 'id') { const btn0 = s.nextElementSibling; if (btn0 && btn0.classList.contains('pii-reveal')) btn0.remove(); s.replaceWith(document.createTextNode(v)); return; }
             const a = document.createElement('a');
             a.href = (s.dataset.piiKind === 'phone' ? 'tel:' : 'mailto:') + v;
             a.textContent = v;

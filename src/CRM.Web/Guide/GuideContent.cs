@@ -222,9 +222,9 @@ public static class GuideContent
             new[]
             {
                 F("customers", "Khách hàng", "/Customers", Importance.Core, "Nhân viên KD, CSKH, quản lý", "Customers",
-                    "Hồ sơ doanh nghiệp (phân loại, ngành, MST, địa chỉ, người phụ trách) và trang Khách hàng 360° gom mọi dữ liệu liên quan.",
+                    "Hồ sơ khách hàng doanh nghiệp (ngành, MST, quy mô) hoặc cá nhân (giới tính, ngày sinh, CCCD), kèm phân loại, địa chỉ, người phụ trách và trang Khách hàng 360° gom mọi dữ liệu liên quan.",
                     "Là trung tâm dữ liệu: cơ hội, hợp đồng, công nợ, hỗ trợ đều gắn với khách hàng.",
-                    S("Thêm khách hàng: nhập MST để tra cứu tự điền; hệ thống cảnh báo trùng MST / tên / email / điện thoại.", "Mở chi tiết: 7 tab – Tổng quan, Dòng thời gian, Bán hàng, Hợp đồng & tài chính, Sản phẩm đã mua, Liên hệ & tiếp thị, Sơ đồ quan hệ, Tài liệu.", "Xem mục Cần chú ý (hoá đơn quá hạn, việc quá hạn, hợp đồng sắp hết...) và thẻ Gợi ý bán thêm."),
+                    S("Thêm khách hàng: chọn loại hình Doanh nghiệp hoặc Cá nhân (nút + Khách cá nhân). Doanh nghiệp nhập MST để tra cứu tự điền; cá nhân nhập giới tính, ngày sinh, CCCD. Hệ thống cảnh báo trùng MST / CCCD / tên / email / điện thoại.", "Lọc Sinh nhật trong 7 / 30 ngày tới để gọi chúc mừng, tặng ưu đãi.", "Lead không có tên công ty khi chuyển đổi tự thành khách hàng cá nhân.", "Mở chi tiết: 7 tab – Tổng quan, Dòng thời gian, Bán hàng, Hợp đồng & tài chính, Sản phẩm đã mua, Liên hệ & tiếp thị, Sơ đồ quan hệ, Tài liệu.", "Xem mục Cần chú ý (hoá đơn quá hạn, việc quá hạn, hợp đồng sắp hết...) và thẻ Gợi ý bán thêm."),
                     S("Khách có dữ liệu liên quan chỉ chuyển Ngừng giao dịch, không xóa.", "Khối Đồng ý xử lý dữ liệu cá nhân ghi nhận sự đồng ý của khách.")),
                 F("contacts", "Người liên hệ", "/Contacts", Importance.Core, "Nhân viên KD, CSKH", "Contacts",
                     "Danh sách người liên hệ của khách hàng, đánh dấu liên hệ chính; thông tin quan hệ (cấp trên, vai trò mua hàng, thái độ).",
