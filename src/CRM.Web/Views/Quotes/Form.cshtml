@@ -11,6 +11,7 @@
         <div class="col-md-2"><label asp-for="QuoteDate" class="form-label"></label><input asp-for="QuoteDate" class="form-control" /></div>
         <div class="col-md-2"><label asp-for="ValidUntil" class="form-label"></label><input asp-for="ValidUntil" class="form-control" /><span asp-validation-for="ValidUntil" class="text-danger small"></span></div>
         <div class="col-md-2"><label asp-for="DiscountPercent" class="form-label"></label><input asp-for="DiscountPercent" class="form-control calc" /></div>
+        <div class="col-md-2"><label asp-for="VoucherCode" class="form-label"></label><input asp-for="VoucherCode" class="form-control text-uppercase" autocomplete="off" /><div class="form-text">@T("Giảm tính khi lưu")</div></div>
         <div class="col-md-2"><label asp-for="VatPercent" class="form-label"></label><select asp-for="VatPercent" class="form-select calc"><option value="0">0%</option><option value="5">5%</option><option value="8">8%</option><option value="10">10%</option></select></div>
     </div></div>
 

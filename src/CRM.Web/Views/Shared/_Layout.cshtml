@@ -69,6 +69,7 @@
                             @if (Perms.CanController(User, "Campaigns")) { <a class="@Active("Campaigns")" asp-controller="Campaigns" asp-action="Index">@Icon("campaign")<span>@T("Chiến dịch tiếp thị")</span></a> }
                             @if (User.SeesAll() && Perms.CanController(User, "WebForms")) { <a class="@Active("WebForms")" asp-controller="WebForms" asp-action="Index">@Icon("globe")<span>@T("Form thu lead website")</span></a> }
                             @if (User.SeesAll() && Perms.CanController(User, "Journeys")) { <a class="@Active("Journeys")" asp-controller="Journeys" asp-action="Index">@Icon("send")<span>@T("Hành trình tự động")</span></a> }
+                            @if (User.SeesAll() && Perms.CanController(User, "Promotions")) { <a class="@Active("Promotions")" asp-controller="Promotions" asp-action="Index">@Icon("star")<span>@T("Khuyến mãi & voucher")</span></a> }
                         </div></div>
                     </div>
                     <div class="nav-block hnav-item" data-nav="ops-finance">

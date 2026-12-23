@@ -1,0 +1,115 @@
+@model Promotion
+@{
+    ViewData["Title"] = Model.Name;
+    var s = (CRM.Web.Controllers.PromotionStats)ViewBag.Stats;
+    var vouchers = (List<Voucher>)ViewBag.Vouchers;
+    var reds = (ILookup<int, VoucherRedemption>)ViewBag.Redemptions;
+    var rfm = (Dictionary<RfmSegment, int>)ViewBag.RfmCounts;
+    var status = (string?)ViewBag.Status;
+    var today = DateTime.Today;
+}
+<div class="toolbar">
+    <a asp-action="Index" class="small">← @T("Khuyến mãi & voucher")</a>
+    <a class="btn btn-outline-primary ms-auto" asp-action="Edit" asp-route-id="@Model.Id">@T("Sửa")</a>
+</div>
+<div class="row g-3 mb-3">
+    <div class="col-lg-5"><div class="card h-100"><div class="card-body">
+        <h5 class="mb-1">@Model.Name</h5>
+        <div class="fs-4 fw-bold text-primary">@VoucherService.Describe(Model)</div>
+        @if (!string.IsNullOrEmpty(Model.Description)) { <div class="small text-muted">@Model.Description</div> }
+        <ul class="small mt-2 mb-0">
+            <li>@T("Thời gian: {0} – {1}", Model.StartDate.ToDate(), Model.EndDate?.ToDate() ?? T("không thời hạn"))</li>
+            @if (Model.MinOrder > 0) { <li>@T("Đơn tối thiểu {0} đ (tiền hàng trước thuế)", Model.MinOrder.ToMoney())</li> }
+            <li>@T("Tổng lượt: {0} · mỗi khách: {1}", Model.UsageLimit?.ToString() ?? T("không giới hạn"), Model.PerCustomerLimit == 0 ? T("không giới hạn") : Model.PerCustomerLimit.ToString())</li>
+            <li>@T("Voucher cá nhân có hạn {0} ngày kể từ ngày phát", Model.ValidDays)</li>
+        </ul>
+    </div></div></div>
+    <div class="col-lg-3"><div class="card h-100"><div class="card-body">
+        <div class="small text-muted">@T("Đã phát")</div><div class="fs-5 fw-bold">@s.Issued</div>
+        <div class="small text-muted mt-2">@T("Đã dùng / đang giữ chỗ")</div><div class="fs-5 fw-bold">@s.Used / @s.Reserved</div>
+        <div class="small text-muted mt-2">@T("Tổng đã giảm")</div><div class="fs-5 fw-bold">@s.Discount.ToMoney() đ</div>
+    </div></div></div>
+    <div class="col-lg-4"><div class="card h-100"><div class="card-header">@T("Phát voucher cá nhân")</div><div class="card-body">
+        @if (!Model.IsRunning(today)) { <div class="text-muted small">@T("Chương trình chưa bắt đầu, đã kết thúc hoặc đang tạm dừng.")</div> }
+        else
+        {
+            <form asp-action="Issue" asp-route-id="@Model.Id" method="post" class="mb-3">
+                <label class="form-label small">@T("Theo nhóm khách RFM (mỗi khách một mã)")</label>
+                <div class="d-flex gap-2"><select name="segment" class="form-select form-select-sm" required>
+                    <option value="">--</option>
+                    @foreach (var seg in Enum.GetValues<RfmSegment>()) { <option value="@seg">@seg.GetDisplayName() (@rfm.GetValueOrDefault(seg))</option> }
+                </select><input name="prefix" class="form-control form-control-sm text-uppercase" style="width:90px" placeholder="@T("Tiền tố")" maxlength="12" />
+                <button class="btn btn-sm btn-primary">@T("Phát")</button></div>
+            </form>
+            <form asp-action="Issue" asp-route-id="@Model.Id" method="post">
+                <label class="form-label small">@T("Cho một khách hàng")</label>
+                <div class="d-flex gap-2 position-relative"><input id="custSearch" class="form-control form-control-sm" placeholder="@T("Gõ tên / mã khách hàng...")" autocomplete="off" />
+                    <input type="hidden" name="customerId" id="custId" /><button class="btn btn-sm btn-outline-primary">@T("Phát")</button>
+                    <div id="custResults" class="list-group position-absolute w-100 shadow-sm" style="z-index:10;top:100%"></div></div>
+            </form>
+            <div class="form-text">@T("Gửi mã cho khách qua chiến dịch / hành trình (bước \"Tặng voucher\" tự phát và chèn mã vào email bằng {{MaVoucher}}).")</div>
+        }
+    </div></div></div>
+</div>
+
+<div class="card">
+    <div class="card-header d-flex align-items-center gap-2">
+        <span>@T("Mã voucher")</span>
+        <div class="btn-group btn-group-sm ms-auto">
+            @foreach (var (k, label) in new[] { ("", T("Tất cả")), ("unused", T("Chưa dùng")), ("used", T("Đã dùng")), ("revoked", T("Đã thu hồi")) })
+            {
+                <a class="btn btn-outline-secondary @(status == (k == "" ? null : k) ? "active" : "")" asp-action="Details" asp-route-id="@Model.Id" asp-route-status="@(k == "" ? null : k)">@label</a>
+            }
+        </div>
+    </div>
+    <div class="card-body p-0"><div class="table-responsive">
+    <table class="table table-sm table-hover mb-0">
+        <thead><tr><th>@T("Mã")</th><th>@T("Khách hàng")</th><th>@T("Hạn dùng")</th><th>@T("Lượt dùng")</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var v in vouchers)
+        {
+            var rs = reds[v.Id].ToList();
+            <tr class="@(v.IsRevoked ? "text-muted" : "")">
+                <td class="font-monospace">@v.Code</td>
+                <td>@if (v.Customer != null) { <a asp-controller="Customers" asp-action="Details" asp-route-id="@v.CustomerId">@v.Customer.Name</a> } else { <span class="badge text-bg-light border">@T("Mã chung")</span> }</td>
+                <td class="@(v.ExpiresAt < today ? "text-danger" : "")">@(v.ExpiresAt?.ToDate() ?? "—")</td>
+                <td class="small">
+                    @if (v.IsRevoked) { <span class="badge text-bg-secondary">@T("Đã thu hồi")</span> }
+                    @foreach (var r in rs)
+                    {
+                        <span class="badge @(r.Status == RedemptionStatus.Used ? "bg-success" : "bg-warning text-dark")">@r.Status.GetDisplayName()</span>
+                        @if (r.QuoteId.HasValue) { <a asp-controller="Quotes" asp-action="Details" asp-route-id="@r.QuoteId">@T("báo giá")</a> }
+                        @if (r.InvoiceId.HasValue) { <a asp-controller="Invoices" asp-action="Details" asp-route-id="@r.InvoiceId">@T("hoá đơn")</a> }
+                        <span>-@r.Amount.ToMoney()</span>
+                    }
+                </td>
+                <td class="text-end">@if (!v.IsRevoked) { <form asp-action="Revoke" asp-route-id="@Model.Id" method="post" class="d-inline" data-confirm="@T("Thu hồi mã {0}?", v.Code)"><input type="hidden" name="voucherId" value="@v.Id" /><button class="btn btn-sm btn-link text-danger p-0">@T("Thu hồi")</button></form> }</td>
+            </tr>
+        }
+        @if (!vouchers.Any()) { <tr><td colspan="5" class="text-center text-muted p-3">@T("Chưa có mã voucher.")</td></tr> }
+        </tbody>
+    </table>
+    </div></div>
+</div>
+@section Scripts {
+<script>
+(function () {
+    const box = document.getElementById('custSearch'); if (!box) return;
+    const out = document.getElementById('custResults'), hid = document.getElementById('custId');
+    let t;
+    box.addEventListener('input', () => {
+        hid.value = ''; clearTimeout(t);
+        t = setTimeout(async () => {
+            out.innerHTML = ''; if (box.value.trim().length < 2) return;
+            const r = await fetch('@Url.Action("CustomerSearch")?q=' + encodeURIComponent(box.value.trim()));
+            (await r.json()).forEach(x => {
+                const b = document.createElement('button'); b.type = 'button'; b.className = 'list-group-item list-group-item-action small';
+                b.textContent = x.name + (x.sub ? ' – ' + x.sub : '');
+                b.addEventListener('click', () => { hid.value = x.id; box.value = x.name; out.innerHTML = ''; });
+                out.appendChild(b);
+            });
+        }, 250);
+    });
+})();
+</script>
+}

@@ -62,6 +62,12 @@ public class CustomersController : CrmControllerBase
         ViewBag.Nps = await Db.NpsResponses.Where(r => r.CustomerId == id && r.Score != null).OrderByDescending(r => r.RespondedAt).Select(r => r.Score).FirstOrDefaultAsync();
         if (c.LoyaltyTierId != null || c.LoyaltyPoints > 0) { var ls = await loyalty.SettingsAsync(); ViewBag.Loyalty = ls; ViewBag.LoyaltyTier = ls.TierById(c.LoyaltyTierId); ViewBag.LoyaltyNext = ls.NextTier(c.LoyaltyLifetime); }
         ViewBag.LoyaltyPoints = c.LoyaltyPoints; ViewBag.LoyaltyLifetime = c.LoyaltyLifetime;
+        // Voucher cá nhân còn dùng được (chưa thu hồi, chưa hết hạn, chưa có lượt dùng) để nhân viên áp vào báo giá / hoá đơn
+        var today = DateTime.Today;
+        ViewBag.Vouchers = await Db.Vouchers.AsNoTracking().Include(v => v.Promotion)
+            .Where(v => v.CustomerId == id && !v.IsRevoked && v.Promotion!.IsActive && (v.ExpiresAt == null || v.ExpiresAt >= today) && (v.Promotion.EndDate == null || v.Promotion.EndDate >= today)
+                && !Db.VoucherRedemptions.Any(r => r.VoucherId == v.Id))
+            .OrderBy(v => v.ExpiresAt).Take(10).ToListAsync();
         if (perms.CanController(User, "Upsell") && c.AnonymizedAt == null) ViewBag.Upsell = await upsell.SuggestAsync(new[] { id }, 30, 3);
         return View(await svc.BuildAsync(id));
     }

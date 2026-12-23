@@ -36,6 +36,7 @@ public class PermissionService
         new("Payments", "Thanh toán", new[] { "Payments" }, new[] { View, Create, Edit, Delete }),
         new("Activities", "Lịch làm việc & công việc", new[] { "Activities", "Tasks" }, new[] { View, Create, Edit, Delete }),
         new("Campaigns", "Chiến dịch tiếp thị & form thu lead", new[] { "Campaigns", "WebForms", "Journeys" }, new[] { View, Create, Edit, Delete, Export }),
+        new("Promotions", "Khuyến mãi & voucher", new[] { "Promotions" }, new[] { View, Create, Edit, Delete }),
         new("Tickets", "Phiếu hỗ trợ", new[] { "Tickets" }, new[] { View, Create, Edit, Delete }),
         new("Inbox", "Hộp thư hợp nhất (email, chat website...)", new[] { "Inbox" }, new[] { View, Edit }),
         new("Products", "Hàng hoá / dịch vụ & bảng giá", new[] { "Products", "PriceLists" }, new[] { View, Create, Edit, Delete }),

@@ -77,6 +77,9 @@ public class CrmDbContext : DbContext
     public DbSet<OpportunityContact> OpportunityContacts => Set<OpportunityContact>();
     public DbSet<Journey> Journeys => Set<Journey>();
     public DbSet<ChannelIdentity> ChannelIdentities => Set<ChannelIdentity>();
+    public DbSet<Promotion> Promotions => Set<Promotion>();
+    public DbSet<Voucher> Vouchers => Set<Voucher>();
+    public DbSet<VoucherRedemption> VoucherRedemptions => Set<VoucherRedemption>();
     public DbSet<Conversation> Conversations => Set<Conversation>();
     public DbSet<ConversationMessage> ConversationMessages => Set<ConversationMessage>();
     public DbSet<JourneyStep> JourneySteps => Set<JourneyStep>();
@@ -240,6 +243,15 @@ public class CrmDbContext : DbContext
         modelBuilder.Entity<PaymentScheduleItem>().HasIndex(x => new { x.PlanId, x.Seq }).IsUnique();
         modelBuilder.Entity<PaymentScheduleItem>().HasIndex(x => x.ContractId);
         modelBuilder.Entity<PaymentScheduleItem>().HasIndex(x => x.InvoiceId);
+
+        // ---- Khuyến mãi & voucher ----
+        modelBuilder.Entity<Voucher>().HasIndex(x => x.Code).IsUnique();
+        modelBuilder.Entity<Voucher>().HasOne(x => x.Promotion).WithMany().HasForeignKey(x => x.PromotionId);
+        modelBuilder.Entity<Voucher>().HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId);
+        modelBuilder.Entity<VoucherRedemption>().HasOne(x => x.Voucher).WithMany().HasForeignKey(x => x.VoucherId);
+        modelBuilder.Entity<VoucherRedemption>().HasIndex(x => x.QuoteId);
+        modelBuilder.Entity<VoucherRedemption>().HasIndex(x => x.InvoiceId);
+        modelBuilder.Entity<VoucherRedemption>().HasIndex(x => x.CustomerId);
 
         // ---- Hộp thư hợp nhất & định danh xuyên kênh ----
         modelBuilder.Entity<ChannelIdentity>().HasIndex(x => new { x.Channel, x.ExternalId }).IsUnique();

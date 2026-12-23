@@ -10,6 +10,7 @@
         s.Id, type = (int)s.Type, s.Subject, s.Body, s.WaitDays, s.WaitHours, condition = (int?)s.Condition, s.ConditionValue, s.ElseGoto, s.TaskTitle, s.TaskDueDays, s.TagId
     }), json);
     var tagsJson = JsonSerializer.Serialize(ViewBag.Tags, json);
+    var promosJson = JsonSerializer.Serialize(ViewBag.Promotions, json);
     var tplJson = JsonSerializer.Serialize(ViewBag.Templates, json);
     var tiersJson = JsonSerializer.Serialize(loyalty.Ordered.Select(t => new { t.Id, name = t.Label }), json);
     var stepTypes = JsonSerializer.Serialize(Enum.GetValues<JourneyStepType>().Select(t => new { v = (int)t, n = t.GetDisplayName() }), json);
@@ -20,6 +21,7 @@
         ["cond"] = T("Điều kiện"), ["value"] = T("Hạng tối thiểu"), ["yes"] = T("Đúng → bước tiếp theo; sai →"), ["end"] = T("Kết thúc hành trình"), ["step"] = T("Bước"),
         ["task"] = T("Nội dung công việc"), ["due"] = T("Hạn sau (ngày)"), ["note"] = T("Nội dung thông báo"), ["tag"] = T("Nhãn"), ["up"] = T("Lên"), ["down"] = T("Xuống"), ["del"] = T("Xóa bước"),
         ["points"] = T("Số điểm tặng"), ["pointsHint"] = T("Cộng vào điểm thưởng của khách hàng, có hạn dùng như điểm tích; bỏ qua nếu chương trình khách hàng thân thiết đang tắt."),
+        ["promo"] = T("Chương trình khuyến mãi"), ["promoHint"] = T("Phát cho khách một mã voucher cá nhân; bước email phía sau chèn mã bằng {{MaVoucher}}, {{GiaTriVoucher}}, {{HanVoucher}}."),
         ["empty"] = T("Chưa có bước nào – bấm \"Thêm bước\".")
     }, json);
     var industries = (List<string>)ViewBag.Industries;
@@ -88,7 +90,7 @@
                 </div>
             </div></div>
             <div class="card"><div class="card-body small text-muted">
-                @T("Biến trộn trong email / công việc:") <code>{{Ten}}</code> <code>{{KhachHang}}</code> <code>{{NhanVien}}</code> <code>{{EmailNhanVien}}</code> <code>{{DiemThuong}}</code> <code>{{HangThanhVien}}</code> <code>{{Ngay}}</code> <code>{{Tuoi}}</code> <code>{{NgaySinh}}</code>.
+                @T("Biến trộn trong email / công việc:") <code>{{Ten}}</code> <code>{{KhachHang}}</code> <code>{{NhanVien}}</code> <code>{{EmailNhanVien}}</code> <code>{{DiemThuong}}</code> <code>{{HangThanhVien}}</code> <code>{{Ngay}}</code> <code>{{Tuoi}}</code> <code>{{NgaySinh}}</code> <code>{{MaVoucher}}</code> <code>{{GiaTriVoucher}}</code> <code>{{HanVoucher}}</code>.
                 @T("Cuối mỗi email luôn có liên kết từ chối nhận tin; liên kết trong email được theo dõi lượt bấm. Người đã rút đồng ý nhận email tiếp thị tự động thoát hành trình.")
             </div></div>
         </div>
@@ -106,7 +108,7 @@
 @section Scripts {
 <script>
 (function () {
-    const L = @Html.Raw(labels), TYPES = @Html.Raw(stepTypes), CONDS = @Html.Raw(conds), TAGS = @Html.Raw(tagsJson), TPLS = @Html.Raw(tplJson), TIERS = @Html.Raw(tiersJson);
+    const L = @Html.Raw(labels), TYPES = @Html.Raw(stepTypes), CONDS = @Html.Raw(conds), TAGS = @Html.Raw(tagsJson), TPLS = @Html.Raw(tplJson), TIERS = @Html.Raw(tiersJson), PROMOS = @Html.Raw(promosJson);
     let steps = @Html.Raw(stepsJson);
     const box = document.getElementById('steps');
     const esc = s => (s ?? '').toString().replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -132,6 +134,8 @@
             case 6: return '<select class="form-select form-select-sm" data-f="tagId">' + opts(TAGS.map(t => ({ v: t.id, n: t.name })), s.tagId, '--') + '</select>';
             case 7: return '<div class="d-flex gap-2 align-items-center small">' + esc(L.points) + '<input type="number" min="1" max="100000" class="form-control form-control-sm" style="width:110px" data-f="conditionValue" value="' + (s.conditionValue || '') + '"></div>'
                 + '<div class="form-text">' + esc(L.pointsHint) + '</div>';
+            case 8: return '<select class="form-select form-select-sm" data-f="conditionValue">' + opts(PROMOS.map(p => ({ v: p.id, n: p.name })), s.conditionValue, '-- ' + L.promo + ' --') + '</select>'
+                + '<div class="form-text">' + esc(L.promoHint) + '</div>';
         }
         return '';
     }

@@ -1,0 +1,35 @@
+@model List<Promotion>
+@{
+    ViewData["Title"] = T("Khuyến mãi & voucher");
+    var stats = (Dictionary<int, CRM.Web.Controllers.PromotionStats>)ViewBag.Stats;
+    var codes = (Dictionary<int, string>)ViewBag.Codes;
+    var today = DateTime.Today;
+}
+<div class="toolbar">
+    <div class="small text-muted">@T("Voucher áp vào báo giá / hoá đơn: giảm trên tiền hàng, trước thuế. Lượt dùng tính khi báo giá được chấp nhận hoặc hoá đơn phát hành.")</div>
+    <a class="btn btn-primary ms-auto" asp-action="Create">@T("+ Chương trình khuyến mãi")</a>
+</div>
+<div class="card"><div class="card-body p-0"><div class="table-responsive">
+<table class="table table-hover mb-0">
+    <thead><tr><th>@T("Chương trình")</th><th>@T("Mức giảm")</th><th>@T("Thời gian")</th><th>@T("Mã chung")</th><th class="text-end">@T("Đã phát")</th><th class="text-end">@T("Đã dùng")</th><th class="money">@T("Tổng đã giảm")</th><th>@T("Trạng thái")</th></tr></thead>
+    <tbody>
+    @foreach (var p in Model)
+    {
+        var s = stats[p.Id];
+        <tr>
+            <td><a asp-action="Details" asp-route-id="@p.Id" class="fw-semibold">@p.Name</a>
+                @if (p.MinOrder > 0) { <div class="small text-muted">@T("Đơn từ {0} đ", p.MinOrder.ToMoney())</div> }</td>
+            <td>@VoucherService.Describe(p)</td>
+            <td class="small">@p.StartDate.ToDate() – @(p.EndDate?.ToDate() ?? T("không thời hạn"))</td>
+            <td>@if (codes.TryGetValue(p.Id, out var code)) { <span class="font-monospace">@code</span> }</td>
+            <td class="text-end">@s.Issued</td>
+            <td class="text-end">@s.Used@(s.Reserved > 0 ? " (+" + s.Reserved + ")" : "")@(p.UsageLimit is int lim ? " / " + lim : "")</td>
+            <td class="money">@s.Discount.ToMoney()</td>
+            <td>@if (p.IsRunning(today)) { <span class="badge bg-success">@T("Đang chạy")</span> } else if (!p.IsActive) { <span class="badge text-bg-secondary">@T("Tạm dừng")</span> } else if (p.StartDate > today) { <span class="badge bg-info text-dark">@T("Sắp diễn ra")</span> } else { <span class="badge text-bg-light border">@T("Đã kết thúc")</span> }</td>
+        </tr>
+    }
+    @if (!Model.Any()) { <tr><td colspan="8" class="text-center text-muted p-4">@T("Chưa có chương trình khuyến mãi.")</td></tr> }
+    </tbody>
+</table>
+</div></div></div>
+<div class="small text-muted mt-2">@T("Đã dùng (+ đang giữ chỗ trên báo giá / hoá đơn nháp) / tổng lượt tối đa.")</div>

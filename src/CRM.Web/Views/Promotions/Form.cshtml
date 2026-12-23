@@ -1,0 +1,37 @@
+@model CRM.Web.Controllers.PromotionFormViewModel
+@{
+    var p = Model.Promotion;
+    ViewData["Title"] = p.Id == 0 ? T("Thêm chương trình khuyến mãi") : T("Sửa chương trình: {0}", p.Name);
+}
+<div class="card" style="max-width:900px"><div class="card-body">
+<form asp-action="Save" method="post">
+    <input type="hidden" asp-for="Promotion.Id" />
+    <div asp-validation-summary="All" class="text-danger small mb-2"></div>
+    <div class="row g-3">
+        <div class="col-md-8"><label asp-for="Promotion.Name" class="form-label"></label><input asp-for="Promotion.Name" class="form-control" /></div>
+        <div class="col-md-4"><label asp-for="PublicCode" class="form-label">@T("Mã chung (tuỳ chọn)")</label><input asp-for="PublicCode" class="form-control text-uppercase font-monospace" placeholder="TET2027" maxlength="30" />
+            <div class="form-text">@T("Một mã nhiều khách dùng. Để trống nếu chỉ phát mã cá nhân.")</div></div>
+        <div class="col-12"><label asp-for="Promotion.Description" class="form-label"></label><input asp-for="Promotion.Description" class="form-control" /></div>
+        <div class="col-md-3"><label asp-for="Promotion.Kind" class="form-label"></label><select asp-for="Promotion.Kind" id="kind" class="form-select" asp-items="Html.GetEnumSelectList<DiscountKind>()"></select></div>
+        <div class="col-md-3"><label asp-for="Promotion.Value" class="form-label"></label><input asp-for="Promotion.Value" type="number" step="any" min="0" class="form-control" /></div>
+        <div class="col-md-3" data-kind="Percent"><label asp-for="Promotion.MaxDiscount" class="form-label"></label><input asp-for="Promotion.MaxDiscount" type="number" min="0" class="form-control" /><div class="form-text">@T("0 = không giới hạn")</div></div>
+        <div class="col-md-3"><label asp-for="Promotion.MinOrder" class="form-label"></label><input asp-for="Promotion.MinOrder" type="number" min="0" class="form-control" /><div class="form-text">@T("Tiền hàng trước thuế")</div></div>
+        <div class="col-md-3"><label asp-for="Promotion.StartDate" class="form-label"></label><input asp-for="Promotion.StartDate" type="date" class="form-control" /></div>
+        <div class="col-md-3"><label asp-for="Promotion.EndDate" class="form-label"></label><input asp-for="Promotion.EndDate" type="date" class="form-control" /></div>
+        <div class="col-md-2"><label asp-for="Promotion.UsageLimit" class="form-label"></label><input asp-for="Promotion.UsageLimit" type="number" min="1" class="form-control" /><div class="form-text">@T("Trống = không giới hạn")</div></div>
+        <div class="col-md-2"><label asp-for="Promotion.PerCustomerLimit" class="form-label"></label><input asp-for="Promotion.PerCustomerLimit" type="number" min="0" class="form-control" /><div class="form-text">@T("0 = không giới hạn")</div></div>
+        <div class="col-md-2"><label asp-for="Promotion.ValidDays" class="form-label"></label><input asp-for="Promotion.ValidDays" type="number" min="1" class="form-control" /></div>
+        <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" asp-for="Promotion.IsActive" /><label class="form-check-label" asp-for="Promotion.IsActive"></label></div></div>
+    </div>
+    <div class="mt-4"><button class="btn btn-primary">@T("Lưu")</button> <a asp-action="Index" class="btn btn-light">@T("Hủy")</a></div>
+</form>
+</div></div>
+@section Scripts {
+<script>
+    (function () {
+        const k = document.getElementById('kind');
+        function sync() { document.querySelectorAll('[data-kind]').forEach(e => e.hidden = k.value !== '1'); }
+        k.addEventListener('change', sync); sync();
+    })();
+</script>
+}

@@ -146,7 +146,7 @@ public class InvoicesController : CrmControllerBase
         {
             Id = inv.Id, Symbol = inv.Symbol, Number = inv.Number, InvoiceDate = inv.InvoiceDate, DueDate = inv.DueDate,
             CustomerId = inv.CustomerId, ContractId = inv.ContractId, MilestoneId = inv.MilestoneId, MilestoneName = inv.Milestone?.Name,
-            VatPercent = Math.Round(inv.VatPercent, 0), Notes = inv.Notes,
+            VatPercent = Math.Round(inv.VatPercent, 0), Notes = inv.Notes, VoucherCode = inv.VoucherCode,
             Lines = inv.Lines.OrderBy(l => l.SortOrder).Select(l => new SalesLineInput
             {
                 ProductId = l.ProductId, Description = l.Description, Unit = l.Unit, Quantity = l.Quantity, UnitPrice = l.UnitPrice
@@ -195,13 +195,16 @@ public class InvoicesController : CrmControllerBase
         }
         inv.InvoiceDate = vm.InvoiceDate; inv.DueDate = vm.DueDate; inv.CustomerId = vm.CustomerId; inv.ContractId = vm.ContractId;
         if (vm.ContractId == null) inv.MilestoneId = null;
-        inv.VatPercent = vm.VatPercent; inv.Notes = vm.Notes;
+        inv.VatPercent = vm.VatPercent; inv.Notes = vm.Notes; inv.VoucherCode = VoucherService.Normalize(vm.VoucherCode) is { Length: > 0 } vc ? vc : null;
         var sort = 1;
         foreach (var l in vm.Lines)
             inv.Lines.Add(new InvoiceLine { ProductId = l.ProductId, Description = l.Description.Trim(), Unit = l.Unit, Quantity = l.Quantity, UnitPrice = l.UnitPrice, SortOrder = sort++ });
         inv.Recalculate();
 
         await Db.SaveChangesAsync();
+        var voucherError = await HttpContext.RequestServices.GetRequiredService<VoucherService>().ApplyAsync(inv, CurrentUserId);
+        await Db.SaveChangesAsync();
+        if (voucherError != null) TempData["Error"] = voucherError;
         TempData["Success"] = I18n.T("Đã lưu hoá đơn {0}.", inv.FullNumber);
         return RedirectToAction(nameof(Details), new { id = inv.Id });
     }
@@ -216,6 +219,7 @@ public class InvoicesController : CrmControllerBase
         if (!inv.IsEditable || inv.Lines.Count == 0) return BadRequest();
         inv.Status = InvoiceStatus.Issued;
         inv.IssuedAt = DateTime.Now;
+        await HttpContext.RequestServices.GetRequiredService<VoucherService>().MarkUsedAsync(invoiceId: inv.Id);
         inv.ApplyPayments(await Db.Payments.Where(p => p.InvoiceId == id).SumAsync(p => (decimal?)p.Amount) ?? 0);
         await Db.SaveChangesAsync();
         TempData["Success"] = I18n.T("Đã phát hành hoá đơn {0}.", inv.FullNumber);
@@ -236,6 +240,7 @@ public class InvoicesController : CrmControllerBase
             return RedirectToAction(nameof(Details), new { id });
         }
         inv.Status = InvoiceStatus.Cancelled;
+        await HttpContext.RequestServices.GetRequiredService<VoucherService>().ReleaseAsync(invoiceId: inv.Id);
         await Db.SaveChangesAsync();
         TempData["Success"] = I18n.T("Đã hủy hoá đơn {0}.", inv.FullNumber);
         return RedirectToAction(nameof(Details), new { id });
@@ -253,6 +258,7 @@ public class InvoicesController : CrmControllerBase
             return RedirectToAction(nameof(Details), new { id });
         }
         Db.InvoiceLines.RemoveRange(inv.Lines);
+        await HttpContext.RequestServices.GetRequiredService<VoucherService>().ReleaseAsync(invoiceId: inv.Id);
         Db.Invoices.Remove(inv);
         await Db.SaveChangesAsync();
         await DeleteAttachmentsAsync(AttachmentTarget.Invoice, inv.Id);

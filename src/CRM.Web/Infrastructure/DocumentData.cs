@@ -50,7 +50,7 @@ public static class DocTypes
         new("Quote", "Báo giá", AttachmentTarget.Quote, "quote", new[]
         {
             ("SoChungTu", "Số báo giá"), ("NgayChungTu", "Ngày báo giá"), ("HieuLucDen", "Hiệu lực đến"), ("TrangThai", "Trạng thái"),
-            ("CongTienHang", "Cộng tiền hàng"), ("TyLeChietKhau", "Chiết khấu chung (%)"), ("ChietKhau", "Tiền chiết khấu"), ("ThueSuat", "Thuế suất GTGT (%)"),
+            ("CongTienHang", "Cộng tiền hàng"), ("TyLeChietKhau", "Chiết khấu chung (%)"), ("ChietKhau", "Tiền chiết khấu"), ("MaVoucher", "Mã voucher"), ("GiamVoucher", "Tiền giảm theo voucher"), ("ThueSuat", "Thuế suất GTGT (%)"),
             ("TienThue", "Tiền thuế GTGT"), ("TongTien", "Tổng thanh toán"), ("TongTienBangChu", "Tổng thanh toán bằng chữ"), ("DieuKhoan", "Điều khoản báo giá")
         }, new[] { ("Dong", LineCols) }),
         new("Contract", "Hợp đồng", AttachmentTarget.Contract, "contract", new[]
@@ -63,7 +63,7 @@ public static class DocTypes
         new("Invoice", "Hoá đơn / đề nghị thanh toán", AttachmentTarget.Invoice, "invoice", new[]
         {
             ("SoChungTu", "Ký hiệu – số hoá đơn"), ("KyHieu", "Ký hiệu"), ("SoHoaDon", "Số hoá đơn"), ("NgayChungTu", "Ngày hoá đơn"), ("HanThanhToan", "Hạn thanh toán"),
-            ("SoHopDong", "Số hợp đồng"), ("TrangThai", "Trạng thái"), ("CongTienHang", "Cộng tiền hàng"), ("ThueSuat", "Thuế suất GTGT (%)"), ("TienThue", "Tiền thuế GTGT"),
+            ("SoHopDong", "Số hợp đồng"), ("TrangThai", "Trạng thái"), ("CongTienHang", "Cộng tiền hàng"), ("MaVoucher", "Mã voucher"), ("GiamVoucher", "Tiền giảm theo voucher"), ("ThueSuat", "Thuế suất GTGT (%)"), ("TienThue", "Tiền thuế GTGT"),
             ("TongTien", "Tổng thanh toán"), ("TongTienBangChu", "Tổng thanh toán bằng chữ"), ("DaThu", "Đã thu"), ("ConPhaiThu", "Còn phải thu"),
             ("ConPhaiThuBangChu", "Còn phải thu bằng chữ"), ("GhiChu", "Ghi chú")
         }, new[] { ("Dong", LineCols) }),
@@ -162,7 +162,7 @@ public class DocumentDataService
                 if (q == null) return null;
                 await CommonAsync(m, q.BranchId, q.OwnerId); await CustomerAsync(m, q.CustomerId, q.ContactId);
                 m.Fields["SoChungTu"] = q.Number; m.Fields["NgayChungTu"] = D(q.QuoteDate); m.Fields["HieuLucDen"] = D(q.ValidUntil); m.Fields["TrangThai"] = q.Status.GetDisplayName();
-                m.Fields["CongTienHang"] = Money(q.SubTotal); m.Fields["TyLeChietKhau"] = Num(q.DiscountPercent); m.Fields["ChietKhau"] = Money(q.DiscountAmount);
+                m.Fields["CongTienHang"] = Money(q.SubTotal); m.Fields["TyLeChietKhau"] = Num(q.DiscountPercent); m.Fields["ChietKhau"] = Money(q.DiscountAmount); m.Fields["MaVoucher"] = q.VoucherCode; m.Fields["GiamVoucher"] = q.VoucherDiscount > 0 ? Money(q.VoucherDiscount) : null;
                 m.Fields["ThueSuat"] = Num(q.VatPercent); m.Fields["TienThue"] = Money(q.VatAmount); m.Fields["TongTien"] = Money(q.Total); m.Fields["TongTienBangChu"] = MoneyWords.Vietnamese(q.Total);
                 m.Fields["DieuKhoan"] = q.Terms;
                 m.Lists["Dong"] = Lines(q.Lines.Select(l => new LineRow(l.SortOrder, l.Product?.Code, l.Description, l.Unit, l.Quantity, l.UnitPrice, l.DiscountPercent, l.LineTotal)));
@@ -194,7 +194,7 @@ public class DocumentDataService
                 if (i == null) return null;
                 await CommonAsync(m, i.BranchId, i.OwnerId); await CustomerAsync(m, i.CustomerId, i.Contract?.ContactId);
                 m.Fields["SoChungTu"] = i.FullNumber; m.Fields["KyHieu"] = i.Symbol; m.Fields["SoHoaDon"] = i.Number; m.Fields["NgayChungTu"] = D(i.InvoiceDate); m.Fields["HanThanhToan"] = D(i.DueDate);
-                m.Fields["SoHopDong"] = i.Contract?.Number; m.Fields["TrangThai"] = i.Status.GetDisplayName(); m.Fields["CongTienHang"] = Money(i.SubTotal); m.Fields["ThueSuat"] = Num(i.VatPercent);
+                m.Fields["SoHopDong"] = i.Contract?.Number; m.Fields["TrangThai"] = i.Status.GetDisplayName(); m.Fields["CongTienHang"] = Money(i.SubTotal); m.Fields["MaVoucher"] = i.VoucherCode; m.Fields["GiamVoucher"] = i.VoucherDiscount > 0 ? Money(i.VoucherDiscount) : null; m.Fields["ThueSuat"] = Num(i.VatPercent);
                 m.Fields["TienThue"] = Money(i.VatAmount); m.Fields["TongTien"] = Money(i.Total); m.Fields["TongTienBangChu"] = MoneyWords.Vietnamese(i.Total);
                 var outstanding = Math.Max(0, i.Total - i.PaidAmount);
                 m.Fields["DaThu"] = Money(i.PaidAmount); m.Fields["ConPhaiThu"] = Money(outstanding); m.Fields["ConPhaiThuBangChu"] = MoneyWords.Vietnamese(outstanding); m.Fields["GhiChu"] = i.Notes;

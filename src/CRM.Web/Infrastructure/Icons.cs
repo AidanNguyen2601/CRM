@@ -144,6 +144,7 @@ public static class Icons
         "Appearance" => "palette",
         "Tasks" => "kanban",
         "Notifications" => "bell",
+        "Promotions" => "star",
         "Campaigns" => action == "Segment" ? "target" : "campaign",
         "Account" => "key",
         _ => null

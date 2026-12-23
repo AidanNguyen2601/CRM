@@ -77,7 +77,7 @@ public class QuotesController : CrmControllerBase
         var vm = new QuoteFormViewModel
         {
             Id = q.Id, Number = q.Number, CustomerId = q.CustomerId, ContactId = q.ContactId, OpportunityId = q.OpportunityId,
-            QuoteDate = q.QuoteDate, ValidUntil = q.ValidUntil, DiscountPercent = q.DiscountPercent, VatPercent = Math.Round(q.VatPercent, 0), Terms = q.Terms,
+            QuoteDate = q.QuoteDate, ValidUntil = q.ValidUntil, DiscountPercent = q.DiscountPercent, VatPercent = Math.Round(q.VatPercent, 0), Terms = q.Terms, VoucherCode = q.VoucherCode,
             Lines = q.Lines.OrderBy(l => l.SortOrder).Select(l => new QuoteLineInput
             {
                 ProductId = l.ProductId, Description = l.Description, Unit = l.Unit, Quantity = l.Quantity,
@@ -123,7 +123,7 @@ public class QuotesController : CrmControllerBase
 
         q.CustomerId = vm.CustomerId; q.ContactId = vm.ContactId; q.OpportunityId = vm.OpportunityId;
         q.QuoteDate = vm.QuoteDate; q.ValidUntil = vm.ValidUntil; q.DiscountPercent = vm.DiscountPercent;
-        q.VatPercent = vm.VatPercent; q.Terms = vm.Terms;
+        q.VatPercent = vm.VatPercent; q.Terms = vm.Terms; q.VoucherCode = VoucherService.Normalize(vm.VoucherCode) is { Length: > 0 } vc ? vc : null;
         var sort = 1;
         foreach (var l in vm.Lines)
         {
@@ -144,6 +144,10 @@ public class QuotesController : CrmControllerBase
         q.ApprovalStatus = needApproval ? QuoteApproval.Pending : QuoteApproval.None;
         q.DiscountApprovedById = null; q.DiscountApprovedAt = null;
         await Db.SaveChangesAsync();
+        // Voucher cần Id báo giá để giữ lượt dùng; mã không dùng được thì bỏ và báo lý do (báo giá vẫn được lưu)
+        var voucherError = await HttpContext.RequestServices.GetRequiredService<VoucherService>().ApplyAsync(q, CurrentUserId);
+        await Db.SaveChangesAsync();
+        if (voucherError != null) TempData["Error"] = voucherError;
         if (needApproval)
         {
             await NotifyApproversAsync(q, policy);
@@ -210,6 +214,8 @@ public class QuotesController : CrmControllerBase
             return RedirectToAction(nameof(Details), new { id });
         }
         q.Status = status;
+        var voucherError = await HttpContext.RequestServices.GetRequiredService<VoucherService>().SyncAsync(q, CurrentUserId);
+        if (voucherError != null) TempData["Error"] = voucherError;
         if (status == QuoteStatus.Accepted && q.OpportunityId.HasValue)
         {
             var o = await Db.Opportunities.FindAsync(q.OpportunityId);
