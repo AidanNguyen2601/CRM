@@ -27,7 +27,7 @@
 </div>
 <div class="row g-3 mb-3">
     <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><div class="small text-muted">@T("Trạng thái")</div>
-        <div class="fs-5 fw-semibold">@Model.Status.GetDisplayName()</div><div class="small text-muted">@Model.Entry.GetDisplayName()@(Model.Entry is JourneyEntry.ContractExpiring or JourneyEntry.NoPurchase or JourneyEntry.PointsExpiring ? " · " + T("{0} ngày", Model.EntryDays) : "")</div></div></div></div>
+        <div class="fs-5 fw-semibold">@Model.Status.GetDisplayName()</div><div class="small text-muted">@Model.Entry.GetDisplayName()@(Model.Entry is JourneyEntry.ContractExpiring or JourneyEntry.NoPurchase or JourneyEntry.PointsExpiring ? " · " + T("{0} ngày", Model.EntryDays) : Model.Entry == JourneyEntry.CustomerBirthday ? " · " + (Model.EntryDays == 0 ? T("đúng ngày sinh nhật") : T("trước {0} ngày", Model.EntryDays)) : "")</div></div></div></div>
     <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><div class="small text-muted">@T("Đang trong hành trình")</div><div class="fs-3 fw-semibold">@counts.GetValueOrDefault(EnrollmentStatus.Active)</div>
         <div class="small text-muted">@T("Tổng đã vào: {0}", total)</div></div></div></div>
     <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><div class="small text-muted">@T("Hoàn thành / thoát")</div>
@@ -64,6 +64,9 @@
                             break;
                         case JourneyStepType.Notify:
                             <div class="small">@s.TaskTitle</div>
+                            break;
+                        case JourneyStepType.AddPoints:
+                            <div class="small">@T("Tặng {0} điểm", s.ConditionValue ?? 0)</div>
                             break;
                         case JourneyStepType.AddTag:
                             <div class="small">@(s.TagId.HasValue ? tags.GetValueOrDefault(s.TagId.Value) : "")</div>

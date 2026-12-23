@@ -4258,6 +4258,24 @@ public static class I18n
         ["Từ {0} đến {1}. Nguyên nhân thường gặp: máy chủ hoặc Docker khởi động lại, CSDL dừng, mất kết nối CSDL."] = "From {0} to {1}. Common causes: the server or Docker restarted, the database stopped or the database connection was lost.",
         ["{0} ngày {1} giờ"] = "{0} days {1} hours",
         ["{0} giờ {1} phút"] = "{0} hours {1} minutes",
+        // ---- HÃ nh trÃ¬nh sinh nháº­t khÃ¡ch cÃ¡ nhÃ¢n ----
+        ["đúng ngày sinh nhật"] = "on the birthday",
+        ["trước {0} ngày"] = "{0} days before",
+        ["Tặng {0} điểm"] = "Give {0} points",
+        ["Số điểm tặng"] = "Points to give",
+        ["Cộng vào điểm thưởng của khách hàng, có hạn dùng như điểm tích; bỏ qua nếu chương trình khách hàng thân thiết đang tắt."] = "Added to the customer's reward points with the same expiry as earned points; skipped if the loyalty program is off.",
+        ["Vào hành trình trước sinh nhật N ngày (0 = đúng ngày sinh nhật, tối đa 30). Mỗi khách vào một lần mỗi năm; không cần có email."] = "Enter the journey N days before the birthday (0 = on the day, up to 30). Each customer enters once a year; an email address is not required.",
+        ["Mẫu: Chúc mừng sinh nhật khách hàng"] = "Template: Customer birthday greetings",
+        ["Chúc mừng sinh nhật khách hàng"] = "Customer birthday greetings",
+        ["Khách hàng cá nhân: tặng điểm thưởng, gửi email chúc mừng đúng ngày sinh nhật và giao việc gọi điện chúc mừng."] = "Individual customers: give reward points, send a birthday email on the day and assign a congratulation call.",
+        ["Bước {0}: số điểm tặng từ 1 đến 100.000."] = "Step {0}: points must be between 1 and 100,000.",
+        ["Bỏ qua: chương trình khách hàng thân thiết đang tắt"] = "Skipped: the loyalty program is off",
+        ["Bỏ qua: chỉ tặng điểm cho khách hàng"] = "Skipped: points can only be given to customers",
+        ["Bỏ qua: chưa nhập số điểm"] = "Skipped: no points set",
+        ["Quà từ hành trình \"{0}\""] = "Gift from journey \"{0}\"",
+        ["Không tặng được điểm: {0}"] = "Could not give points: {0}",
+        ["Sinh nhật khách hàng cá nhân"] = "Individual customer birthday",
+        ["Tặng điểm thưởng"] = "Give reward points",
     };
 }
 

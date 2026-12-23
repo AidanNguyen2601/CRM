@@ -58,7 +58,8 @@ public enum JourneyEntry
     [Display(Name = "Sinh nhật người liên hệ")] ContactBirthday = 4,
     [Display(Name = "Hợp đồng sắp hết hạn")] ContractExpiring = 5,
     [Display(Name = "Khách lâu không mua")] NoPurchase = 6,
-    [Display(Name = "Điểm thưởng sắp hết hạn")] PointsExpiring = 7
+    [Display(Name = "Điểm thưởng sắp hết hạn")] PointsExpiring = 7,
+    [Display(Name = "Sinh nhật khách hàng cá nhân")] CustomerBirthday = 8
 }
 
 public enum JourneyStepType
@@ -68,7 +69,9 @@ public enum JourneyStepType
     [Display(Name = "Điều kiện")] Condition = 3,
     [Display(Name = "Giao việc cho người phụ trách")] CreateTask = 4,
     [Display(Name = "Báo người phụ trách")] Notify = 5,
-    [Display(Name = "Gắn nhãn")] AddTag = 6
+    [Display(Name = "Gắn nhãn")] AddTag = 6,
+    /// <summary>Cộng điểm thưởng cho khách hàng (số điểm lưu ở JourneyStep.ConditionValue)</summary>
+    [Display(Name = "Tặng điểm thưởng")] AddPoints = 7
 }
 
 public enum JourneyCondition
@@ -118,6 +121,7 @@ public class JourneyStep
     public int WaitDays { get; set; }
     public int WaitHours { get; set; }
     public JourneyCondition? Condition { get; set; }
+    /// <summary>Giá trị của điều kiện (vd. Id hạng thành viên); với bước "Tặng điểm thưởng" là số điểm tặng</summary>
     public int? ConditionValue { get; set; }
     /// <summary>Điều kiện sai thì nhảy tới bước này (0 / trống = kết thúc hành trình)</summary>
     public int? ElseGoto { get; set; }
