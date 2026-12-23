@@ -21,6 +21,14 @@ public class CustomersController : CrmControllerBase
                              || (c.Phone != null && c.Phone.Contains(k)) || (c.Email != null && c.Email.Contains(k)));
         }
         if (f.Type.HasValue) q = q.Where(c => c.Type == f.Type);
+        if (f.Kind.HasValue) q = q.Where(c => c.Kind == f.Kind);
+        if (f.Birthday is int days and > 0)
+        {
+            // Sinh nhật (tháng, ngày) rơi vào N ngày tới, kể cả khi qua năm mới; 29/2 tính vào 28/2 năm không nhuận
+            var keys = Enumerable.Range(0, Math.Min(days, 366)).Select(i => DateTime.Today.AddDays(i)).Select(d => d.Month * 100 + d.Day).ToList();
+            if (!DateTime.IsLeapYear(DateTime.Today.Year) && keys.Contains(228)) keys.Add(229);
+            q = q.Where(c => c.BirthDate != null && keys.Contains(c.BirthDate.Value.Month * 100 + c.BirthDate.Value.Day));
+        }
         if (f.Health == "good") q = q.Where(c => c.HealthScore >= CustomerHealth.GoodFrom);
         else if (f.Health == "warn") q = q.Where(c => c.HealthScore >= CustomerHealth.WarnFrom && c.HealthScore < CustomerHealth.GoodFrom);
         else if (f.Health == "risk") q = q.Where(c => c.HealthScore < CustomerHealth.WarnFrom);
@@ -57,10 +65,10 @@ public class CustomersController : CrmControllerBase
         return View(await svc.BuildAsync(id));
     }
 
-    public async Task<IActionResult> Create()
+    public async Task<IActionResult> Create(CustomerKind kind = CustomerKind.Business)
     {
         var n = await Db.Customers.IgnoreQueryFilters().CountAsync() + 1;
-        var model = new Customer { Code = $"KH{n:0000}", OwnerId = CurrentUserId };
+        var model = new Customer { Code = $"KH{n:0000}", OwnerId = CurrentUserId, Kind = Enum.IsDefined(kind) ? kind : CustomerKind.Business };
         while (await Db.Customers.IgnoreQueryFilters().AnyAsync(c => c.Code == model.Code)) model.Code = $"KH{++n:0000}";
         await LoadOwnersAsync(model.OwnerId); await LoadPriceListsAsync(model.PriceListId); await LoadSlaPoliciesAsync(model.SlaPolicyId);
         return View("Form", model);
@@ -90,6 +98,7 @@ public class CustomersController : CrmControllerBase
                 .Select(c => new { c.TaxCode, c.Name }).ToListAsync()).FirstOrDefault(c => ImportService.Digits(c.TaxCode) == taxDigits);
             if (same != null) ModelState.AddModelError(nameof(model.TaxCode), I18n.T("Mã số thuế đã thuộc về khách hàng khác") + $" ({same.Name})");
         }
+        await NormalizeKindAsync(model);
         if (ModelState.IsValid) await DuplicateGuardAsync(nameof(Customer), model.Id, model.Name, model.TaxCode, model.Phone, model.Email);
         var (cfValues, cfErrors) = await CustomData.ReadAsync(Db, "Customer", Request.Form);
         foreach (var cfErr in cfErrors) ModelState.AddModelError(string.Empty, cfErr);
@@ -113,7 +122,8 @@ public class CustomersController : CrmControllerBase
             if (!await CanAccessAsync(c)) return NotAllowed();
             c.Code = model.Code; c.Name = model.Name; c.Type = model.Type; c.Industry = model.Industry; c.TaxCode = model.TaxCode;
             c.Phone = model.Phone; c.Email = model.Email; c.Website = model.Website; c.Address = model.Address; c.City = model.City;
-            c.EmployeeCount = model.EmployeeCount; c.Description = model.Description; c.OwnerId = KeepOwner(c.OwnerId, model.OwnerId);
+            c.EmployeeCount = model.EmployeeCount; c.Description = model.Description;
+            c.Kind = model.Kind; c.Gender = model.Gender; c.BirthDate = model.BirthDate; c.IdNumber = model.IdNumber; c.OwnerId = KeepOwner(c.OwnerId, model.OwnerId);
             if (User.SeesAll()) { c.PriceListId = model.PriceListId; c.SlaPolicyId = model.SlaPolicyId; }   // chỉ quản lý gắn bảng giá, SLA
             c.UpdatedAt = DateTime.Now;
         }
@@ -121,6 +131,26 @@ public class CustomersController : CrmControllerBase
         await CustomData.SaveAsync(Db, model.Id, cfValues);
         TempData["Success"] = I18n.T("Đã lưu khách hàng.");
         return RedirectToAction(nameof(Details), new { id = model.Id });
+    }
+
+    /// <summary>Bỏ các trường không thuộc loại hình (doanh nghiệp / cá nhân); kiểm tra ngày sinh và CCCD không trùng</summary>
+    private async Task NormalizeKindAsync(Customer m)
+    {
+        if (!Enum.IsDefined(m.Kind)) m.Kind = CustomerKind.Business;
+        if (m.IsIndividual)
+        {
+            m.Industry = null; m.EmployeeCount = null;
+            m.IdNumber = string.IsNullOrWhiteSpace(m.IdNumber) ? null : new string(m.IdNumber.Where(ch => !char.IsWhiteSpace(ch) && ch != '.').ToArray()).ToUpperInvariant();
+            if (m.BirthDate.HasValue)
+            {
+                m.BirthDate = m.BirthDate.Value.Date;
+                if (m.BirthDate > DateTime.Today || m.BirthDate < new DateTime(1900, 1, 1))
+                    ModelState.AddModelError(nameof(m.BirthDate), I18n.T("Ngày sinh không hợp lệ"));
+            }
+            if (m.IdNumber != null && await Db.Customers.IgnoreQueryFilters().AnyAsync(c => c.Id != m.Id && c.IdNumber == m.IdNumber))
+                ModelState.AddModelError(nameof(m.IdNumber), I18n.T("Số CCCD / hộ chiếu đã thuộc về khách hàng khác"));
+        }
+        else { m.Gender = null; m.BirthDate = null; m.IdNumber = null; }
     }
 
     [HttpPost, ValidateAntiForgeryToken]

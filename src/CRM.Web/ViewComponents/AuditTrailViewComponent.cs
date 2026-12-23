@@ -14,10 +14,13 @@ public class AuditTrailModel
     public int Total { get; set; }
     /// <summary>Tên hiển thị cho giá trị khóa ngoại (OwnerId → tên người dùng, CustomerId → tên khách hàng)</summary>
     public Dictionary<string, Dictionary<string, string>> Lookups { get; set; } = new();
+    /// <summary>Người xem thuộc vai trò bị che dữ liệu cá nhân: che SĐT / email / CCCD trong lịch sử thay đổi</summary>
+    public bool Masked { get; set; }
 
     public string Value(string field, string? raw)
     {
         if (string.IsNullOrEmpty(raw)) return "–";
+        if (Masked && AuditLookups.MaskOf(field, raw) is { } masked) return masked;
         var key = AuditLookups.KeyOf(field);
         return key != null && Lookups.TryGetValue(key, out var map) && map.TryGetValue(raw, out var name) ? name : raw;
     }
@@ -27,6 +30,12 @@ public class AuditTrailModel
 public static class AuditLookups
 {
     private static readonly string[] UserFields = { "OwnerId", "UserId", "AssignedById", "ApprovedById", "CreatedById", "SharedById" };
+    /// <summary>Giá trị dữ liệu cá nhân đã che; null = trường không cần che</summary>
+    public static string? MaskOf(string field, string raw) =>
+        field.EndsWith("Phone", StringComparison.OrdinalIgnoreCase) ? PrivacyMask.MaskPhone(raw)
+        : field.EndsWith("Email", StringComparison.OrdinalIgnoreCase) ? PrivacyMask.MaskEmail(raw)
+        : field.Equals("IdNumber", StringComparison.OrdinalIgnoreCase) ? PrivacyMask.MaskIdNumber(raw) : null;
+
     public static string? KeyOf(string field) =>
         UserFields.Contains(field) ? "user" : field == "CustomerId" ? "customer" : field == "ContactId" ? "contact" : null;
 
@@ -54,7 +63,8 @@ public static class AuditLookups
 public class AuditTrailViewComponent : ViewComponent
 {
     private readonly CrmDbContext _db;
-    public AuditTrailViewComponent(CrmDbContext db) => _db = db;
+    private readonly PrivacyMask _mask;
+    public AuditTrailViewComponent(CrmDbContext db, PrivacyMask mask) { _db = db; _mask = mask; }
 
     public async Task<IViewComponentResult> InvokeAsync(string type, int id, int take = 30)
     {
@@ -63,7 +73,7 @@ public class AuditTrailViewComponent : ViewComponent
         return View(new AuditTrailModel
         {
             Type = type, Id = id, Items = items, Total = items.Count < take ? items.Count : await q.CountAsync(),
-            Lookups = await AuditLookups.LoadAsync(_db, items)
+            Lookups = await AuditLookups.LoadAsync(_db, items), Masked = _mask.Masked
         });
     }
 }

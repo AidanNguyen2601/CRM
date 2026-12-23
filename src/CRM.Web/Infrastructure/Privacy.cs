@@ -149,7 +149,7 @@ public class PrivacyService
             case nameof(Customer):
                 var k = await _db.Customers.IgnoreQueryFilters().AsNoTracking().FirstAsync(x => x.Id == id);
                 email = k.Email; customerId = id;
-                data["subject"] = new { k.Id, k.Code, k.Name, Type = k.Type.ToString(), k.TaxCode, k.Phone, k.Email, k.Website, k.Address, k.City, k.Description, k.CreatedAt };
+                data["subject"] = new { k.Id, k.Code, k.Name, Type = k.Type.ToString(), Kind = k.Kind.ToString(), Gender = k.Gender?.ToString(), k.BirthDate, k.IdNumber, k.TaxCode, k.Phone, k.Email, k.Website, k.Address, k.City, k.Description, k.CreatedAt };
                 data["contacts"] = await _db.Contacts.IgnoreQueryFilters().AsNoTracking().Where(x => x.CustomerId == id).Select(x => new { x.FullName, x.JobTitle, x.Email, x.Phone, x.BirthDate }).ToListAsync();
                 data["opportunities"] = await _db.Opportunities.IgnoreQueryFilters().AsNoTracking().Where(o => o.CustomerId == id).Select(o => new { o.Name, Stage = o.Stage.ToString(), o.Amount, o.CreatedAt }).ToListAsync();
                 data["contracts"] = await _db.Contracts.IgnoreQueryFilters().AsNoTracking().Where(o => o.CustomerId == id).Select(o => new { o.Number, o.Title, Status = o.Status.ToString(), o.Total, o.SignDate }).ToListAsync();
@@ -213,7 +213,7 @@ public class PrivacyService
                     var k = await _db.Customers.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Id == id);
                     if (k == null || k.AnonymizedAt != null) return false;
                     if (!string.IsNullOrWhiteSpace(k.Email)) emails.Add(k.Email);
-                    k.Name = $"[{I18n.T("Đã ẩn danh")}] {k.Code}"; k.TaxCode = null; k.Phone = null; k.Email = null; k.Website = null; k.Address = null; k.Description = null;
+                    k.Name = $"[{I18n.T("Đã ẩn danh")}] {k.Code}"; k.Gender = null; k.BirthDate = null; k.IdNumber = null; k.TaxCode = null; k.Phone = null; k.Email = null; k.Website = null; k.Address = null; k.Description = null;
                     k.AnonymizedAt = DateTime.Now;
                     await _db.CampaignMembers.Where(m => m.CustomerId == id && m.ContactId == null).ExecuteUpdateAsync(s => s.SetProperty(m => m.FullName, k.Name).SetProperty(m => m.Email, (string?)null).SetProperty(m => m.Phone, (string?)null));
                     await _db.SaveChangesAsync();
@@ -336,6 +336,15 @@ public class PrivacyMask
         if (string.IsNullOrWhiteSpace(value)) return HtmlString.Empty;
         if (!Masked) return new HtmlString(link ? $"<a href=\"tel:{WebUtility.HtmlEncode(value)}\">{WebUtility.HtmlEncode(value)}</a>" : WebUtility.HtmlEncode(value));
         return Span(type, id, "phone", MaskPhone(value));
+    }
+
+    public static string MaskIdNumber(string v) => v.Length <= 3 ? "•••" : "••••••" + v[^3..];
+
+    /// <summary>Số CCCD / hộ chiếu: che như SĐT, bấm "Hiện" để xem (có ghi nhật ký)</summary>
+    public IHtmlContent IdNumber(string? value, string type, int id)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return HtmlString.Empty;
+        return Masked ? Span(type, id, "id", MaskIdNumber(value)) : new HtmlString(WebUtility.HtmlEncode(value));
     }
 
     public IHtmlContent Email(string? value, string type, int id, bool link = true)

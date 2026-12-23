@@ -172,6 +172,7 @@ public class LeadsController : CrmControllerBase
             customer = new Customer
             {
                 Code = await NextCustomerCodeAsync(), Name = vm.NewCustomerName!.Trim(), Type = CustomerType.Prospect,
+                Kind = string.IsNullOrWhiteSpace(l.Company) ? CustomerKind.Individual : CustomerKind.Business,
                 Phone = l.Phone, Email = l.Email, OwnerId = l.OwnerId, Description = l.Description
             };
             Db.Customers.Add(customer);

@@ -99,6 +99,8 @@ public static class ReportingSchema
         CREATE OR ALTER VIEW [dbo].[vw_Customers] AS
         SELECT c.Id, c.Code, c.Name,
                CASE c.Type WHEN 1 THEN N'Tiềm năng' WHEN 2 THEN N'Khách hàng' WHEN 3 THEN N'Đối tác' WHEN 4 THEN N'Ngừng giao dịch' END AS TypeName,
+               CASE c.Kind WHEN 2 THEN N'Cá nhân' ELSE N'Doanh nghiệp' END AS KindName,
+               CASE c.Gender WHEN 1 THEN N'Nam' WHEN 2 THEN N'Nữ' WHEN 3 THEN N'Khác' END AS GenderName, c.BirthDate,
                c.Industry, c.City, c.TaxCode, c.Phone, c.Email, c.EmployeeCount,
                ISNULL((SELECT SUM(o.Amount) FROM dbo.Opportunities o WHERE o.CustomerId = c.Id AND o.Stage = 100), 0) AS WonRevenue,
                ISNULL((SELECT SUM(o.Amount) FROM dbo.Opportunities o WHERE o.CustomerId = c.Id AND o.Stage NOT IN (0, 100)), 0) AS OpenPipeline,

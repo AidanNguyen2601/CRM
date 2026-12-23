@@ -57,6 +57,10 @@ public class ImportService
             new("Code", "Mã khách hàng", Max: 20, Aliases: new[] { "ma", "ma kh", "ma khach hang", "code", "customer code" }),
             new("Name", "Tên khách hàng", Required: true, Max: 200, Aliases: new[] { "ten", "ten kh", "ten khach hang", "ten cong ty", "cong ty", "name", "company", "customer" }),
             new("Type", "Phân loại", ImportFieldKind.Enum, EnumType: typeof(CustomerType), Aliases: new[] { "loai", "phan loai", "loai khach hang", "type" }),
+            new("Kind", "Loại hình (Doanh nghiệp / Cá nhân)", ImportFieldKind.Enum, EnumType: typeof(CustomerKind), Aliases: new[] { "loai hinh", "doanh nghiep / ca nhan", "ca nhan / doanh nghiep", "kind", "customer kind" }),
+            new("Gender", "Giới tính", ImportFieldKind.Enum, EnumType: typeof(Gender), Aliases: new[] { "gioi tinh", "gender", "sex" }),
+            new("BirthDate", "Ngày sinh", ImportFieldKind.Date, Aliases: new[] { "ngay sinh", "sinh nhat", "birthday", "birth date", "dob" }),
+            new("IdNumber", "Số CCCD / hộ chiếu", Max: 20, Aliases: new[] { "cccd", "cmnd", "so cccd", "can cuoc", "ho chieu", "id number", "passport" }),
             new("TaxCode", "Mã số thuế", Max: 20, Aliases: new[] { "mst", "ma so thue", "tax", "tax code", "tax id" }),
             new("Phone", "Điện thoại", Max: 20, Aliases: new[] { "dien thoai", "sdt", "so dien thoai", "phone", "tel", "mobile" }),
             new("Email", "Email", Max: 150, Aliases: new[] { "email", "e-mail", "thu dien tu" }),
@@ -285,6 +289,7 @@ public class ImportService
             case nameof(Customer):
                 if (!string.IsNullOrEmpty(S("Code"))) yield return "code:" + Norm(S("Code"));
                 if (Digits(S("TaxCode")).Length >= 10) yield return "tax:" + Digits(S("TaxCode"));
+                if (!string.IsNullOrWhiteSpace(S("IdNumber"))) yield return "id:" + Norm(S("IdNumber"));
                 if (!string.IsNullOrEmpty(S("Email"))) yield return "email:" + EmailKey(S("Email"));
                 if (PhoneKey(S("Phone")).Length > 0) yield return "phone:" + PhoneKey(S("Phone"));
                 break;
@@ -306,11 +311,12 @@ public class ImportService
         switch (type)
         {
             case nameof(Customer):
-                foreach (var c in await _db.Customers.IgnoreQueryFilters().Select(c => new { c.Id, c.Code, c.Name, c.TaxCode, c.Email, c.Phone }).ToListAsync())
+                foreach (var c in await _db.Customers.IgnoreQueryFilters().Select(c => new { c.Id, c.Code, c.Name, c.TaxCode, c.Email, c.Phone, c.IdNumber }).ToListAsync())
                 {
                     var t = c.Code + " – " + c.Name;
                     Put("code:" + Norm(c.Code), c.Id, t);
                     if (Digits(c.TaxCode).Length >= 10) Put("tax:" + Digits(c.TaxCode), c.Id, t);
+                    if (!string.IsNullOrWhiteSpace(c.IdNumber)) Put("id:" + Norm(c.IdNumber), c.Id, t);
                     Put("email:" + EmailKey(c.Email), c.Id, t);
                     if (PhoneKey(c.Phone).Length > 0) Put("phone:" + PhoneKey(c.Phone), c.Id, t);
                 }
@@ -390,7 +396,15 @@ public class ImportService
                 prop.SetValue(entity, target.IsEnum ? Enum.ToObject(target, val) : Convert.ChangeType(val, target, CultureInfo.InvariantCulture));
             }
             if (entity is Product pr && string.IsNullOrEmpty(pr.Unit)) pr.Unit = "Cái";
-            if (entity is Customer cu && row.Action == "Update") cu.UpdatedAt = DateTime.Now;
+            if (entity is Customer cu)
+            {
+                // Có giới tính / ngày sinh / CCCD mà không ghi loại hình → khách hàng cá nhân
+                if (!row.Values.ContainsKey("Kind") && (row.Values.ContainsKey("Gender") || row.Values.ContainsKey("BirthDate") || row.Values.ContainsKey("IdNumber")) && row.Action == "Create")
+                    cu.Kind = CustomerKind.Individual;
+                if (cu.IsIndividual) { cu.Industry = null; cu.EmployeeCount = null; if (cu.IdNumber != null) cu.IdNumber = new string(cu.IdNumber.Where(ch => !char.IsWhiteSpace(ch) && ch != '.').ToArray()).ToUpperInvariant(); }
+                else { cu.Gender = null; cu.BirthDate = null; cu.IdNumber = null; }
+                if (row.Action == "Update") cu.UpdatedAt = DateTime.Now;
+            }
             row.Entity = entity;
             if (row.Action == "Create")
             {

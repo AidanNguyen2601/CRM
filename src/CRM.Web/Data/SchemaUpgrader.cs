@@ -1074,6 +1074,16 @@ public static class SchemaUpgrader
                 CREATE INDEX [IX_SalesPlanActions_OwnerId] ON [dbo].[SalesPlanActions] ([OwnerId]);
             END
             """;
+
+        // ---------- Khách hàng cá nhân (B2C): loại hình, giới tính, ngày sinh, CCCD ----------
+        yield return """
+            IF COL_LENGTH(N'dbo.Customers', N'Kind') IS NULL
+                ALTER TABLE [dbo].[Customers] ADD
+                    [Kind] int NOT NULL CONSTRAINT [DF_Customers_Kind] DEFAULT 1,
+                    [Gender] int NULL,
+                    [BirthDate] datetime2 NULL,
+                    [IdNumber] nvarchar(20) NULL;
+            """;
     }
 
     private static readonly string[] Steps =

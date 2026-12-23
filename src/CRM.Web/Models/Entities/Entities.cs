@@ -105,6 +105,23 @@ public class Customer : IOwned, IBranchScoped
     [Display(Name = "Phân loại")]
     public CustomerType Type { get; set; } = CustomerType.Prospect;
 
+    [Display(Name = "Loại hình")]
+    public CustomerKind Kind { get; set; } = CustomerKind.Business;
+
+    // ---- Khách hàng cá nhân ----
+    [Display(Name = "Giới tính")]
+    public Gender? Gender { get; set; }
+
+    [DataType(DataType.Date)]
+    [Display(Name = "Ngày sinh")]
+    public DateTime? BirthDate { get; set; }
+
+    [StringLength(20)]
+    [Display(Name = "Số CCCD / hộ chiếu")]
+    public string? IdNumber { get; set; }
+
+    [NotMapped] public bool IsIndividual => Kind == CustomerKind.Individual;
+
     [StringLength(100)]
     [Display(Name = "Ngành nghề")]
     public string? Industry { get; set; }

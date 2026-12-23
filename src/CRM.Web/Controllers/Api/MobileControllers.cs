@@ -338,7 +338,8 @@ public class MobileAppController : ApiBase
         DataAccessLog.Write(Db, "Reveal", I18n.T("Xem thông tin liên hệ: {0}", s.Value.Name), null, $"{type} #{id}");
         await Db.SaveChangesAsync();
         // "number" / "mail": đặt tên khác để bộ lọc che dữ liệu không che lại kết quả đã được phép xem
-        return Ok(new { number = s.Value.Phone, mail = s.Value.Email });
+        var card = type == nameof(Customer) ? await Db.Customers.Where(c => c.Id == id).Select(c => c.IdNumber).FirstOrDefaultAsync() : null;
+        return Ok(new { number = s.Value.Phone, mail = s.Value.Email, card });
     }
 
     // ---------- Phiếu hỗ trợ (cùng vùng dữ liệu và quy tắc với web) ----------

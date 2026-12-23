@@ -100,7 +100,7 @@ public static class ApiMapper
 {
     public static object Customer(Customer c) => new
     {
-        c.Id, c.Code, c.Name, Type = c.Type.ToString(), c.Industry, c.TaxCode, c.Phone, c.Email, c.Website, c.Address, c.City,
+        c.Id, c.Code, c.Name, Type = c.Type.ToString(), Kind = c.Kind.ToString(), Gender = c.Gender?.ToString(), c.BirthDate, c.IdNumber, c.Industry, c.TaxCode, c.Phone, c.Email, c.Website, c.Address, c.City,
         c.EmployeeCount, c.Description, c.OwnerId, c.BranchId, c.HealthScore, c.LoyaltyPoints, c.LoyaltyTierId, c.CreatedAt, c.UpdatedAt
     };
 

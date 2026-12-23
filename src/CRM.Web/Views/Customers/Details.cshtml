@@ -8,6 +8,8 @@
     var primary = Model.Contacts.FirstOrDefault(x => x.IsPrimary) ?? Model.Contacts.FirstOrDefault();
     var tenure = (DateTime.Today.Year - Model.CustomerSince.Year) * 12 + DateTime.Today.Month - Model.CustomerSince.Month;
     var today = DateTime.Today;
+    var ind = c.IsIndividual;
+    var bday = CustomerUi.DaysToBirthday(c.BirthDate);
 }
 <div class="toolbar">
     <a class="btn btn-outline-primary" asp-action="Edit" asp-route-id="@c.Id">@T("Sửa")</a>
@@ -24,11 +26,13 @@
 
 @* ---------- Hồ sơ + sức khỏe ---------- *@
 <div class="card mb-3 c360-head"><div class="card-body d-flex flex-wrap gap-4 align-items-center">
-    <div class="c360-logo">@(c.Name.Length > 0 ? c.Name.Substring(0, 1).ToUpper() : "?")</div>
+    <div class="c360-logo">@if (ind) { @Icon("contact") } else { @(c.Name.Length > 0 ? c.Name.Substring(0, 1).ToUpper() : "?") }</div>
     <div class="flex-grow-1" style="min-width:240px">
-        <h4 class="mb-1">@c.Name <partial name="_Badge" model="c.Type" /> @if (ViewBag.Nps is int nps) { <span class="badge @(nps <= 6 ? "bg-danger" : nps <= 8 ? "bg-warning text-dark" : "bg-success")" title="@T("Điểm NPS gần nhất")">NPS @nps</span> }</h4>
+        <h4 class="mb-1">@c.Name <partial name="_Badge" model="c.Type" /> @if (ind) { <span class="badge text-bg-light border">@T("Cá nhân")</span> } @if (bday is int bdays && bdays <= 7) { <span class="badge bg-info text-dark">@(bdays == 0 ? T("Sinh nhật hôm nay") : T("Sinh nhật sau {0} ngày", bdays))</span> } @if (ViewBag.Nps is int nps) { <span class="badge @(nps <= 6 ? "bg-danger" : nps <= 8 ? "bg-warning text-dark" : "bg-success")" title="@T("Điểm NPS gần nhất")">NPS @nps</span> }</h4>
         <div class="text-muted small d-flex flex-wrap gap-3">
             <span>@c.Code</span>
+            @if (ind && CustomerUi.PersonLine(c) is { Length: > 0 } person) { <span>@Icon("contact") @person</span> }
+            @if (!string.IsNullOrEmpty(c.IdNumber)) { <span>@Icon("badge") @T("CCCD"): @Mask.IdNumber(c.IdNumber, "Customer", c.Id)</span> }
             @if (!string.IsNullOrEmpty(c.Industry)) { <span>@Icon("industry") @Catalogs.Text(CatalogGroup.Industry, c.Industry)</span> }
             @if (!string.IsNullOrEmpty(c.City)) { <span>@Icon("city") @Catalogs.Text(CatalogGroup.City, c.City)</span> }
             @if (c.Owner != null) { <span>@Icon("contact") @T("Phụ trách: {0}", c.Owner.FullName)</span> }
@@ -38,7 +42,7 @@
             @if (!string.IsNullOrEmpty(c.Phone)) { <span>@Icon("call") @Mask.Phone(c.Phone, "Customer", c.Id)</span> }
             @if (!string.IsNullOrEmpty(c.Email)) { <span>@Icon("email") @Mask.Email(c.Email, "Customer", c.Id)</span> }
             @if (!string.IsNullOrEmpty(c.Website)) { <a href="@(c.Website.StartsWith("http") ? c.Website : "https://" + c.Website)" target="_blank" rel="noopener">@Icon("globe") @c.Website</a> }
-            @if (primary != null) { <span>@Icon("badge") @primary.FullName @(primary.JobTitle != null ? "– " + primary.JobTitle : "") @Mask.Phone(primary.Phone, "Contact", primary.Id, false)</span> }
+            @if (primary != null && !(ind && primary.FullName == c.Name)) { <span>@Icon("badge") @primary.FullName @(primary.JobTitle != null ? "– " + primary.JobTitle : "") @Mask.Phone(primary.Phone, "Contact", primary.Id, false)</span> }
         </div>
         <div class="mt-2">@await Component.InvokeAsync("Tags", new { type = "Customer", id = c.Id })</div>
         <div class="mt-2" style="max-width:640px">@await Component.InvokeAsync("CustomFields", new { type = "Customer", id = c.Id })</div>
@@ -75,7 +79,9 @@
     <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-products" data-tab="products" type="button">@Icon("product") @T("Sản phẩm đã mua") <span class="badge rounded-pill text-bg-light">@Model.Products.Count</span></button></li>
     <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-support" data-tab="support" type="button">@Icon("support") @T("Hỗ trợ") <span class="badge rounded-pill @(Model.BreachedTickets > 0 ? "bg-danger" : Model.OpenTickets > 0 ? "bg-warning text-dark" : "text-bg-light")">@(Model.OpenTickets > 0 ? Model.OpenTickets : Model.Tickets.Count)</span></button></li>
     <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-contacts" data-tab="contacts" type="button">@Icon("contact") @T("Liên hệ & tiếp thị") <span class="badge rounded-pill text-bg-light">@Model.Contacts.Count</span></button></li>
+    @if (!ind) {
     <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-relations" data-tab="relations" type="button">@Icon("users") @T("Sơ đồ quan hệ")</button></li>
+    }
     <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-docs" data-tab="docs" type="button">@Icon("paperclip") @T("Tài liệu")</button></li>
 </ul>
 <div class="tab-content c360-body">
@@ -402,9 +408,12 @@
 </div>
 
 @* ===== Sơ đồ quan hệ ===== *@
+@if (!ind)
+{
 <div class="tab-pane fade" id="tab-relations" role="tabpanel">
     <partial name="_OrgChart" model="(Model.Contacts, c.Id)" />
 </div>
+}
 
 @* ===== Liên hệ & tiếp thị ===== *@
 <div class="tab-pane fade" id="tab-contacts" role="tabpanel">
