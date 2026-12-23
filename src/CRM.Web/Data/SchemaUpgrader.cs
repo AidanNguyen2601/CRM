@@ -1084,6 +1084,77 @@ public static class SchemaUpgrader
                     [BirthDate] datetime2 NULL,
                     [IdNumber] nvarchar(20) NULL;
             """;
+
+        // ---------- Hộp thư hợp nhất & định danh xuyên kênh ----------
+        yield return """
+            IF OBJECT_ID(N'[dbo].[ChannelIdentities]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[ChannelIdentities] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_ChannelIdentities] PRIMARY KEY,
+                    [Channel] int NOT NULL,
+                    [ExternalId] nvarchar(200) NOT NULL,
+                    [DisplayName] nvarchar(150) NULL,
+                    [Email] nvarchar(150) NULL,
+                    [Phone] nvarchar(30) NULL,
+                    [CustomerId] int NULL CONSTRAINT [FK_ChannelIdentities_Customers_CustomerId] REFERENCES [dbo].[Customers] ([Id]),
+                    [ContactId] int NULL CONSTRAINT [FK_ChannelIdentities_Contacts_ContactId] REFERENCES [dbo].[Contacts] ([Id]),
+                    [LeadId] int NULL CONSTRAINT [FK_ChannelIdentities_Leads_LeadId] REFERENCES [dbo].[Leads] ([Id]),
+                    [CreatedAt] datetime2 NOT NULL,
+                    [LastSeenAt] datetime2 NOT NULL
+                );
+                CREATE UNIQUE INDEX [IX_ChannelIdentities_Channel_ExternalId] ON [dbo].[ChannelIdentities] ([Channel], [ExternalId]);
+                CREATE INDEX [IX_ChannelIdentities_CustomerId] ON [dbo].[ChannelIdentities] ([CustomerId]);
+                CREATE INDEX [IX_ChannelIdentities_ContactId] ON [dbo].[ChannelIdentities] ([ContactId]);
+                CREATE INDEX [IX_ChannelIdentities_LeadId] ON [dbo].[ChannelIdentities] ([LeadId]);
+            END
+            IF OBJECT_ID(N'[dbo].[Conversations]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[Conversations] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_Conversations] PRIMARY KEY,
+                    [Number] nvarchar(20) NOT NULL,
+                    [Channel] int NOT NULL,
+                    [IdentityId] int NOT NULL CONSTRAINT [FK_Conversations_ChannelIdentities_IdentityId] REFERENCES [dbo].[ChannelIdentities] ([Id]),
+                    [Subject] nvarchar(200) NULL,
+                    [Status] int NOT NULL,
+                    [AssignedToId] int NULL CONSTRAINT [FK_Conversations_Users_AssignedToId] REFERENCES [dbo].[Users] ([Id]),
+                    [CustomerId] int NULL CONSTRAINT [FK_Conversations_Customers_CustomerId] REFERENCES [dbo].[Customers] ([Id]),
+                    [ContactId] int NULL CONSTRAINT [FK_Conversations_Contacts_ContactId] REFERENCES [dbo].[Contacts] ([Id]),
+                    [LeadId] int NULL CONSTRAINT [FK_Conversations_Leads_LeadId] REFERENCES [dbo].[Leads] ([Id]),
+                    [TicketId] int NULL CONSTRAINT [FK_Conversations_Tickets_TicketId] REFERENCES [dbo].[Tickets] ([Id]),
+                    [HasUnread] bit NOT NULL,
+                    [CreatedAt] datetime2 NOT NULL,
+                    [LastMessageAt] datetime2 NOT NULL,
+                    [LastInboundAt] datetime2 NULL,
+                    [FirstResponseDueAt] datetime2 NULL,
+                    [FirstRespondedAt] datetime2 NULL,
+                    [ClosedAt] datetime2 NULL
+                );
+                CREATE UNIQUE INDEX [IX_Conversations_Number] ON [dbo].[Conversations] ([Number]);
+                CREATE INDEX [IX_Conversations_Status_LastMessageAt] ON [dbo].[Conversations] ([Status], [LastMessageAt]);
+                CREATE INDEX [IX_Conversations_IdentityId] ON [dbo].[Conversations] ([IdentityId]);
+                CREATE INDEX [IX_Conversations_AssignedToId] ON [dbo].[Conversations] ([AssignedToId]);
+                CREATE INDEX [IX_Conversations_CustomerId] ON [dbo].[Conversations] ([CustomerId]);
+                CREATE INDEX [IX_Conversations_ContactId] ON [dbo].[Conversations] ([ContactId]);
+                CREATE INDEX [IX_Conversations_LeadId] ON [dbo].[Conversations] ([LeadId]);
+                CREATE INDEX [IX_Conversations_TicketId] ON [dbo].[Conversations] ([TicketId]);
+            END
+            IF OBJECT_ID(N'[dbo].[ConversationMessages]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[ConversationMessages] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_ConversationMessages] PRIMARY KEY,
+                    [ConversationId] int NOT NULL CONSTRAINT [FK_ConversationMessages_Conversations_ConversationId] REFERENCES [dbo].[Conversations] ([Id]),
+                    [Direction] int NOT NULL,
+                    [Body] nvarchar(4000) NOT NULL,
+                    [AuthorId] int NULL CONSTRAINT [FK_ConversationMessages_Users_AuthorId] REFERENCES [dbo].[Users] ([Id]),
+                    [AuthorName] nvarchar(150) NULL,
+                    [EmailMessageId] int NULL,
+                    [ExternalId] nvarchar(300) NULL,
+                    [CreatedAt] datetime2 NOT NULL
+                );
+                CREATE INDEX [IX_ConversationMessages_ConversationId] ON [dbo].[ConversationMessages] ([ConversationId]);
+                CREATE INDEX [IX_ConversationMessages_AuthorId] ON [dbo].[ConversationMessages] ([AuthorId]);
+            END
+            """;
     }
 
     private static readonly string[] Steps =

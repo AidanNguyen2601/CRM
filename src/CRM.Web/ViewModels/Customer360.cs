@@ -30,6 +30,14 @@ public class Customer360ViewModel
     public List<Activity> Upcoming { get; set; } = new();
     public List<TimelineEvent> Timeline { get; set; } = new();
 
+    // ---- Trao đổi đa kênh ----
+    /// <summary>Danh tính trên các kênh (email, chat website, Zalo...) của khách hàng và người liên hệ</summary>
+    public List<ChannelIdentity> Identities { get; set; } = new();
+    public List<Conversation> Conversations { get; set; } = new();
+    /// <summary>Email đã gửi cho khách (chiến dịch, hành trình, phản hồi phiếu, chứng từ...) – 200 thư gần nhất</summary>
+    public List<EmailMessage> Emails { get; set; } = new();
+    public Dictionary<int, int> MessageCounts { get; set; } = new();
+
     // ---- Hỗ trợ (CSKH) ----
     public List<Ticket> Tickets { get; set; } = new();
     public int OpenTickets { get; set; }

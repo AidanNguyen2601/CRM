@@ -54,6 +54,19 @@ public class Customer360Service
             .Where(a => a.CustomerId == id).OrderByDescending(a => a.DueDate).ToListAsync();
         m.Tickets = await _db.Tickets.Include(t => t.Owner).Include(t => t.Contact).AsNoTracking()
             .Where(t => t.CustomerId == id).OrderByDescending(t => t.CreatedAt).ToListAsync();
+        var contactIds = m.Contacts.Select(x => x.Id).ToList();
+        m.Identities = await _db.ChannelIdentities.AsNoTracking().Where(x => x.CustomerId == id || (x.ContactId != null && contactIds.Contains(x.ContactId.Value)))
+            .OrderBy(x => x.Channel).ThenByDescending(x => x.LastSeenAt).ToListAsync();
+        m.Conversations = await _db.Conversations.Include(x => x.Identity).Include(x => x.AssignedTo).AsNoTracking().Where(x => x.CustomerId == id)
+            .OrderByDescending(x => x.LastMessageAt).Take(200).ToListAsync();
+        var convIds = m.Conversations.Select(x => x.Id).ToList();
+        var counts = await _db.ConversationMessages.Where(x => convIds.Contains(x.ConversationId) && (x.Direction == MessageDirection.Inbound || x.Direction == MessageDirection.Outbound))
+            .GroupBy(x => x.ConversationId).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N);
+        m.MessageCounts = counts;
+        // Không lấy nội dung thư (có thể rất dài): chỉ tiêu đề, người nhận, trạng thái
+        m.Emails = (await _db.EmailMessages.AsNoTracking().Where(x => x.CustomerId == id).OrderByDescending(x => x.Id).Take(200)
+                .Select(x => new { x.Id, x.To, x.Subject, x.Status, x.RelatedType, x.CreatedAt, x.SentAt, x.OpenedAt }).ToListAsync())
+            .Select(x => new EmailMessage { Id = x.Id, To = x.To, Subject = x.Subject, Status = x.Status, RelatedType = x.RelatedType, CreatedAt = x.CreatedAt, SentAt = x.SentAt, OpenedAt = x.OpenedAt }).ToList();
         m.OpenTickets = m.Tickets.Count(t => t.IsOpen);
         m.BreachedTickets = m.Tickets.Count(t => t.IsOpen && t.SlaState == "breach");
         var rated = m.Tickets.Where(t => t.SatisfactionScore.HasValue).ToList();
@@ -95,6 +108,8 @@ public class Customer360Service
         touches.AddRange(m.Activities.Where(a => a.Status == ActivityStatus.Completed).Select(a => a.CompletedAt ?? a.DueDate));
         touches.AddRange(m.Payments.Select(p => p.PaymentDate));
         touches.AddRange(m.Tickets.Select(t => t.CreatedAt));
+        touches.AddRange(m.Conversations.Where(x => x.LastInboundAt.HasValue).Select(x => x.LastInboundAt!.Value));
+        touches.AddRange(m.Conversations.Where(x => x.FirstRespondedAt.HasValue).Select(x => x.LastMessageAt));
         touches.AddRange(m.Quotes.Where(q => q.Status != QuoteStatus.Draft).Select(q => q.QuoteDate));
         touches.AddRange(m.Contracts.Where(k => k.SignDate.HasValue).Select(k => k.SignDate!.Value));
         touches.AddRange(m.Campaigns.Where(x => x.Status is CampaignMemberStatus.Responded or CampaignMemberStatus.Converted
@@ -282,9 +297,30 @@ public class Customer360Service
                     "Tickets", "Details", k.Id, null, k.SatisfactionScore <= 2 ? "overdue" : "done"));
         }
 
+        foreach (var x in m.Conversations)
+        {
+            var who = x.Identity?.DisplayName ?? x.Identity?.Email ?? x.Identity?.Phone;
+            var n = m.MessageCounts.GetValueOrDefault(x.Id);
+            t.Add(new(x.LastMessageAt, "comm", x.Channel == ChannelType.Email ? "email" : x.Channel == ChannelType.WebChat ? "globe" : "send",
+                T("{0}: {1}", x.Channel.GetDisplayName(), x.Subject ?? x.Number),
+                string.Join(" · ", new[] { x.Number, who, T("{0} tin nhắn", n), x.Status.GetDisplayName(), x.AssignedTo?.FullName }.Where(s => !string.IsNullOrEmpty(s))),
+                "Inbox", "Index", x.Id, null, x.Status == ConversationStatus.Closed ? "done" : x.ResponseOverdue(DateTime.Now) ? "overdue" : "planned"));
+        }
+        foreach (var e in m.Emails)
+            t.Add(new(e.SentAt ?? e.CreatedAt, "comm", "email", T("Email: {0}", e.Subject),
+                string.Join(" · ", new[] { T("Gửi tới {0}", e.To), e.Status.GetDisplayName(), e.OpenedAt.HasValue ? T("đã mở") : null, EmailSource(e.RelatedType) }.Where(s => !string.IsNullOrEmpty(s))),
+                null, null, null, null, e.Status == EmailStatus.Failed ? "overdue" : e.OpenedAt.HasValue ? "done" : null));
+
         return t.OrderByDescending(e => e.When).ToList();
     }
+
+    private static string? EmailSource(string? relatedType) => relatedType switch
+    {
+        "Journey" => T("hành trình tự động"), "Campaign" => T("chiến dịch"), nameof(Ticket) => T("phiếu hỗ trợ"), nameof(Conversation) => T("hộp thư"),
+        nameof(Invoice) => T("hoá đơn"), nameof(Quote) => T("báo giá"), nameof(Contract) => T("hợp đồng"), _ => null
+    };
 }
+
 
 public record HealthInput(int? DaysSinceInteraction, decimal Receivable, decimal Overdue, int MaxOverdueDays,
     int OpenOpportunities, decimal Revenue12m, decimal RevenueAllTime, int OverdueTasks,

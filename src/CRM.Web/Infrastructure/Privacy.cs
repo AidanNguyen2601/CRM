@@ -159,6 +159,17 @@ public class PrivacyService
                 break;
             default: throw new ArgumentException(type);
         }
+        // Trao đổi đa kênh: danh tính trên các kênh và tin nhắn
+        var idq = InboxIdentities(type, id);
+        data["channelIdentities"] = await idq.AsNoTracking().Select(i => new { Channel = i.Channel.ToString(), i.DisplayName, i.Email, i.Phone, i.CreatedAt, i.LastSeenAt }).ToListAsync();
+        var identityIds = idq.Select(i => i.Id);
+        data["conversations"] = await _db.Conversations.AsNoTracking().Where(c => identityIds.Contains(c.IdentityId)).OrderBy(c => c.CreatedAt)
+            .Select(c => new
+            {
+                c.Number, Channel = c.Channel.ToString(), c.Subject, Status = c.Status.ToString(), c.CreatedAt,
+                Messages = c.Messages.Where(m => m.Direction == MessageDirection.Inbound || m.Direction == MessageDirection.Outbound).OrderBy(m => m.Id)
+                    .Select(m => new { Direction = m.Direction.ToString(), m.Body, m.CreatedAt }).ToList()
+            }).ToListAsync();
         if (!string.IsNullOrWhiteSpace(email))
             data["emailsSent"] = await _db.EmailMessages.AsNoTracking().Where(m => m.To.Contains(email)).OrderBy(m => m.CreatedAt).Select(m => new { m.Subject, m.CreatedAt, m.SentAt }).ToListAsync();
         data["consents"] = await _db.ConsentRecords.AsNoTracking().Where(r => r.SubjectType == type && r.SubjectId == id || (email != null && r.Email == email.ToLower()))
@@ -235,6 +246,18 @@ public class PrivacyService
             var fieldIds = await _db.CustomFieldDefs.Where(f => f.EntityType == type).Select(f => f.Id).ToListAsync();
             if (fieldIds.Count > 0) await _db.CustomFieldValues.Where(v => fieldIds.Contains(v.FieldId) && v.EntityId == id).ExecuteDeleteAsync();
             await _db.AuditLogs.Where(a => a.EntityType == type && a.EntityId == id).ExecuteUpdateAsync(s => s.SetProperty(a => a.Changes, (string?)null).SetProperty(a => a.Title, label));
+            // Tin nhắn và danh tính trên các kênh (giữ cuộc trò chuyện để thống kê, xoá nội dung và thông tin định danh)
+            var anonIds = await InboxIdentities(type, id).Select(i => i.Id).ToListAsync();
+            if (anonIds.Count > 0)
+            {
+                var redacted = "[" + I18n.T("Đã ẩn danh") + "]";
+                await _db.ConversationMessages.Where(m => anonIds.Contains(m.Conversation!.IdentityId) && m.Direction != MessageDirection.System)
+                    .ExecuteUpdateAsync(s => s.SetProperty(m => m.Body, redacted).SetProperty(m => m.AuthorName, (string?)null));
+                await _db.Conversations.Where(c => anonIds.Contains(c.IdentityId)).ExecuteUpdateAsync(s => s.SetProperty(c => c.Subject, (string?)null));
+                // ExternalId phải duy nhất theo kênh: thay bằng "anon:{Id}"
+                await _db.ChannelIdentities.Where(i => anonIds.Contains(i.Id)).ExecuteUpdateAsync(s => s
+                    .SetProperty(i => i.ExternalId, i => "anon:" + i.Id).SetProperty(i => i.DisplayName, redacted).SetProperty(i => i.Email, (string?)null).SetProperty(i => i.Phone, (string?)null));
+            }
             // Thoát các hành trình đang chạy
             var stamp = DateTime.Now;
             await _db.JourneyEnrollments.Where(x => x.SubjectType == type && x.SubjectId == id && x.Status == EnrollmentStatus.Active)
@@ -246,6 +269,15 @@ public class PrivacyService
         await _db.SaveChangesAsync();
         return true;
     }
+
+    /// <summary>Danh tính trên các kênh thuộc chủ thể (khách hàng gồm cả danh tính gắn trực tiếp; người liên hệ / lead theo Id)</summary>
+    private IQueryable<ChannelIdentity> InboxIdentities(string type, int id) => type switch
+    {
+        nameof(Contact) => _db.ChannelIdentities.Where(i => i.ContactId == id),
+        nameof(Lead) => _db.ChannelIdentities.Where(i => i.LeadId == id),
+        nameof(Customer) => _db.ChannelIdentities.Where(i => i.CustomerId == id && i.ContactId == null),
+        _ => _db.ChannelIdentities.Where(i => false)
+    };
 
     /// <summary>Chính sách lưu trữ: ẩn danh hoá lead không chuyển đổi và không có hoạt động quá N tháng. Trả về số lead đã xử lý.</summary>
     public async Task<int> ApplyRetentionAsync(CancellationToken ct = default)

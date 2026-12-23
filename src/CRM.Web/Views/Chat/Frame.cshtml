@@ -1,0 +1,119 @@
+@model InboxSettings?
+@{
+    Layout = null;
+    var key = (string?)ViewBag.Key ?? "";
+    var color = Model?.Color ?? "#3B4FD8";
+}
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@(Model?.ChatTitle ?? "Chat")</title>
+    <style>
+        :root { --c: @color; }
+        * { box-sizing: border-box; }
+        html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 14px; color: #111827; background: #fff; }
+        .wrap { display: flex; flex-direction: column; height: 100%; }
+        header { background: var(--c); color: #fff; padding: 14px 16px; display: flex; align-items: center; gap: 8px; }
+        header b { flex: 1; font-size: 15px; }
+        header button { background: none; border: 0; color: #fff; font-size: 20px; cursor: pointer; line-height: 1; }
+        #log { flex: 1; overflow-y: auto; padding: 12px; background: #f5f6fb; }
+        .m { max-width: 82%; margin: 6px 0; display: flex; flex-direction: column; }
+        .m .b { padding: 8px 12px; border-radius: 14px; white-space: pre-wrap; word-wrap: break-word; }
+        .m .t { font-size: 11px; color: #6b7280; margin-top: 2px; }
+        .in { margin-left: auto; align-items: flex-end; } .in .b { background: var(--c); color: #fff; border-bottom-right-radius: 4px; }
+        .out { align-items: flex-start; } .out .b { background: #fff; border: 1px solid #e5e7eb; border-bottom-left-radius: 4px; }
+        form { padding: 10px; border-top: 1px solid #e5e7eb; display: flex; flex-direction: column; gap: 6px; }
+        input, textarea { width: 100%; border: 1px solid #d1d5db; border-radius: 10px; padding: 8px 10px; font: inherit; }
+        textarea { resize: none; }
+        .row { display: flex; gap: 6px; }
+        button.send { background: var(--c); color: #fff; border: 0; border-radius: 10px; padding: 9px 14px; font-weight: 600; cursor: pointer; }
+        button.send:disabled { opacity: .6; }
+        .err { color: #dc2626; font-size: 12px; min-height: 0; }
+        .hp { position: absolute; left: -9999px; }
+        .off { padding: 24px; text-align: center; color: #6b7280; }
+    </style>
+</head>
+<body>
+@if (Model == null)
+{
+    <div class="off">@T("Khung chat hiện chưa hoạt động.")</div>
+}
+else
+{
+<div class="wrap">
+    <header><b>@Model.ChatTitle</b><button type="button" id="close" aria-label="@T("Đóng")">×</button></header>
+    <div id="log"><div class="m out"><div class="b">@Model.Greeting</div></div></div>
+    <form id="start" autocomplete="on">
+        <input name="name" placeholder="@T("Họ tên *")" maxlength="150" required />
+        <div class="row"><input name="email" type="email" placeholder="@T("Email")" maxlength="150" />
+            @if (Model.AskPhone) { <input name="phone" type="tel" placeholder="@T("Số điện thoại")" maxlength="30" /> }</div>
+        <input class="hp" name="website" tabindex="-1" autocomplete="off" />
+        <textarea name="message" rows="3" placeholder="@T("Nội dung cần hỗ trợ *")" maxlength="2000" required></textarea>
+        <div class="err" id="err1"></div>
+        <button class="send">@T("Bắt đầu trò chuyện")</button>
+    </form>
+    <form id="chat" hidden>
+        <div class="row"><textarea name="message" rows="2" placeholder="@T("Nhập tin nhắn...")" maxlength="2000"></textarea><button class="send">@T("Gửi")</button></div>
+        <div class="err" id="err2"></div>
+    </form>
+</div>
+<script>
+(function () {
+    const K = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(key)), store = 'crmchat:' + K;
+    const log = document.getElementById('log'), start = document.getElementById('start'), chat = document.getElementById('chat');
+    let token = null, last = 0, timer = null;
+    try { token = localStorage.getItem(store); } catch (_) { }
+    document.getElementById('close').addEventListener('click', () => parent.postMessage({ crmChat: 'close' }, '*'));
+    function add(m) {
+        const d = document.createElement('div'); d.className = 'm ' + m.dir;
+        const b = document.createElement('div'); b.className = 'b'; b.textContent = m.body; d.appendChild(b);
+        const t = document.createElement('div'); t.className = 't'; t.textContent = (m.author ? m.author + ' · ' : '') + m.at; d.appendChild(t);
+        log.appendChild(d); log.scrollTop = log.scrollHeight;
+    }
+    async function api(path, body) {
+        const r = await fetch('@Url.Content("~/chat/api/")' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.message || (r.status === 429 ? '@T("Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút.")' : '@T("Không gửi được, vui lòng thử lại.")'));
+        return d;
+    }
+    async function poll() {
+        if (!token) return;
+        try {
+            const r = await fetch('@Url.Content("~/chat/api/poll")?k=' + encodeURIComponent(K) + '&token=' + encodeURIComponent(token) + '&after=' + last);
+            if (r.status === 401) { token = null; try { localStorage.removeItem(store); } catch (_) { } show(); return; }
+            const d = await r.json();
+            (d.messages || []).forEach(m => { add(m); last = Math.max(last, m.id); });
+        } catch (_) { }
+    }
+    function show() {
+        start.hidden = !!token; chat.hidden = !token;
+        clearInterval(timer);
+        if (token) { poll(); timer = setInterval(poll, 4000); }
+    }
+    start.addEventListener('submit', async e => {
+        e.preventDefault();
+        const f = new FormData(start), err = document.getElementById('err1'), btn = start.querySelector('button');
+        err.textContent = ''; btn.disabled = true;
+        try {
+            const d = await api('start', { k: K, name: f.get('name'), email: f.get('email'), phone: f.get('phone'), message: f.get('message'), website: f.get('website') });
+            if (d.token) { token = d.token; try { localStorage.setItem(store, token); } catch (_) { } }
+            show();
+        } catch (x) { err.textContent = x.message; }
+        btn.disabled = false;
+    });
+    chat.addEventListener('submit', async e => {
+        e.preventDefault();
+        const ta = chat.querySelector('textarea'), err = document.getElementById('err2'), text = ta.value.trim();
+        if (!text) return;
+        err.textContent = '';
+        try { await api('send', { k: K, token, message: text }); ta.value = ''; poll(); } catch (x) { err.textContent = x.message; }
+    });
+    chat.querySelector('textarea').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); chat.requestSubmit(); } });
+    show();
+})();
+</script>
+}
+</body>
+</html>

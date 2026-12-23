@@ -114,6 +114,7 @@ builder.Services.AddScoped<CustomerHealthService>();
 builder.Services.AddScoped<LoyaltyService>();
 builder.Services.AddScoped<ScenarioService>();
 builder.Services.AddHttpClient("taxlookup", c => { c.Timeout = TimeSpan.FromSeconds(8); c.DefaultRequestHeaders.UserAgent.ParseAdd("CRM-TaxLookup/1.0"); });
+builder.Services.AddScoped<InboxService>();
 builder.Services.AddScoped<InboundService>();
 builder.Services.AddHostedService<InboundWorker>();
 builder.Services.AddHostedService<AutomationWorker>();
@@ -145,6 +146,9 @@ builder.Services.AddScoped<PaymentPlanService>();
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = 429;
+    // Khung chat website công khai: 30 lượt / phút / IP
+    o.AddPolicy(CRM.Web.Controllers.ChatController.RatePolicy, ctx => System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter("chat:" + ctx.Connection.RemoteIpAddress,
+        _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     o.AddPolicy(CRM.Web.Controllers.Api.ApiBase.RatePolicy, ctx =>
     {
         var key = ApiKeys.FromRequest(ctx.Request);

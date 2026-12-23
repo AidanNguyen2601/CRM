@@ -1,0 +1,194 @@
+@model CRM.Web.Controllers.InboxViewModel
+@{
+    ViewData["Title"] = T("Hộp thư");
+    var c = Model.Selected;
+    var canEdit = ViewBag.CanEdit as bool? ?? false;
+    string ChannelIcon(ChannelType ch) => ch switch { ChannelType.Email => "email", ChannelType.WebChat => "globe", ChannelType.Phone or ChannelType.Sms => "call", _ => "send" };
+    string Who(ChannelIdentity? i) => i == null ? "" : i.DisplayName ?? i.Email ?? i.Phone ?? T("Khách chưa xưng tên");
+    var boxes = new[] { ("open", T("Đang mở")), ("mine", T("Của tôi")), ("unassigned", T("Chưa phân công")), ("closed", T("Đã đóng")), ("all", T("Tất cả")) };
+}
+<div class="toolbar">
+    <ul class="nav nav-pills">
+        @foreach (var (key, label) in boxes)
+        {
+            <li class="nav-item"><a class="nav-link @(Model.Box == key ? "active" : "")" asp-action="Index" asp-route-box="@key" asp-route-channel="@Model.Channel">@label
+                @if (Model.Counts.TryGetValue(key, out var n) && n > 0) { <span class="badge rounded-pill @(Model.Box == key ? "text-bg-light" : "text-bg-secondary")">@n</span> }</a></li>
+        }
+    </ul>
+    <form method="get" class="d-flex gap-2 ms-auto">
+        <input type="hidden" name="box" value="@Model.Box" />
+        <select name="channel" class="form-select form-select-sm" style="width:auto" onchange="this.form.submit()">
+            <option value="">@T("-- Mọi kênh --")</option>
+            @foreach (var ch in Enum.GetValues<ChannelType>()) { <option value="@ch" selected="@(Model.Channel == ch)">@ch.GetDisplayName()</option> }
+        </select>
+        <input name="q" value="@Model.Q" class="form-control form-control-sm" placeholder="@T("Tên, email, SĐT, mã...")" />
+    </form>
+    @if (User.SeesAll()) { <a class="btn btn-sm btn-outline-secondary" asp-action="Settings">@Icon("key") @T("Cài đặt")</a> }
+</div>
+
+<div class="row g-3 inbox">
+    <div class="col-lg-4">
+        <div class="card"><div class="list-group list-group-flush inbox-list">
+            @foreach (var it in Model.Items)
+            {
+                var overdue = it.ResponseOverdue(Model.Now);
+                <a class="list-group-item list-group-item-action @(c?.Id == it.Id ? "active" : "") @(it.HasUnread ? "unread" : "")" asp-action="Index" asp-route-id="@it.Id" asp-route-box="@Model.Box" asp-route-channel="@Model.Channel" asp-route-q="@Model.Q">
+                    <div class="d-flex gap-2 align-items-center">
+                        <span title="@it.Channel.GetDisplayName()">@Icon(ChannelIcon(it.Channel))</span>
+                        <span class="fw-semibold text-truncate flex-grow-1">@Who(it.Identity)</span>
+                        <span class="small text-nowrap opacity-75">@(it.LastMessageAt.Date == Model.Now.Date ? it.LastMessageAt.ToString("HH:mm") : it.LastMessageAt.ToString("dd/MM"))</span>
+                    </div>
+                    <div class="small text-truncate opacity-75">@(it.Customer?.Name ?? it.Subject ?? it.Number)</div>
+                    <div class="d-flex gap-1 mt-1 flex-wrap">
+                        <span class="badge text-bg-light border">@it.Status.GetDisplayName()</span>
+                        @if (it.AssignedTo != null) { <span class="badge text-bg-light border">@it.AssignedTo.FullName</span> }
+                        @if (overdue) { <span class="badge bg-danger">@T("Quá hạn phản hồi")</span> }
+                        @if (it.HasUnread) { <span class="badge bg-primary">@T("Mới")</span> }
+                    </div>
+                </a>
+            }
+            @if (!Model.Items.Any()) { <div class="p-4 text-center text-muted small">@T("Không có cuộc trò chuyện.")</div> }
+        </div></div>
+    </div>
+
+    <div class="col-lg-8">
+        @if (c == null)
+        {
+            <div class="card"><div class="card-body text-center text-muted p-5">
+                @Icon("email") <div class="mt-2">@T("Chọn một cuộc trò chuyện ở bên trái.")</div>
+                <div class="small mt-2">@T("Hộp thư gom tin nhắn của khách từ chat website và email (khi bật trong Cài đặt). Người gửi được nhận diện theo email / số điện thoại và gom về cùng khách hàng trên mọi kênh.")</div>
+            </div></div>
+        }
+        else
+        {
+            <div class="card mb-3"><div class="card-body">
+                <div class="d-flex flex-wrap gap-2 align-items-start">
+                    <div class="flex-grow-1">
+                        <h5 class="mb-1">@Icon(ChannelIcon(c.Channel)) @Who(c.Identity) <span class="small text-muted fw-normal">· @c.Number · @c.Channel.GetDisplayName()</span></h5>
+                        <div class="small text-muted d-flex flex-wrap gap-3">
+                            @if (!string.IsNullOrEmpty(c.Identity!.Email)) { <span>@Icon("email") @(Mask.Masked ? PrivacyMask.MaskEmail(c.Identity.Email) : c.Identity.Email)</span> }
+                            @if (!string.IsNullOrEmpty(c.Identity.Phone)) { <span>@Icon("call") @(Mask.Masked ? PrivacyMask.MaskPhone(c.Identity.Phone) : c.Identity.Phone)</span> }
+                            @if (!string.IsNullOrEmpty(c.Subject)) { <span>@c.Subject</span> }
+                            @if (c.FirstResponseDueAt.HasValue && c.FirstRespondedAt == null) { <span class="@(c.ResponseOverdue(Model.Now) ? "text-danger" : "")">@Icon("clock") @T("Hạn phản hồi {0}", c.FirstResponseDueAt.Value.ToDateTime())</span> }
+                        </div>
+                        <div class="small mt-2">
+                            @if (Model.LinkedName != null)
+                            {
+                                <span>@Icon("customer") <a href="@Model.LinkedUrl">@Model.LinkedName</a></span>
+                                @if (canEdit) { <form asp-action="Unlink" asp-route-id="@c.Id" method="post" class="d-inline"><input type="hidden" name="box" value="@Model.Box" /><button class="btn btn-link btn-sm p-0 ms-2">@T("Bỏ gắn")</button></form> }
+                            }
+                            else { <span class="text-warning">@Icon("alert") @T("Chưa nhận diện được người gửi trong CRM")</span> }
+                            @if (c.Ticket != null) { <span class="ms-3">@Icon("support") <a asp-controller="Tickets" asp-action="Details" asp-route-id="@c.TicketId">@c.Ticket.Number</a></span> }
+                        </div>
+                        @if (Model.OtherIdentities.Any())
+                        {
+                            <div class="small mt-1 text-muted">@T("Kênh khác của người này:")
+                                @foreach (var oi in Model.OtherIdentities) { <span class="badge text-bg-light border">@Icon(ChannelIcon(oi.Channel)) @oi.Channel.GetDisplayName()@(oi.Email != null ? ": " + (Mask.Masked ? PrivacyMask.MaskEmail(oi.Email) : oi.Email) : "")</span> }
+                            </div>
+                        }
+                    </div>
+                    @if (canEdit)
+                    {
+                        <div class="d-flex flex-column gap-2" style="min-width:220px">
+                            <form asp-action="Assign" asp-route-id="@c.Id" method="post" class="d-flex gap-1"><input type="hidden" name="box" value="@Model.Box" />
+                                <select name="ownerId" class="form-select form-select-sm" asp-items="ViewBag.Users"><option value="">@T("-- Chưa phân công --")</option></select>
+                                <button class="btn btn-sm btn-outline-secondary">@T("Giao")</button></form>
+                            <form asp-action="SetStatus" asp-route-id="@c.Id" method="post" class="d-flex gap-1"><input type="hidden" name="box" value="@Model.Box" />
+                                <select name="status" class="form-select form-select-sm">
+                                    @foreach (var st in Enum.GetValues<ConversationStatus>().Where(s => s != ConversationStatus.New)) { <option value="@st" selected="@(c.Status == st)">@st.GetDisplayName()</option> }
+                                </select>
+                                <button class="btn btn-sm btn-outline-secondary">@T("Đổi")</button></form>
+                        </div>
+                    }
+                </div>
+                @if (canEdit)
+                {
+                    <div class="d-flex flex-wrap gap-2 mt-2">
+                        @if (Model.LinkedName == null)
+                        {
+                            <div class="position-relative" style="min-width:260px">
+                                <input id="linkSearch" class="form-control form-control-sm" placeholder="@T("Gắn với khách hàng / liên hệ / lead...")" autocomplete="off" />
+                                <div id="linkResults" class="list-group position-absolute w-100 shadow-sm" style="z-index:10"></div>
+                            </div>
+                            @if (ViewBag.CanLead == true) { <form asp-action="CreateLead" asp-route-id="@c.Id" method="post"><input type="hidden" name="box" value="@Model.Box" /><button class="btn btn-sm btn-outline-primary">@Icon("lead") @T("Tạo lead")</button></form> }
+                        }
+                        @if (ViewBag.CanTicket == true && c.TicketId == null) { <form asp-action="CreateTicket" asp-route-id="@c.Id" method="post"><input type="hidden" name="box" value="@Model.Box" /><button class="btn btn-sm btn-outline-primary">@Icon("support") @T("Tạo phiếu hỗ trợ")</button></form> }
+                    </div>
+                    <form asp-action="Link" asp-route-id="@c.Id" method="post" id="linkForm" class="d-none"><input type="hidden" name="box" value="@Model.Box" /><input type="hidden" name="kind" /><input type="hidden" name="targetId" /></form>
+                }
+            </div></div>
+
+            <div class="card"><div class="card-body inbox-thread" id="thread">
+                @foreach (var m in Model.Messages)
+                {
+                    if (m.Direction == MessageDirection.System)
+                    {
+                        <div class="msg-system">@m.Body · @m.CreatedAt.ToDateTime()</div>
+                        continue;
+                    }
+                    var css = m.Direction switch { MessageDirection.Inbound => "in", MessageDirection.Note => "note", _ => "out" };
+                    <div class="msg @css">
+                        <div class="bubble">@m.Body</div>
+                        <div class="meta">@(m.Direction == MessageDirection.Inbound ? m.AuthorName ?? Who(c.Identity) : m.Author?.FullName) · @m.CreatedAt.ToDateTime()@(m.Direction == MessageDirection.Note ? " · " + T("ghi chú nội bộ") : "")@(m.EmailMessageId.HasValue ? " · " + T("đã gửi qua email") : "")</div>
+                    </div>
+                }
+            </div>
+            @if (canEdit)
+            {
+                <div class="card-footer bg-white">
+                    <form asp-action="Reply" asp-route-id="@c.Id" method="post">
+                        <input type="hidden" name="box" value="@Model.Box" />
+                        <textarea name="body" id="replyBody" class="form-control mb-2" rows="3" maxlength="4000" placeholder="@(c.Channel == ChannelType.Email ? T("Trả lời qua email...") : T("Nhập tin nhắn trả lời..."))"></textarea>
+                        <div class="d-flex gap-2 align-items-center">
+                            <div class="form-check"><input class="form-check-input" type="checkbox" name="note" value="true" id="isNote" /><label class="form-check-label small" for="isNote">@T("Ghi chú nội bộ (khách không thấy)")</label></div>
+                            <button class="btn btn-primary ms-auto">@Icon("send") @T("Gửi")</button>
+                        </div>
+                    </form>
+                </div>
+            }
+            </div>
+        }
+    </div>
+</div>
+@section Scripts {
+<script>
+(function () {
+    const th = document.getElementById('thread'); if (th) th.scrollTop = th.scrollHeight;
+    // Tự tải lại khi có tin mới (không tải lại khi đang gõ trả lời)
+    const id = @(c?.Id.ToString() ?? "null");
+    let stamp = null;
+    async function poll() {
+        try {
+            const r = await fetch('@Url.Action("Poll")' + (id ? '?id=' + id : ''), { headers: { 'Accept': 'application/json' } });
+            if (!r.ok) return;
+            const d = await r.json();
+            const typing = (document.getElementById('replyBody')?.value || '').trim().length > 0;
+            if (stamp !== null && d.stamp !== stamp && !typing) location.reload();
+            stamp = d.stamp;
+        } catch (_) { }
+    }
+    poll(); setInterval(poll, 10000);
+    // Tìm khách hàng / liên hệ / lead để gắn người gửi
+    const box = document.getElementById('linkSearch'), out = document.getElementById('linkResults'), form = document.getElementById('linkForm');
+    if (!box) return;
+    const kinds = { contact: '@T("Liên hệ")', customer: '@T("Khách hàng")', lead: 'Lead' };
+    let t;
+    box.addEventListener('input', () => {
+        clearTimeout(t);
+        t = setTimeout(async () => {
+            out.innerHTML = '';
+            if (box.value.trim().length < 2) return;
+            const r = await fetch('@Url.Action("LinkSearch")?q=' + encodeURIComponent(box.value.trim()));
+            const list = await r.json();
+            list.forEach(x => {
+                const b = document.createElement('button');
+                b.type = 'button'; b.className = 'list-group-item list-group-item-action small';
+                b.textContent = kinds[x.kind] + ': ' + x.name + (x.sub ? ' – ' + x.sub : '');
+                b.addEventListener('click', () => { form.kind.value = x.kind; form.targetId.value = x.id; form.submit(); });
+                out.appendChild(b);
+            });
+        }, 250);
+    });
+})();
+</script>
+}

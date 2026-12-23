@@ -26,6 +26,7 @@ Hệ thống quản lý quan hệ khách hàng (CRM) cơ bản cho đội kinh d
 | Hỗ trợ & SLA | Phiếu hỗ trợ (điện thoại, email, cổng khách hàng), chính sách SLA theo giờ làm việc, kho kiến thức, khảo sát NPS, điểm sức khoẻ khách hàng |
 | Tiếp thị nâng cao | Form thu lead website (UTM, đồng ý xử lý dữ liệu), chấm điểm và tự phân bổ lead, **hành trình tự động** nhiều bước (email → chờ → điều kiện → giao việc) có theo dõi mở / bấm; dự báo doanh số theo nhóm |
 | Khách hàng thân thiết | Tích điểm theo phiếu thu, hạng thành viên, hết hạn điểm, đổi / điều chỉnh điểm, báo cáo theo hạng |
+| **Hộp thư hợp nhất** | `/Inbox`: chat website (đoạn mã nhúng) và email trong một hộp thư; tự nhận diện người gửi theo email / SĐT và gom về cùng khách hàng trên mọi kênh; trả lời đúng kênh, ghi chú nội bộ, phân công, hạn phản hồi, tạo lead / phiếu; lịch sử trao đổi trên khách hàng 360° |
 | Bản đồ quan hệ & bán thêm | Sơ đồ tổ chức người liên hệ, hội đồng mua hàng của cơ hội và điểm độ phủ; gợi ý bán thêm / bán chéo và khách quá chu kỳ mua lại |
 | Báo cáo | Hơn 25 báo cáo chuẩn (biểu đồ cột / đường / tròn, drill-down), trình dựng báo cáo không cần SQL, gửi báo cáo định kỳ qua email, phân quyền báo cáo theo vùng dữ liệu |
 | Tích hợp | REST API `/api/v1` bằng khóa API (quyền + vùng dữ liệu của người dùng gắn khóa, giới hạn 120 lượt/phút) và webhook 17 sự kiện ký HMAC, tự gửi lại khi lỗi |

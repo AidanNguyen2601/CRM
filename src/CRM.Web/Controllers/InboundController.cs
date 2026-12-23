@@ -40,7 +40,7 @@ public class InboundController : CrmControllerBase
         var mail = HttpContext.RequestServices.GetRequiredService<EmailService>();
         cur.Pop3Enabled = model.Pop3Enabled; cur.Host = model.Host?.Trim() ?? ""; cur.Port = model.Port is > 0 and < 65536 ? model.Port : 995;
         cur.UseSsl = model.UseSsl; cur.Username = model.Username?.Trim(); cur.DeleteAfterRead = model.DeleteAfterRead;
-        cur.AutoReply = model.AutoReply; cur.DefaultPriority = model.DefaultPriority;
+        cur.AutoReply = model.AutoReply; cur.DefaultPriority = model.DefaultPriority; cur.ToInbox = model.ToInbox;
         if (clearPassword) cur.PasswordProtected = null; else if (!string.IsNullOrEmpty(password)) cur.PasswordProtected = mail.Protect(password);
         if (regenerate) cur.WebhookToken = SecurityText.NewToken()[..24];
         await _settings.SaveAsync(InboundSettings.Key, cur);

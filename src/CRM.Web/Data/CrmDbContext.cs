@@ -76,6 +76,9 @@ public class CrmDbContext : DbContext
     public DbSet<DataSubjectRequest> DataSubjectRequests => Set<DataSubjectRequest>();
     public DbSet<OpportunityContact> OpportunityContacts => Set<OpportunityContact>();
     public DbSet<Journey> Journeys => Set<Journey>();
+    public DbSet<ChannelIdentity> ChannelIdentities => Set<ChannelIdentity>();
+    public DbSet<Conversation> Conversations => Set<Conversation>();
+    public DbSet<ConversationMessage> ConversationMessages => Set<ConversationMessage>();
     public DbSet<JourneyStep> JourneySteps => Set<JourneyStep>();
     public DbSet<JourneyEnrollment> JourneyEnrollments => Set<JourneyEnrollment>();
     public DbSet<JourneyLog> JourneyLogs => Set<JourneyLog>();
@@ -236,6 +239,22 @@ public class CrmDbContext : DbContext
         modelBuilder.Entity<PaymentScheduleItem>().HasIndex(x => new { x.PlanId, x.Seq }).IsUnique();
         modelBuilder.Entity<PaymentScheduleItem>().HasIndex(x => x.ContractId);
         modelBuilder.Entity<PaymentScheduleItem>().HasIndex(x => x.InvoiceId);
+
+        // ---- Hộp thư hợp nhất & định danh xuyên kênh ----
+        modelBuilder.Entity<ChannelIdentity>().HasIndex(x => new { x.Channel, x.ExternalId }).IsUnique();
+        modelBuilder.Entity<ChannelIdentity>().HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId);
+        modelBuilder.Entity<ChannelIdentity>().HasOne(x => x.Contact).WithMany().HasForeignKey(x => x.ContactId);
+        modelBuilder.Entity<ChannelIdentity>().HasOne(x => x.Lead).WithMany().HasForeignKey(x => x.LeadId);
+        modelBuilder.Entity<Conversation>().HasIndex(x => x.Number).IsUnique();
+        modelBuilder.Entity<Conversation>().HasIndex(x => new { x.Status, x.LastMessageAt });
+        modelBuilder.Entity<Conversation>().HasOne(x => x.Identity).WithMany().HasForeignKey(x => x.IdentityId);
+        modelBuilder.Entity<Conversation>().HasOne(x => x.AssignedTo).WithMany().HasForeignKey(x => x.AssignedToId);
+        modelBuilder.Entity<Conversation>().HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId);
+        modelBuilder.Entity<Conversation>().HasOne(x => x.Contact).WithMany().HasForeignKey(x => x.ContactId);
+        modelBuilder.Entity<Conversation>().HasOne(x => x.Lead).WithMany().HasForeignKey(x => x.LeadId);
+        modelBuilder.Entity<Conversation>().HasOne(x => x.Ticket).WithMany().HasForeignKey(x => x.TicketId);
+        modelBuilder.Entity<ConversationMessage>().HasOne(x => x.Conversation).WithMany(c => c.Messages).HasForeignKey(x => x.ConversationId);
+        modelBuilder.Entity<ConversationMessage>().HasOne(x => x.Author).WithMany().HasForeignKey(x => x.AuthorId);
 
         // ---- Kế hoạch bán hàng ----
         modelBuilder.Entity<SalesPlan>().HasIndex(x => x.Number).IsUnique();
