@@ -289,7 +289,7 @@ public class ImportService
             case nameof(Customer):
                 if (!string.IsNullOrEmpty(S("Code"))) yield return "code:" + Norm(S("Code"));
                 if (Digits(S("TaxCode")).Length >= 10) yield return "tax:" + Digits(S("TaxCode"));
-                if (!string.IsNullOrWhiteSpace(S("IdNumber"))) yield return "id:" + Norm(S("IdNumber"));
+                if (CustomerUi.NormalizeIdNumber(S("IdNumber")) is { } idKey) yield return "id:" + idKey;
                 if (!string.IsNullOrEmpty(S("Email"))) yield return "email:" + EmailKey(S("Email"));
                 if (PhoneKey(S("Phone")).Length > 0) yield return "phone:" + PhoneKey(S("Phone"));
                 break;
@@ -316,7 +316,7 @@ public class ImportService
                     var t = c.Code + " – " + c.Name;
                     Put("code:" + Norm(c.Code), c.Id, t);
                     if (Digits(c.TaxCode).Length >= 10) Put("tax:" + Digits(c.TaxCode), c.Id, t);
-                    if (!string.IsNullOrWhiteSpace(c.IdNumber)) Put("id:" + Norm(c.IdNumber), c.Id, t);
+                    if (CustomerUi.NormalizeIdNumber(c.IdNumber) is { } idKey) Put("id:" + idKey, c.Id, t);
                     Put("email:" + EmailKey(c.Email), c.Id, t);
                     if (PhoneKey(c.Phone).Length > 0) Put("phone:" + PhoneKey(c.Phone), c.Id, t);
                 }
@@ -401,7 +401,7 @@ public class ImportService
                 // Có giới tính / ngày sinh / CCCD mà không ghi loại hình → khách hàng cá nhân
                 if (!row.Values.ContainsKey("Kind") && (row.Values.ContainsKey("Gender") || row.Values.ContainsKey("BirthDate") || row.Values.ContainsKey("IdNumber")) && row.Action == "Create")
                     cu.Kind = CustomerKind.Individual;
-                if (cu.IsIndividual) { cu.Industry = null; cu.EmployeeCount = null; if (cu.IdNumber != null) cu.IdNumber = new string(cu.IdNumber.Where(ch => !char.IsWhiteSpace(ch) && ch != '.').ToArray()).ToUpperInvariant(); }
+                if (cu.IsIndividual) { cu.Industry = null; cu.EmployeeCount = null; cu.IdNumber = CustomerUi.NormalizeIdNumber(cu.IdNumber); }
                 else { cu.Gender = null; cu.BirthDate = null; cu.IdNumber = null; }
                 if (row.Action == "Update") cu.UpdatedAt = DateTime.Now;
             }

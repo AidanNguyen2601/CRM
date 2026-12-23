@@ -193,7 +193,7 @@ public class CustomersApiController : ApiBase
         if (TryEnum<CustomerKind>(m.Kind, out var k)) c.Kind = k;
         if (TryEnum<Gender>(m.Gender, out var g)) c.Gender = g;
         if (m.BirthDate.HasValue) c.BirthDate = m.BirthDate.Value.Date;
-        if (m.IdNumber != null) c.IdNumber = string.IsNullOrWhiteSpace(m.IdNumber) ? null : new string(m.IdNumber.Where(ch => !char.IsWhiteSpace(ch) && ch != '.').ToArray()).ToUpperInvariant();
+        if (m.IdNumber != null) c.IdNumber = CustomerUi.NormalizeIdNumber(m.IdNumber);
         if (c.IsIndividual) { c.Industry = null; c.EmployeeCount = null; }
         else { c.Gender = null; c.BirthDate = null; c.IdNumber = null; }
     }

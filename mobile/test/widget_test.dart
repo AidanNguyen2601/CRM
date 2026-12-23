@@ -22,4 +22,13 @@ void main() {
     expect(personLine({'birthDate': b.toIso8601String()}), startsWith('30 tuổi'));
     expect(personLine({}), '');
   });
+  testWidgets('CCCD bị che có nút Hiện, không che thì không có', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: Column(children: [
+      ContactLine(value: '••••••555', type: 'Customer', id: 1, kind: ContactKind.idCard),
+      ContactLine(value: '079192000555', type: 'Customer', id: 1, kind: ContactKind.idCard),
+    ]))));
+    expect(find.text('CCCD: ••••••555'), findsOneWidget);
+    expect(find.text('CCCD: 079192000555'), findsOneWidget);
+    expect(find.text('Hiện'), findsOneWidget);
+  });
 }

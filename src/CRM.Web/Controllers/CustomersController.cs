@@ -140,7 +140,7 @@ public class CustomersController : CrmControllerBase
         if (m.IsIndividual)
         {
             m.Industry = null; m.EmployeeCount = null;
-            m.IdNumber = string.IsNullOrWhiteSpace(m.IdNumber) ? null : new string(m.IdNumber.Where(ch => !char.IsWhiteSpace(ch) && ch != '.').ToArray()).ToUpperInvariant();
+            m.IdNumber = CustomerUi.NormalizeIdNumber(m.IdNumber);
             if (m.BirthDate.HasValue)
             {
                 m.BirthDate = m.BirthDate.Value.Date;
