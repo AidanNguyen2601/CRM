@@ -1,0 +1,85 @@
+@model CRM.Web.Controllers.RfmViewModel
+@{
+    ViewData["Title"] = T("Phân khúc khách hàng RFM");
+    var order = Enum.GetValues<RfmSegment>();
+    var totalM = Model.Summary.Values.Sum(v => v.Monetary);
+}
+<div class="toolbar">
+    <div class="small text-muted">
+        @T("Theo hoá đơn đã phát hành: R = lần mua gần nhất, F = số lần mua, M = tổng giá trị trong {0} tháng gần nhất. Mỗi chỉ số chấm 1–5 (5 là tốt nhất).", Model.WindowMonths)
+        @if (Model.UpdatedAt.HasValue) { <span> · @T("Lưu lên khách hàng lúc {0} (tự tính lại mỗi giờ)", Model.UpdatedAt.Value.ToDateTime())</span> }
+    </div>
+    @if (User.SeesAll())
+    {
+        <form asp-action="Recalculate" method="post" class="d-flex gap-2 ms-auto align-items-center">
+            <label class="small text-nowrap" for="wm">@T("Kỳ tính (tháng)")</label>
+            <input id="wm" name="windowMonths" type="number" min="1" max="120" value="@Model.WindowMonths" class="form-control form-control-sm" style="width:80px" />
+            <button class="btn btn-sm btn-outline-primary">@T("Tính lại ngay")</button>
+        </form>
+    }
+</div>
+
+@if (Model.Total == 0)
+{
+    <div class="card"><div class="card-body text-muted">@T("Chưa có khách hàng nào có hoá đơn đã phát hành để phân khúc.")</div></div>
+}
+else
+{
+    <div class="row g-3 mb-3">
+        @foreach (var seg in order)
+        {
+            var has = Model.Summary.TryGetValue(seg, out var v);
+            <div class="col-sm-6 col-xl-3">
+                <a class="card h-100 text-decoration-none rfm-card @(Model.Selected == seg ? "border-" + RfmService.Css(seg) + " border-2" : "")" asp-action="Index" asp-route-segment="@seg">
+                    <div class="card-body">
+                        <div class="d-flex align-items-center gap-2 mb-1">
+                            <span class="badge text-bg-@RfmService.Css(seg)">@seg.GetDisplayName()</span>
+                            <span class="ms-auto fs-5 fw-bold text-body">@(has ? v.Count : 0)</span>
+                        </div>
+                        @if (has)
+                        {
+                            <div class="small text-body">@T("Doanh thu {0} ({1}%)", v.Monetary.ToShortMoney(), totalM == 0 ? 0 : Math.Round(v.Monetary * 100 / totalM))</div>
+                            <div class="small text-muted">@T("Mua gần nhất trung bình {0} ngày trước", v.AvgRecency)</div>
+                        }
+                        <div class="small text-muted mt-2">@RfmService.Advice(seg)</div>
+                    </div>
+                </a>
+            </div>
+        }
+    </div>
+
+    @if (Model.Selected is RfmSegment sel)
+    {
+        <div class="card">
+            <div class="card-header d-flex flex-wrap gap-2 align-items-center">
+                <span class="badge text-bg-@RfmService.Css(sel)">@sel.GetDisplayName()</span>
+                <span class="small text-muted">@T("{0} khách hàng", Model.Customers.Count)</span>
+                <div class="ms-auto d-flex gap-2">
+                    <a class="btn btn-sm btn-outline-secondary" asp-controller="Customers" asp-action="Index" asp-route-Rfm="@sel">@T("Xem trong danh sách khách hàng")</a>
+                    @if (Perms.CanController(User, "Journeys")) { <a class="btn btn-sm btn-outline-primary" asp-controller="Journeys" asp-action="Create" asp-route-template="rfm" asp-route-rfm="@sel">@Icon("send") @T("Tạo hành trình cho nhóm này")</a> }
+                    @if (Perms.CanController(User, "Campaigns")) { <a class="btn btn-sm btn-outline-primary" asp-controller="Campaigns" asp-action="Index">@Icon("campaign") @T("Chiến dịch (lọc theo RFM khi thêm đối tượng)")</a> }
+                </div>
+            </div>
+            <div class="card-body p-0"><div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead><tr><th>@T("Khách hàng")</th><th class="text-center">RFM</th><th class="text-end">@T("Lần mua gần nhất")</th><th class="text-end">@T("Số lần mua")</th><th class="money">@T("Giá trị trong kỳ")</th><th>@T("Phụ trách")</th></tr></thead>
+                    <tbody>
+                        @foreach (var (c, r) in Model.Customers)
+                        {
+                            <tr>
+                                <td><a asp-controller="Customers" asp-action="Details" asp-route-id="@c.Id" class="fw-semibold">@c.Name</a> <span class="small text-muted">@c.Code</span>
+                                    @if (c.IsIndividual) { <span class="badge text-bg-light border">@T("Cá nhân")</span> }</td>
+                                <td class="text-center"><span class="font-monospace" title="R @r.R · F @r.F · M @r.M">@r.Score</span></td>
+                                <td class="text-end">@(r.RecencyDays == 0 ? T("Hôm nay") : T("{0} ngày trước", r.RecencyDays))</td>
+                                <td class="text-end">@r.Frequency</td>
+                                <td class="money">@r.Monetary.ToMoney()</td>
+                                <td>@c.Owner?.FullName</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div></div>
+        </div>
+    }
+    else { <div class="text-muted small">@T("Bấm một nhóm để xem danh sách khách hàng.")</div> }
+}

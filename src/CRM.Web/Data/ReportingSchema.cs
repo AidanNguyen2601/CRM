@@ -105,6 +105,7 @@ public static class ReportingSchema
                ISNULL((SELECT SUM(o.Amount) FROM dbo.Opportunities o WHERE o.CustomerId = c.Id AND o.Stage = 100), 0) AS WonRevenue,
                ISNULL((SELECT SUM(o.Amount) FROM dbo.Opportunities o WHERE o.CustomerId = c.Id AND o.Stage NOT IN (0, 100)), 0) AS OpenPipeline,
                ISNULL((SELECT SUM(i.Total - i.PaidAmount) FROM dbo.Invoices i WHERE i.CustomerId = c.Id AND i.Status IN (2, 3)), 0) AS Outstanding,
+               CASE c.RfmSegment WHEN 1 THEN N'Khách VIP' WHEN 2 THEN N'Trung thành' WHEN 3 THEN N'Tiềm năng trung thành' WHEN 4 THEN N'Khách mới' WHEN 5 THEN N'Cần chú ý' WHEN 6 THEN N'Có nguy cơ rời bỏ' WHEN 7 THEN N'Không thể để mất' WHEN 8 THEN N'Ngủ đông' END AS RfmName, c.RfmScore,
                c.HealthScore, CASE WHEN c.HealthScore IS NULL THEN NULL WHEN c.HealthScore >= 70 THEN N'Tốt' WHEN c.HealthScore >= 40 THEN N'Cần chú ý' ELSE N'Rủi ro' END AS HealthName,
                c.OwnerId, u.FullName AS OwnerName, c.CreatedAt,
                c.BranchId, br.Code AS BranchCode, br.Name AS BranchName

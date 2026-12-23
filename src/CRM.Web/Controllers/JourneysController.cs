@@ -30,7 +30,7 @@ public class JourneysController : CrmControllerBase
         return View(journeys);
     }
 
-    public async Task<IActionResult> Create(string? template)
+    public async Task<IActionResult> Create(string? template, RfmSegment? rfm)
     {
         var j = new Journey { Status = JourneyStatus.Draft };
         var steps = new List<JourneyStep>();
@@ -70,6 +70,25 @@ public class JourneysController : CrmControllerBase
                 steps.Add(new() { Type = JourneyStepType.SendEmail, Subject = ("Chúc mừng sinh nhật {{Ten}}!"), Body = ("Chào {{Ten}},\n\nNhân dịp sinh nhật lần thứ {{Tuoi}}, chúng tôi xin gửi lời chúc sức khoẻ, hạnh phúc và thành công.\n\nQuà tặng: 200 điểm thưởng đã được cộng vào tài khoản. Hiện Quý khách có {{DiemThuong}} điểm (hạng {{HangThanhVien}}) để dùng cho lần mua tiếp theo.\n\nTrân trọng,\n{{NhanVien}}") });
                 steps.Add(new() { Type = JourneyStepType.CreateTask, TaskTitle = ("Gọi chúc mừng sinh nhật {{Ten}}"), TaskDueDays = 0 });
                 break;
+            case "rfm" when rfm.HasValue:
+            {
+                // Hành trình cho một nhóm RFM: đối tượng là người liên hệ chính của khách hàng thuộc nhóm
+                var r = rfm.Value;
+                j.Name = I18n.T("Chăm sóc nhóm {0}", r.GetDisplayName()); j.Entry = JourneyEntry.Segment; j.AllowReentry = true; j.ReentryDays = 90;
+                j.Description = RfmService.Advice(r);
+                j.SegmentJson = System.Text.Json.JsonSerializer.Serialize(new JourneySegment { Subject = nameof(Customer), RfmSegment = r });
+                var (subject, body, task) = r switch
+                {
+                    RfmSegment.Champions or RfmSegment.Loyal => ("Cảm ơn {{Ten}} đã luôn đồng hành", "Kính gửi {{Ten}},\n\nCảm ơn Quý khách đã tin dùng sản phẩm của chúng tôi. Quý khách đang có {{DiemThuong}} điểm thưởng (hạng {{HangThanhVien}}). Chúng tôi có ưu đãi riêng dành cho khách hàng thân thiết – {{NhanVien}} sẽ liên hệ để giới thiệu.\n\nTrân trọng.", "Gọi tri ân, giới thiệu ưu đãi khách thân thiết: {{KhachHang}}"),
+                    RfmSegment.AtRisk or RfmSegment.CantLose => ("{{KhachHang}} – chúng tôi nhớ Quý khách", "Kính gửi {{Ten}},\n\nĐã lâu chúng tôi chưa có dịp phục vụ Quý khách. Quý khách có cần hỗ trợ gì không? Ưu đãi dành riêng cho lần mua tiếp theo đang chờ Quý khách.\n\nTrân trọng,\n{{NhanVien}}", "Gọi hỏi thăm khách lâu không mua, tìm hiểu lý do: {{KhachHang}}"),
+                    RfmSegment.New => ("Chào mừng {{Ten}}", "Kính gửi {{Ten}},\n\nCảm ơn Quý khách đã mua hàng lần đầu. {{NhanVien}} luôn sẵn sàng hỗ trợ Quý khách trong quá trình sử dụng.\n\nTrân trọng.", "Gọi chăm sóc sau lần mua đầu: {{KhachHang}}"),
+                    _ => ("{{KhachHang}} – ưu đãi dành cho Quý khách", "Kính gửi {{Ten}},\n\nChúng tôi gửi tới Quý khách ưu đãi có thời hạn cho lần mua tiếp theo. Vui lòng phản hồi email này hoặc liên hệ {{NhanVien}}.\n\nTrân trọng.", "Liên hệ chăm sóc: {{KhachHang}}")
+                };
+                steps.Add(new() { Type = JourneyStepType.SendEmail, Subject = subject, Body = body });
+                steps.Add(new() { Type = JourneyStepType.Wait, WaitDays = 3 });
+                steps.Add(new() { Type = JourneyStepType.CreateTask, TaskTitle = task, TaskDueDays = 1 });
+                break;
+            }
             case "winback":
                 j.Name = I18n.T("Kéo khách quay lại mua"); j.Entry = JourneyEntry.NoPurchase; j.EntryDays = 180; j.AllowReentry = true; j.ReentryDays = 180;
                 steps.Add(new() { Type = JourneyStepType.SendEmail, Subject = ("{{KhachHang}} – ưu đãi dành riêng cho Quý khách"), Body = ("Kính gửi {{Ten}},\n\nĐã lâu chúng tôi chưa có dịp phục vụ Quý khách. Quý khách đang có {{DiemThuong}} điểm thưởng (hạng {{HangThanhVien}}) có thể dùng cho đơn hàng tiếp theo.\n\nTrân trọng.") });

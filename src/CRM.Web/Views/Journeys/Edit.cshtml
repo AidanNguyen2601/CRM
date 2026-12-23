@@ -47,6 +47,9 @@
                                 <option value="Contact" selected="@(seg.Subject == "Contact")">@T("Người liên hệ của khách hàng")</option>
                                 <option value="Customer" selected="@(seg.Subject == "Customer")">@T("Khách hàng (email công ty)")</option>
                                 <option value="Lead" selected="@(seg.Subject == "Lead")">@T("Lead")</option></select></div>
+                        <div class="col-6" data-seg="Contact,Customer"><label class="form-label small mb-1">@T("Phân khúc RFM")</label>
+                            <select name="Seg.RfmSegment" class="form-select form-select-sm"><option value="">@T("-- Tất cả --")</option>
+                                @foreach (var rs in Enum.GetValues<RfmSegment>()) { <option value="@rs" selected="@(seg.RfmSegment == rs)">@rs.GetDisplayName()</option> }</select></div>
                         <div class="col-6" data-seg="Contact,Customer"><label class="form-label small mb-1">@T("Phân loại khách")</label>
                             <select name="Seg.CustomerType" class="form-select form-select-sm"><option value="">@T("-- Tất cả --")</option>
                                 @foreach (var t in Enum.GetValues<CustomerType>()) { <option value="@t" selected="@(seg.CustomerType == t)">@t.GetDisplayName()</option> }</select></div>

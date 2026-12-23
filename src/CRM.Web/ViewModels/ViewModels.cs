@@ -88,6 +88,7 @@ public class CustomerFilter : ListFilter
 {
     public CustomerType? Type { get; set; }
     public CustomerKind? Kind { get; set; }
+    public RfmSegment? Rfm { get; set; }
     /// <summary>Sinh nhật trong N ngày tới (7 / 30) – khách hàng cá nhân</summary>
     public int? Birthday { get; set; }
     /// <summary>good / warn / risk – lọc theo điểm sức khoẻ đã tính</summary>
@@ -544,6 +545,7 @@ public class CampaignSegmentViewModel
 
     // Khách hàng
     public CustomerType? CustomerType { get; set; }
+    public RfmSegment? RfmSegment { get; set; }
     public string? Industry { get; set; }
     public string? City { get; set; }
     /// <summary>true: mọi người liên hệ; false: chỉ liên hệ chính (không có liên hệ → dùng thông tin khách hàng)</summary>

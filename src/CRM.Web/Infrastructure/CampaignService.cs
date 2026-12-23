@@ -135,6 +135,7 @@ public class CampaignService
         var cq = _db.Customers.VisibleTo(user).AsNoTracking();
         if (vm.CustomerType.HasValue) cq = cq.Where(c => c.Type == vm.CustomerType);
         else cq = cq.Where(c => c.Type != CustomerType.Inactive);
+        if (vm.RfmSegment.HasValue) cq = cq.Where(c => c.RfmSegment == vm.RfmSegment);
         if (!string.IsNullOrWhiteSpace(vm.Industry)) cq = cq.Where(c => c.Industry == vm.Industry);
         if (!string.IsNullOrWhiteSpace(vm.City)) cq = cq.Where(c => c.City == vm.City);
         if (vm.OwnerId.HasValue && user.SeesAll()) cq = cq.Where(c => c.OwnerId == vm.OwnerId);

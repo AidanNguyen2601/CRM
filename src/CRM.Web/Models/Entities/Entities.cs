@@ -181,6 +181,11 @@ public class Customer : IOwned, IBranchScoped
     public DateTime? AnonymizedAt { get; set; }
     public int? LoyaltyTierId { get; set; }
 
+    /// <summary>Phân khúc RFM (tự tính hằng giờ từ hoá đơn); điểm R-F-M dạng "545"</summary>
+    [Display(Name = "Phân khúc RFM")] public RfmSegment? RfmSegment { get; set; }
+    [StringLength(3)] public string? RfmScore { get; set; }
+    public DateTime? RfmUpdatedAt { get; set; }
+
     /// <summary>Chính sách SLA riêng của khách hàng (vd. khách VIP); trống = chính sách mặc định</summary>
     [Display(Name = "Chính sách SLA")]
     public int? SlaPolicyId { get; set; }

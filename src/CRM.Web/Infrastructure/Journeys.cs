@@ -24,6 +24,7 @@ public class JourneySegment
     public LeadStatus? LeadStatus { get; set; }
     public LeadSource? LeadSource { get; set; }
     public int? MinScore { get; set; }
+    public RfmSegment? RfmSegment { get; set; }
 
     public static JourneySegment Parse(string? json)
     {
@@ -132,6 +133,7 @@ public class JourneyService
             if (s.OwnerId.HasValue) q = q.Where(c => c.OwnerId == s.OwnerId);
             if (s.MinHealth.HasValue) q = q.Where(c => c.HealthScore >= s.MinHealth);
             if (s.MaxHealth.HasValue) q = q.Where(c => c.HealthScore <= s.MaxHealth);
+            if (s.RfmSegment.HasValue) q = q.Where(c => c.RfmSegment == s.RfmSegment);
             if (s.TagId.HasValue) q = q.Where(c => _db.EntityTags.Any(t => t.TagId == s.TagId && t.EntityType == nameof(Customer) && t.EntityId == c.Id));
             return q;
         }

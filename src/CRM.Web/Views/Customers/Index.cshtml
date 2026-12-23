@@ -12,6 +12,10 @@
         <option value="">@T("-- Tất cả --")</option>
         @foreach (var k in Enum.GetValues<CustomerKind>()) { <option value="@k" selected="@(f.Kind == k)">@k.GetDisplayName()</option> }
     </select></div>
+    <div><label class="form-label small mb-1">@T("Phân khúc RFM")</label><select name="Rfm" class="form-select">
+        <option value="">@T("-- Tất cả --")</option>
+        @foreach (var s in Enum.GetValues<RfmSegment>()) { <option value="@s" selected="@(f.Rfm == s)">@s.GetDisplayName()</option> }
+    </select></div>
     <div><label class="form-label small mb-1">@T("Sinh nhật")</label><select name="Birthday" class="form-select">
         <option value="">@T("-- Tất cả --")</option>
         <option value="7" selected="@(f.Birthday == 7)">@T("Trong 7 ngày tới")</option>
@@ -30,7 +34,7 @@
 </form>
 <div class="card"><div class="card-body p-0">
 <table class="table table-hover mb-0">
-    <thead><tr><th>@T("Mã")</th><th>@T("Tên khách hàng")</th><th>@T("Ngành / thông tin")</th><th>@T("Tỉnh/TP")</th><th>@T("Liên hệ")</th><th>@T("Phân loại")</th><th>@T("Sức khoẻ")</th><th class="money">@T("Doanh số đã thắng")</th><th>@T("Phụ trách")</th></tr></thead>
+    <thead><tr><th>@T("Mã")</th><th>@T("Tên khách hàng")</th><th>@T("Ngành / thông tin")</th><th>@T("Tỉnh/TP")</th><th>@T("Liên hệ")</th><th>@T("Phân loại")</th><th>@T("RFM / sức khoẻ")</th><th class="money">@T("Doanh số đã thắng")</th><th>@T("Phụ trách")</th></tr></thead>
     <tbody>
     @foreach (var c in Model.Items)
     {
@@ -41,7 +45,7 @@
             <td>@Catalogs.Text(CatalogGroup.City, c.City)</td>
             <td class="small">@Mask.Phone(c.Phone, "Customer", c.Id, false)<br />@Mask.Email(c.Email, "Customer", c.Id, false)</td>
             <td><partial name="_Badge" model="c.Type" /></td>
-            <td>@if (c.HealthScore is int hs) { var lv = CustomerHealth.LevelOf(hs); <span class="badge text-bg-@CustomerHealth.LevelCss(lv)" title="@CustomerHealth.LevelText(lv)">@hs</span> }</td>
+            <td>@if (c.RfmSegment is RfmSegment rs) { <span class="badge text-bg-@RfmService.Css(rs) me-1" title="RFM @c.RfmScore">@rs.GetDisplayName()</span> }@if (c.HealthScore is int hs) { var lv = CustomerHealth.LevelOf(hs); <span class="badge text-bg-@CustomerHealth.LevelCss(lv)" title="@CustomerHealth.LevelText(lv)">@hs</span> }</td>
             <td class="money">@(won.TryGetValue(c.Id, out var w) ? w.ToMoney() : "")</td>
             <td>@c.Owner?.FullName</td>
         </tr>

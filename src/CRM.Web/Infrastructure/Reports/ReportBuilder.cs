@@ -107,7 +107,7 @@ public static class ReportBuilder
         "ResponseHours" => T("Phản hồi (giờ)"), "ResolveHours" => T("Giải quyết (giờ)"), "ResponseBreached" => T("Trễ hạn phản hồi"), "ResolveBreached" => T("Trễ hạn giải quyết"),
         "SatisfactionScore" => T("Điểm hài lòng"), "AccountOwnerId" => T("Id phụ trách khách hàng"),
         "Score" => T("Điểm"), "UtmSource" => "UTM source", "UtmMedium" => "UTM medium", "UtmCampaign" => "UTM campaign", "WebFormName" => T("Form website"),
-        "KindName" => T("Loại hình"), "GenderName" => T("Giới tính"), "BirthDate" => T("Ngày sinh"),
+        "RfmName" => T("Phân khúc RFM"), "RfmScore" => T("Điểm RFM"), "KindName" => T("Loại hình"), "GenderName" => T("Giới tính"), "BirthDate" => T("Ngày sinh"),
         "HealthScore" => T("Điểm sức khoẻ"), "HealthName" => T("Mức sức khoẻ"), "BillingCycleName" => T("Chu kỳ thanh toán"), "RecurringAmount" => T("Số tiền mỗi kỳ"),
         "NextBillingDate" => T("Kỳ lập hoá đơn tiếp theo"), "MonthlyRecurring" => "MRR", "SlaPolicyName" => T("Chính sách SLA"), "SlaPausedMinutes" => T("Phút SLA tạm dừng"),
         "QuoteDate" => T("Ngày báo giá"), "ValidUntil" => T("Hiệu lực đến"), "ApprovalName" => T("Trạng thái duyệt chiết khấu"), "DiscountPercent" => T("Chiết khấu (%)"),

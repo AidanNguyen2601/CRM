@@ -1155,6 +1155,15 @@ public static class SchemaUpgrader
                 CREATE INDEX [IX_ConversationMessages_AuthorId] ON [dbo].[ConversationMessages] ([AuthorId]);
             END
             """;
+
+        // ---------- Phân khúc RFM ----------
+        yield return """
+            IF COL_LENGTH(N'dbo.Customers', N'RfmSegment') IS NULL
+            BEGIN
+                ALTER TABLE [dbo].[Customers] ADD [RfmSegment] int NULL, [RfmScore] nvarchar(3) NULL, [RfmUpdatedAt] datetime2 NULL;
+                EXEC(N'CREATE INDEX [IX_Customers_RfmSegment] ON [dbo].[Customers] ([RfmSegment])');
+            END
+            """;
     }
 
     private static readonly string[] Steps =
