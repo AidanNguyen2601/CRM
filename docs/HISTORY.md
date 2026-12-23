@@ -4,7 +4,7 @@ Tóm tắt các phiên bản, quyết định thiết kế và việc còn dở.
 
 ## Bối cảnh
 
-- Chủ dự án: PM mảng HRM/ERP, không chuyên code. CRM là một trong bộ ứng dụng tự xây (HRM, CRM, ERP, E-Procurement, Quản lý dự án, Sổ Sức Khỏe), cùng một khuôn: **ASP.NET Core 8 MVC + Razor + EF Core + SQL Server, chạy bằng Docker** trên máy Windows cá nhân.
+- Chủ dự án: PM mảng HRM/ERP, không chuyên code. CRM là một trong bộ ứng dụng tự xây (HRM, CRM, ERP, E-Procurement, Quản lý dự án, Sổ Sức Khỏe), cùng một khuôn: **ASP.NET Core MVC (CRM: .NET 10 từ 23/12/2026) + Razor + EF Core + SQL Server, chạy bằng Docker** trên máy Windows cá nhân.
 - Đối tượng: đội kinh doanh B2B. Luồng chính: Lead → Khách hàng → Cơ hội → Báo giá / Phương án kinh doanh → Hợp đồng → Hoá đơn → Thanh toán, kèm chăm sóc, tiếp thị, KPI.
 - Triển khai trên máy hiện tại theo **Phương án B**: dùng chung SQL Server của Sổ Sức Khỏe (container `healthtracker-db`, network `healthtracker_default`), login riêng `crm_app`, database `CRM_DB`, web `crm-web` ở cổng **8100**. Chạy/cập nhật bằng `run-crm-B.cmd`.
 - Code quản lý bằng Git, sửa trong VS Code với Claude Code. Không có `CLAUDE.md` riêng cho repo này.
@@ -41,6 +41,7 @@ Tóm tắt các phiên bản, quyết định thiết kế và việc còn dở.
 | 03/12 | Trang Hướng dẫn sử dụng | Menu Tổng quan → **Hướng dẫn sử dụng** (`GuideController`): hiển thị sổ tay ngay trong ứng dụng (Markdown nhúng vào assembly, dựng bằng Markdig), có mục lục, tìm kiếm không dấu và in. Sửa file `.md` rồi build lại là trang cập nhật; chỉ có bản tiếng Việt (theo yêu cầu) |
 | 03/12 | Hướng dẫn theo phân hệ | `/Guide` chuyển thành hướng dẫn **theo phân hệ** (8 nhóm khớp menu trái, ~55 nghiệp vụ, nội dung trong `Guide/GuideContent.cs`): mỗi nghiệp vụ gắn mức **Quan trọng / Thường dùng / Nâng cao**, ai dùng, dùng để làm gì, vì sao quan trọng, các bước, lưu ý, nút mở chức năng; nghiệp vụ người dùng chưa có quyền được làm mờ; tìm kiếm không dấu phía máy chủ. Sổ tay đầy đủ chuyển sang `/Guide/Handbook`. |
 | 07/12 | Ứng dụng di động | App Flutter (Android) trong `mobile/`: đăng nhập bằng tài khoản CRM, trang chủ, kinh doanh, công việc, hỗ trợ, màn hình quản lý. Thêm xác thực `Mobile` (token DataProtection 30 ngày, không đổi CSDL), `/api/mobile/v1`, `/api/v1` nhận thêm token di động và che SĐT / email theo cấu hình bảo vệ dữ liệu. |
+| 23/12 | Nâng lên .NET 10 (LTS) | .NET 8 hết hỗ trợ từ 10/11/2026. `net8.0` → `net10.0`, EF Core 8.0.10 → 10.0.16, image Docker `sdk/aspnet:8.0` → `10.0` (nền đổi từ Debian sang Ubuntu 24.04). Không cần sửa mã; schema nâng cấp từ bản sao dữ liệu thật giống hệt CSDL tạo mới; hồi quy 75 trang menu × 4 vai trò, xuất PDF / Excel / Word, API di động đều đạt. |
 
 ## Quyết định thiết kế (và lý do)
 

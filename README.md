@@ -1,4 +1,4 @@
-# CRM System — ASP.NET Core 8 MVC + SQL Server
+# CRM System — ASP.NET Core 10 MVC + SQL Server
 
 Hệ thống quản lý quan hệ khách hàng (CRM) cơ bản cho đội kinh doanh B2B: từ lead → khách hàng → cơ hội → báo giá → chốt hợp đồng, kèm lịch chăm sóc và dashboard doanh số.
 
@@ -61,7 +61,7 @@ Tác vụ nền (`BackgroundService`): email, webhook, hành trình, gửi báo 
 
 ## 3. Chạy trên máy (Visual Studio / dotnet)
 
-1. Sửa `ConnectionStrings:CrmConnection` trong `src/CRM.Web/appsettings.json`.
+1. Cài .NET SDK 10. Sửa `ConnectionStrings:CrmConnection` trong `src/CRM.Web/appsettings.json`.
 2. `cd src/CRM.Web && dotnet run` (hoặc mở `CRM.sln`, F5).
 3. Lần đầu ứng dụng tự tạo database `CRM_DB` và dữ liệu mẫu (4 người dùng, 8 khách hàng, 10 lead, 12 cơ hội, 3 báo giá, ~24 hoạt động).
 
