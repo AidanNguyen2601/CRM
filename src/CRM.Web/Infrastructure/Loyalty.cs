@@ -35,6 +35,8 @@ public class LoyaltySettings
     public int ExpiryMonths { get; set; } = 12;
     /// <summary>Số điểm tối thiểu mỗi lần đổi</summary>
     public int MinRedeem { get; set; } = 10;
+    /// <summary>Cho người liên hệ tự đổi điểm lấy voucher trên cổng khách hàng</summary>
+    public bool PortalRedeem { get; set; } = true;
     public List<LoyaltyTierDef> Tiers { get; set; } = new()
     {
         new() { Id = 1, Name = "Thành viên", MinPoints = 0, EarnMultiplier = 1, DiscountPercent = 0, Color = "#6c757d", Benefits = "Tích điểm trên mọi khoản thanh toán" },
@@ -51,6 +53,9 @@ public class LoyaltySettings
 }
 
 public record RedeemResult(bool Ok, string? Error = null, decimal Value = 0);
+/// <summary>Chương trình đổi được bằng điểm và lý do khách chưa đổi được (null = đổi được)</summary>
+public record VoucherOffer(Promotion Promotion, string? Blocked);
+public record VoucherRedeemResult(bool Ok, string? Error, Voucher? Voucher);
 
 /// <summary>Tích / đổi / điều chỉnh / hết hạn điểm thưởng và xét hạng thành viên</summary>
 public class LoyaltyService
@@ -58,7 +63,8 @@ public class LoyaltyService
     private readonly CrmDbContext _db;
     private readonly SettingsStore _settings;
     private readonly NotificationService _notify;
-    public LoyaltyService(CrmDbContext db, SettingsStore settings, NotificationService notify) { _db = db; _settings = settings; _notify = notify; }
+    private readonly VoucherService _vouchers;
+    public LoyaltyService(CrmDbContext db, SettingsStore settings, NotificationService notify, VoucherService vouchers) { _db = db; _settings = settings; _notify = notify; _vouchers = vouchers; }
 
     public static bool Eligible(CustomerType t) => t is CustomerType.Customer or CustomerType.Partner;
     public Task<LoyaltySettings> SettingsAsync() => _settings.GetAsync<LoyaltySettings>(LoyaltySettings.Key);
@@ -129,6 +135,92 @@ public class LoyaltyService
         await RecalcAsync(c, s, ct);
         return new(true, null, points * s.PointValue);
     }
+
+    // ================== Đổi điểm lấy voucher ==================
+
+    /// <summary>Các chương trình khuyến mãi đang chạy có thể đổi bằng điểm, kèm lý do nếu khách chưa đổi được</summary>
+    public async Task<List<VoucherOffer>> VoucherOffersAsync(Customer c, CancellationToken ct = default)
+    {
+        var s = await SettingsAsync();
+        var today = DateTime.Today;
+        var promos = await _db.Promotions.AsNoTracking()
+            .Where(p => p.PointsCost > 0 && p.IsActive && p.StartDate <= today && (p.EndDate == null || p.EndDate >= today))
+            .OrderBy(p => p.PointsCost).ThenBy(p => p.Name).ToListAsync(ct);
+        var list = new List<VoucherOffer>();
+        foreach (var p in promos) list.Add(new(p, await OfferErrorAsync(s, c, p, ct)));
+        return list;
+    }
+
+    private async Task<string?> OfferErrorAsync(LoyaltySettings s, Customer c, Promotion p, CancellationToken ct)
+    {
+        if (!s.Enabled) return I18n.T("Chương trình khách hàng thân thiết đang tắt.");
+        if (!Eligible(c.Type) || c.AnonymizedAt != null) return I18n.T("Chỉ khách hàng / đối tác mới đổi được điểm.");
+        if (p.PointsCost is not > 0 || !p.IsRunning(DateTime.Today)) return I18n.T("Chương trình không còn đổi được bằng điểm.");
+        if (p.UsageLimit is int limit && await _db.VoucherRedemptions.CountAsync(r => r.Voucher!.PromotionId == p.Id, ct) >= limit)
+            return I18n.T("Chương trình khuyến mãi đã hết lượt dùng.");
+        // Mỗi khách chỉ giữ tối đa số voucher bằng số lượt được dùng của chương trình
+        if (p.PerCustomerLimit > 0 && await _db.Vouchers.CountAsync(v => v.PromotionId == p.Id && v.CustomerId == c.Id && !v.IsRevoked, ct) >= p.PerCustomerLimit)
+            return I18n.T("Đã có tối đa {0} voucher của chương trình này.", p.PerCustomerLimit);
+        if (c.LoyaltyPoints < p.PointsCost) return I18n.T("Cần {0} điểm, hiện có {1} điểm.", p.PointsCost.Value.ToString("N0"), c.LoyaltyPoints.ToString("N0"));
+        return null;
+    }
+
+    /// <summary>
+    /// Đổi điểm lấy một voucher cá nhân (trừ điểm theo lô sắp hết hạn trước). Khoá theo khách hàng trong giao dịch để hai lần bấm cùng lúc
+    /// không trừ quá số dư. fromPortal: khách tự đổi trên cổng khách hàng → báo người phụ trách.
+    /// </summary>
+    public async Task<VoucherRedeemResult> RedeemVoucherAsync(int customerId, int promotionId, int? userId, bool fromPortal = false, CancellationToken ct = default)
+    {
+        var s = await SettingsAsync();
+        if (fromPortal && !s.PortalRedeem) return new(false, I18n.T("Chưa mở đổi điểm trên cổng khách hàng."), null);
+        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+        await _db.Database.ExecuteSqlInterpolatedAsync($"EXEC sp_getapplock @Resource = {"crm-loyalty:" + customerId}, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 15000", ct);
+        var c = await _db.Customers.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Id == customerId, ct);
+        if (c == null) return new(false, I18n.T("Không tìm thấy khách hàng."), null);
+        await _db.Entry(c).ReloadAsync(ct);
+        var p = await _db.Promotions.FirstOrDefaultAsync(x => x.Id == promotionId, ct);
+        if (p == null) return new(false, I18n.T("Chương trình không còn đổi được bằng điểm."), null);
+        var error = await OfferErrorAsync(s, c, p, ct);
+        if (error != null) return new(false, error, null);
+        var cost = p.PointsCost!.Value;
+        await ConsumeAsync(c.Id, cost, ct);
+        var v = await _vouchers.IssueAsync(p, c.Id, userId, ct: ct);
+        v.PointsSpent = cost;
+        await _db.SaveChangesAsync(ct);
+        _db.LoyaltyTransactions.Add(new LoyaltyTransaction
+        {
+            CustomerId = c.Id, Type = LoyaltyTxType.Redeem, Points = -cost, VoucherId = v.Id,
+            Description = Cut(I18n.T("Đổi voucher {0} – {1}", v.Code, p.Name) + (fromPortal ? " " + I18n.T("(khách tự đổi trên cổng)") : "")), CreatedById = userId, CreatedAt = DateTime.Now
+        });
+        if (fromPortal && c.OwnerId.HasValue)
+            _notify.Add(c.OwnerId, "loyalty", I18n.T("{0} đổi {1} điểm lấy voucher {2} ({3}) trên cổng khách hàng", c.Name, cost, v.Code, VoucherService.Describe(p)), $"/Loyalty/Customer/{c.Id}");
+        await _db.SaveChangesAsync(ct);
+        await RecalcAsync(c, s, ct);
+        await tx.CommitAsync(ct);
+        return new(true, null, v);
+    }
+
+    /// <summary>Hoàn điểm cho voucher đổi bằng điểm bị thu hồi khi chưa áp vào chứng từ nào. Trả về số điểm đã hoàn (chưa lưu thì lưu luôn).</summary>
+    public async Task<int> RefundVoucherAsync(Voucher v, int? userId, CancellationToken ct = default)
+    {
+        if (v.PointsSpent <= 0 || v.CustomerId is not int cid) return 0;
+        if (await _db.VoucherRedemptions.AnyAsync(r => r.VoucherId == v.Id, ct)) return 0;
+        if (await _db.LoyaltyTransactions.AnyAsync(t => t.VoucherId == v.Id && t.Type == LoyaltyTxType.Refund, ct)) return 0;
+        var c = await _db.Customers.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Id == cid, ct);
+        if (c == null) return 0;
+        var s = await SettingsAsync();
+        _db.LoyaltyTransactions.Add(new LoyaltyTransaction
+        {
+            CustomerId = cid, Type = LoyaltyTxType.Refund, Points = v.PointsSpent, Remaining = v.PointsSpent, VoucherId = v.Id,
+            ExpiresAt = s.ExpiryMonths > 0 ? DateTime.Today.AddMonths(s.ExpiryMonths) : null,
+            Description = Cut(I18n.T("Hoàn điểm do thu hồi voucher {0}", v.Code)), CreatedById = userId, CreatedAt = DateTime.Now
+        });
+        await _db.SaveChangesAsync(ct);
+        await RecalcAsync(c, s, ct);
+        return v.PointsSpent;
+    }
+
+    private static string Cut(string text) => text.Length <= 500 ? text : text[..500];
 
     /// <summary>Điều chỉnh thủ công (thưởng thêm / trừ do sai sót). Điểm cộng thêm có hạn dùng như điểm tích.</summary>
     public async Task<RedeemResult> AdjustAsync(int customerId, int points, string reason, int? userId, CancellationToken ct = default)

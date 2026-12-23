@@ -40,6 +40,8 @@ public class Promotion
     /// <summary>Hạn dùng của voucher cá nhân kể từ ngày phát (ngày)</summary>
     [Display(Name = "Hạn voucher cá nhân (ngày)")] public int ValidDays { get; set; } = 30;
     [Display(Name = "Đang áp dụng")] public bool IsActive { get; set; } = true;
+    /// <summary>Số điểm thưởng khách cần để đổi lấy một voucher cá nhân của chương trình; null / 0 = không đổi bằng điểm</summary>
+    [Range(0, 1_000_000)][Display(Name = "Đổi bằng điểm thưởng")] public int? PointsCost { get; set; }
     public int? CreatedById { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.Now;
 
@@ -63,6 +65,8 @@ public class Voucher
     public int? SourceJourneyId { get; set; }
     /// <summary>Thu hồi: không dùng được nữa</summary>
     public bool IsRevoked { get; set; }
+    /// <summary>Số điểm khách đã đổi để lấy voucher (0 = được tặng); thu hồi khi chưa dùng thì hoàn điểm</summary>
+    public int PointsSpent { get; set; }
     public int? CreatedById { get; set; }
     public DateTime IssuedAt { get; set; } = DateTime.Now;
 }

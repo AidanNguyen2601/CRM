@@ -254,8 +254,8 @@ public static class GuideContent
                 F("loyalty", "Khách hàng thân thiết", "/Loyalty", Importance.Advanced, "Quản lý, nhân viên KD", "Loyalty",
                     "Tích điểm theo phiếu thu, hạng thành viên (Bạc / Vàng / Kim cương), đổi điểm, điều chỉnh điểm.",
                     "Giữ chân khách bằng ưu đãi theo mức đóng góp.",
-                    S("Quản lý mở Cấu hình chương trình: số tiền ứng 1 điểm, giá trị 1 điểm, hạn điểm, bảng hạng.", "Bấm Tích điểm từ lịch sử thanh toán một lần để tính bù phiếu thu cũ.", "Mở từng khách để xem sổ điểm, Đổi điểm hoặc Điều chỉnh điểm kèm lý do."),
-                    S("Chỉ tính cho khách loại Khách hàng / Đối tác.", "Hạng chỉ giảm khi điểm bị thu hồi / trừ."))
+                    S("Quản lý mở Cấu hình chương trình: số tiền ứng 1 điểm, giá trị 1 điểm, hạn điểm, bảng hạng.", "Bấm Tích điểm từ lịch sử thanh toán một lần để tính bù phiếu thu cũ.", "Mở từng khách để xem sổ điểm, Đổi điểm hoặc Điều chỉnh điểm kèm lý do.", "Đổi điểm lấy voucher: trong Khuyến mãi & voucher đặt Đổi bằng điểm thưởng cho chương trình; nhân viên bấm đổi ở trang điểm của khách, hoặc khách tự đổi trên cổng khách hàng (mục Điểm thưởng & ưu đãi) và nhận mã ngay."),
+                    S("Chỉ tính cho khách loại Khách hàng / Đối tác.", "Hạng chỉ giảm khi điểm bị thu hồi / trừ.", "Thu hồi voucher đổi bằng điểm khi chưa áp vào đơn thì khách được hoàn điểm; điểm hoàn không tính vào hạng.", "Tắt việc khách tự đổi trên cổng trong Cấu hình chương trình nếu muốn chỉ nhân viên đổi."))
             }),
 
         // =============================================================== DANH MỤC

@@ -65,6 +65,10 @@ public class LoyaltyController : CrmControllerBase
         ViewBag.Users = await Db.UsersInScope.Where(u => users.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName);
         var soon = DateTime.Today.AddDays(30);
         ViewBag.ExpiringSoon = await Db.LoyaltyTransactions.Where(t => t.CustomerId == id && t.Remaining > 0 && t.ExpiresAt != null && t.ExpiresAt <= soon).SumAsync(t => (int?)t.Remaining) ?? 0;
+        ViewBag.Offers = await _loyalty.VoucherOffersAsync(c);
+        ViewBag.Vouchers = await Db.Vouchers.AsNoTracking().Include(v => v.Promotion).Where(v => v.CustomerId == id).OrderByDescending(v => v.Id).Take(30).ToListAsync();
+        ViewBag.UsedVouchers = (await Db.VoucherRedemptions.Where(r => r.CustomerId == id || r.Voucher!.CustomerId == id).Select(r => new { r.VoucherId, r.Status }).ToListAsync())
+            .GroupBy(r => r.VoucherId).ToDictionary(g => g.Key, g => g.Any(r => r.Status == RedemptionStatus.Used) ? RedemptionStatus.Used : RedemptionStatus.Reserved);
         return View(c);
     }
 
@@ -75,6 +79,17 @@ public class LoyaltyController : CrmControllerBase
         if (!await Members().AnyAsync(c => c.Id == id)) return NotFound();
         var r = await _loyalty.RedeemAsync(id, points, description, CurrentUserId);
         if (r.Ok) TempData["Success"] = I18n.T("Đã đổi {0} điểm, quy đổi {1}.", points, r.Value.ToMoney());
+        else TempData["Error"] = r.Error;
+        return RedirectToAction(nameof(Customer), new { id });
+    }
+
+    /// <summary>Đổi điểm của khách lấy một voucher cá nhân (nhân viên đổi giúp khách tại quầy / qua điện thoại)</summary>
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> RedeemVoucher(int id, int promotionId)
+    {
+        if (!await Members().AnyAsync(c => c.Id == id)) return NotFound();
+        var r = await _loyalty.RedeemVoucherAsync(id, promotionId, CurrentUserId);
+        if (r.Ok) TempData["Success"] = I18n.T("Đã đổi {0} điểm lấy voucher {1}.", r.Voucher!.PointsSpent, r.Voucher.Code);
         else TempData["Error"] = r.Error;
         return RedirectToAction(nameof(Customer), new { id });
     }

@@ -18,7 +18,8 @@
         var s = stats[p.Id];
         <tr>
             <td><a asp-action="Details" asp-route-id="@p.Id" class="fw-semibold">@p.Name</a>
-                @if (p.MinOrder > 0) { <div class="small text-muted">@T("Đơn từ {0} đ", p.MinOrder.ToMoney())</div> }</td>
+                @if (p.MinOrder > 0) { <div class="small text-muted">@T("Đơn từ {0} đ", p.MinOrder.ToMoney())</div> }
+                @if (p.PointsCost > 0) { <div class="small text-primary">@T("Đổi bằng {0} điểm", p.PointsCost.Value.ToString("N0"))</div> }</td>
             <td>@VoucherService.Describe(p)</td>
             <td class="small">@p.StartDate.ToDate() – @(p.EndDate?.ToDate() ?? T("không thời hạn"))</td>
             <td>@if (codes.TryGetValue(p.Id, out var code)) { <span class="font-monospace">@code</span> }</td>

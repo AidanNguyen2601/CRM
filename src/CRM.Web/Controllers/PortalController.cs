@@ -23,10 +23,11 @@ public class PortalController : Controller
     private readonly CrmDbContext _db;
     private readonly ITimeLimitedDataProtector _tokens;
     private readonly PasswordHasher<Contact> _hasher = new();
+    private readonly LoyaltyService _loyalty;
 
-    public PortalController(CrmDbContext db, IDataProtectionProvider dp)
+    public PortalController(CrmDbContext db, IDataProtectionProvider dp, LoyaltyService loyalty)
     {
-        _db = db;
+        _db = db; _loyalty = loyalty;
         _tokens = dp.CreateProtector("CRM.Portal.Password").ToTimeLimitedDataProtector();
     }
 
@@ -43,6 +44,8 @@ public class PortalController : Controller
         var c = await _db.Contacts.IgnoreQueryFilters().Include(x => x.Customer).FirstOrDefaultAsync(x => x.Id == id && x.PortalEnabled);
         if (c?.CustomerId == null) return null;
         ViewBag.PortalContact = c;
+        var ls = await _loyalty.SettingsAsync();
+        ViewBag.PortalRewards = ls.Enabled && LoyaltyService.Eligible(c.Customer!.Type);
         return c;
     }
 
@@ -164,6 +167,12 @@ public class PortalController : Controller
         ViewBag.Outstanding = await _db.Invoices.IgnoreQueryFilters().Where(i => i.CustomerId == cid && (i.Status == InvoiceStatus.Issued || i.Status == InvoiceStatus.PartiallyPaid))
             .SumAsync(i => (decimal?)(i.Total - i.PaidAmount)) ?? 0;
         ViewBag.ActiveContracts = await _db.Contracts.IgnoreQueryFilters().CountAsync(x => x.CustomerId == cid && x.Status == ContractStatus.Active);
+        if (ViewBag.PortalRewards == true)
+        {
+            ViewBag.Points = c.Customer!.LoyaltyPoints;
+            var today = DateTime.Today;
+            ViewBag.OpenVouchers = await _db.Vouchers.CountAsync(v => v.CustomerId == cid && !v.IsRevoked && (v.ExpiresAt == null || v.ExpiresAt >= today) && !_db.VoucherRedemptions.Any(r => r.VoucherId == v.Id));
+        }
         return View(c);
     }
 
@@ -256,6 +265,43 @@ public class PortalController : Controller
         await _db.SaveChangesAsync();
         TempData["Success"] = I18n.T("Cảm ơn Quý khách đã đánh giá!");
         return RedirectToAction(nameof(Ticket), new { id });
+    }
+
+    // ======================= Điểm thưởng & voucher =======================
+
+    /// <summary>Điểm thưởng, hạng thành viên, voucher của công ty khách và danh sách ưu đãi đổi được bằng điểm</summary>
+    public async Task<IActionResult> Rewards()
+    {
+        var c = await CurrentAsync();
+        if (c == null) return ToLogin();
+        if (ViewBag.PortalRewards != true) return RedirectToAction(nameof(Index));
+        var cust = c.Customer!;
+        var cid = cust.Id;
+        var s = await _loyalty.SettingsAsync();
+        ViewBag.Settings = s;
+        ViewBag.Offers = s.PortalRedeem ? await _loyalty.VoucherOffersAsync(cust) : new List<VoucherOffer>();
+        var vouchers = await _db.Vouchers.AsNoTracking().Include(v => v.Promotion).Where(v => v.CustomerId == cid && !v.IsRevoked).OrderByDescending(v => v.Id).Take(30).ToListAsync();
+        var ids = vouchers.Select(v => v.Id).ToList();
+        ViewBag.Vouchers = vouchers;
+        ViewBag.UsedVouchers = (await _db.VoucherRedemptions.Where(r => ids.Contains(r.VoucherId)).Select(r => new { r.VoucherId, r.Status }).ToListAsync())
+            .GroupBy(r => r.VoucherId).ToDictionary(g => g.Key, g => g.Any(r => r.Status == RedemptionStatus.Used) ? RedemptionStatus.Used : RedemptionStatus.Reserved);
+        ViewBag.Ledger = await _db.LoyaltyTransactions.AsNoTracking().Where(t => t.CustomerId == cid).OrderByDescending(t => t.CreatedAt).ThenByDescending(t => t.Id).Take(30).ToListAsync();
+        var soon = DateTime.Today.AddDays(30);
+        ViewBag.ExpiringSoon = await _db.LoyaltyTransactions.Where(t => t.CustomerId == cid && t.Remaining > 0 && t.ExpiresAt != null && t.ExpiresAt <= soon).SumAsync(t => (int?)t.Remaining) ?? 0;
+        return View(cust);
+    }
+
+    /// <summary>Khách tự đổi điểm lấy voucher cá nhân</summary>
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> RedeemVoucher(int promotionId)
+    {
+        var c = await CurrentAsync();
+        if (c == null) return ToLogin();
+        if (ViewBag.PortalRewards != true) return RedirectToAction(nameof(Index));
+        var r = await _loyalty.RedeemVoucherAsync(c.CustomerId!.Value, promotionId, null, fromPortal: true);
+        if (r.Ok) TempData["Success"] = I18n.T("Đổi thành công! Mã voucher của Quý khách: {0}. Vui lòng báo mã này khi đặt hàng.", r.Voucher!.Code);
+        else TempData["Error"] = r.Error;
+        return RedirectToAction(nameof(Rewards));
     }
 
     public async Task<IActionResult> Invoices()

@@ -22,6 +22,9 @@
                     <div class="form-text">@T("0 = không hết hạn. Điểm cũ nhất được dùng trước; điểm hết hạn không làm giảm hạng.")</div></div>
                 <div class="mb-1"><label class="form-label">@T("Số điểm tối thiểu mỗi lần đổi")</label>
                     <input name="MinRedeem" type="number" min="1" class="form-control" value="@Model.MinRedeem" /></div>
+                <div class="form-check form-switch mt-3"><input class="form-check-input" type="checkbox" name="PortalRedeem" value="true" checked="@Model.PortalRedeem" id="pr" /><input type="hidden" name="PortalRedeem" value="false" />
+                    <label class="form-check-label" for="pr">@T("Cho khách tự đổi điểm lấy voucher trên cổng khách hàng")</label>
+                    <div class="form-text">@T("Voucher đổi được là các chương trình khuyến mãi có đặt \"Đổi bằng điểm thưởng\".")</div></div>
             </div></div>
         </div>
         <div class="col-xl-7">

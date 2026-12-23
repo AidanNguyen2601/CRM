@@ -22,6 +22,7 @@
             @if (Model.MinOrder > 0) { <li>@T("Đơn tối thiểu {0} đ (tiền hàng trước thuế)", Model.MinOrder.ToMoney())</li> }
             <li>@T("Tổng lượt: {0} · mỗi khách: {1}", Model.UsageLimit?.ToString() ?? T("không giới hạn"), Model.PerCustomerLimit == 0 ? T("không giới hạn") : Model.PerCustomerLimit.ToString())</li>
             <li>@T("Voucher cá nhân có hạn {0} ngày kể từ ngày phát", Model.ValidDays)</li>
+            @if (Model.PointsCost > 0) { <li>@T("Khách đổi được bằng {0} điểm thưởng (tại trang điểm thưởng hoặc cổng khách hàng)", Model.PointsCost.Value.ToString("N0"))</li> }
         </ul>
     </div></div></div>
     <div class="col-lg-3"><div class="card h-100"><div class="card-body">
@@ -71,7 +72,7 @@
             var rs = reds[v.Id].ToList();
             <tr class="@(v.IsRevoked ? "text-muted" : "")">
                 <td class="font-monospace">@v.Code</td>
-                <td>@if (v.Customer != null) { <a asp-controller="Customers" asp-action="Details" asp-route-id="@v.CustomerId">@v.Customer.Name</a> } else { <span class="badge text-bg-light border">@T("Mã chung")</span> }</td>
+                <td>@if (v.Customer != null) { <a asp-controller="Customers" asp-action="Details" asp-route-id="@v.CustomerId">@v.Customer.Name</a>@if (v.PointsSpent > 0) { <span class="badge text-bg-light border ms-1">@T("đổi {0} điểm", v.PointsSpent.ToString("N0"))</span> } } else { <span class="badge text-bg-light border">@T("Mã chung")</span> }</td>
                 <td class="@(v.ExpiresAt < today ? "text-danger" : "")">@(v.ExpiresAt?.ToDate() ?? "—")</td>
                 <td class="small">
                     @if (v.IsRevoked) { <span class="badge text-bg-secondary">@T("Đã thu hồi")</span> }

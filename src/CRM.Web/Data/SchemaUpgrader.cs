@@ -1226,6 +1226,16 @@ public static class SchemaUpgrader
             IF COL_LENGTH(N'dbo.Invoices', N'VoucherCode') IS NULL
                 ALTER TABLE [dbo].[Invoices] ADD [VoucherCode] nvarchar(30) NULL, [VoucherDiscount] decimal(18,0) NOT NULL CONSTRAINT [DF_Invoices_VoucherDiscount] DEFAULT 0;
             """;
+
+        // ---------- Đổi điểm thưởng lấy voucher ----------
+        yield return """
+            IF COL_LENGTH(N'dbo.Promotions', N'PointsCost') IS NULL
+                ALTER TABLE [dbo].[Promotions] ADD [PointsCost] int NULL;
+            IF COL_LENGTH(N'dbo.Vouchers', N'PointsSpent') IS NULL
+                ALTER TABLE [dbo].[Vouchers] ADD [PointsSpent] int NOT NULL CONSTRAINT [DF_Vouchers_PointsSpent] DEFAULT 0;
+            IF COL_LENGTH(N'dbo.LoyaltyTransactions', N'VoucherId') IS NULL
+                ALTER TABLE [dbo].[LoyaltyTransactions] ADD [VoucherId] int NULL;
+            """;
     }
 
     private static readonly string[] Steps =
