@@ -19,7 +19,30 @@ Công cụ cài ở `D:\dev` (Flutter, JDK 17, Android SDK, máy ảo `CRM_Phone
 `10.0.2.2` là địa chỉ máy tính chủ nhìn từ máy ảo. Địa chỉ máy chủ đổi được ở màn hình đăng nhập (mục "Máy chủ").
 
 Bản phát hành (`flutter build apk --release`) chỉ gọi được `https://`; `http://` chỉ dùng cho bản thử (debug).
-Hiện ký bằng khoá debug – cần tạo khoá ký riêng trước khi phát hành.
+Bản phát hành ký bằng khoá riêng, xem mục "Khoá ký bản phát hành".
+
+## Khoá ký bản phát hành
+
+Bản phát hành ký bằng khoá riêng (alias `upload`, RSA 4096, hạn đến 2054), nằm **ngoài repo**:
+
+- `D:\dev\keys\crm-upload.jks`: khoá
+- `D:\dev\keys\crm-upload-password.txt`: mật khẩu
+- `android/key.properties` (không commit): trỏ tới khoá và mật khẩu
+
+Thiếu `android/key.properties` thì `flutter build apk --release` dừng với lỗi, không ký bằng khoá debug.
+
+**Sao lưu khoá và mật khẩu ra nơi an toàn** (ổ khác, trình quản lý mật khẩu). Mất khoá thì không phát hành bản cập nhật cho app đã cài được, người dùng phải gỡ ra cài lại.
+
+Mẫu `android/key.properties` trên máy khác:
+
+```
+storePassword=<mật khẩu>
+keyPassword=<mật khẩu>
+keyAlias=upload
+storeFile=D:/dev/keys/crm-upload.jks
+```
+
+SHA-256 của chứng chỉ: `79:82:29:BF:08:94:CC:31:BE:6B:07:53:97:70:BA:CF:91:59:29:28:43:9B:D2:6C:A4:C9:67:B4:59:8E:AC:59`
 
 ## API
 
