@@ -1,0 +1,99 @@
+@{
+    ViewData["Title"] = T("Tài liệu API");
+    var b = $"{Context.Request.Scheme}://{Context.Request.Host}/api/v1";
+    var endpoints = new (string Method, string Path, string Desc, string Perm)[]
+    {
+        ("GET", "/me", "Thông tin khóa, người dùng và danh sách sự kiện webhook", "–"),
+        ("GET", "/customers?q=&type=&ownerId=&updatedSince=&page=&pageSize=", "Danh sách khách hàng (lọc, phân trang tối đa 100)", "Khách hàng – Xem"),
+        ("GET", "/customers/{id}", "Chi tiết khách hàng", "Khách hàng – Xem"),
+        ("POST", "/customers", "Thêm khách hàng (mã tự sinh nếu bỏ trống)", "Khách hàng – Thêm"),
+        ("PATCH", "/customers/{id}", "Sửa các trường gửi lên", "Khách hàng – Sửa"),
+        ("GET", "/contacts?customerId=&q=", "Danh sách người liên hệ", "Khách hàng – Xem"),
+        ("GET", "/contacts/{id}", "Chi tiết người liên hệ", "Khách hàng – Xem"),
+        ("POST", "/contacts", "Thêm người liên hệ", "Khách hàng – Thêm"),
+        ("PATCH", "/contacts/{id}", "Sửa người liên hệ", "Khách hàng – Sửa"),
+        ("GET", "/leads?status=&source=&createdSince=&q=", "Danh sách lead", "Lead – Xem"),
+        ("GET", "/leads/{id}", "Chi tiết lead", "Lead – Xem"),
+        ("POST", "/leads", "Thêm lead (tự chấm điểm; consent / marketingConsent ghi nhật ký đồng ý)", "Lead – Thêm"),
+        ("PATCH", "/leads/{id}", "Sửa lead (không chuyển đổi qua API)", "Lead – Sửa"),
+        ("GET", "/opportunities?stage=&customerId=&open=true", "Danh sách cơ hội", "Cơ hội – Xem"),
+        ("GET", "/opportunities/{id}", "Chi tiết cơ hội", "Cơ hội – Xem"),
+        ("POST", "/opportunities", "Thêm cơ hội", "Cơ hội – Thêm"),
+        ("PATCH", "/opportunities/{id}", "Sửa / chuyển giai đoạn (ClosedLost cần lostReason)", "Cơ hội – Sửa"),
+        ("GET", "/products?q=", "Danh mục hàng hoá / dịch vụ", "Hàng hoá – Xem"),
+        ("GET", "/contracts?customerId=&status=", "Danh sách hợp đồng", "Hợp đồng – Xem"),
+        ("GET", "/contracts/{id}", "Chi tiết hợp đồng kèm dòng hàng", "Hợp đồng – Xem"),
+        ("GET", "/invoices?customerId=&status=&from=", "Danh sách hoá đơn", "Hoá đơn – Xem"),
+        ("GET", "/invoices/{id}", "Chi tiết hoá đơn kèm dòng hàng", "Hoá đơn – Xem"),
+        ("GET", "/payments?customerId=&from=", "Danh sách phiếu thu", "Thanh toán – Xem"),
+        ("GET", "/payments/{id}", "Chi tiết phiếu thu", "Thanh toán – Xem"),
+        ("GET", "/tickets?customerId=&status=", "Danh sách phiếu hỗ trợ", "Phiếu hỗ trợ – Xem"),
+        ("GET", "/tickets/{id}", "Chi tiết phiếu hỗ trợ", "Phiếu hỗ trợ – Xem"),
+        ("POST", "/tickets", "Tạo phiếu hỗ trợ (tự áp SLA)", "Phiếu hỗ trợ – Thêm")
+    };
+}
+<div class="toolbar"><a asp-action="Index" class="small">← @T("Tích hợp: API & webhook")</a></div>
+<div class="row g-3">
+    <div class="col-xl-8">
+        <div class="card mb-3"><div class="card-header">@T("Xác thực & quy ước")</div><div class="card-body small">
+            <ul class="mb-2">
+                <li>@T("Địa chỉ gốc:") <code>@b</code></li>
+                <li>@T("Gửi khóa trong header") <code>Authorization: Bearer crm_…</code> @T("hoặc") <code>X-Api-Key: crm_…</code></li>
+                <li>@T("Khóa chạy với quyền chức năng và vùng dữ liệu của người dùng gắn với khóa; khóa chỉ đọc không gọi được POST / PATCH.")</li>
+                <li>@T("Dữ liệu JSON, tên trường camelCase; giá trị liệt kê (type, status, stage, source...) dùng tên tiếng Anh, ví dụ Prospect, Customer, Qualification, ClosedWon.")</li>
+                <li>@T("Danh sách trả về { data, page, pageSize, total }. Giới hạn 120 lượt / phút / khóa (vượt quá: HTTP 429).")</li>
+                <li>@T("Lỗi trả về { error, message, details } với mã HTTP 400 / 401 / 403 / 404 / 409.")</li>
+            </ul>
+        </div></div>
+        <div class="card"><div class="card-header">@T("Điểm cuối (endpoint)")</div>
+            <div class="card-body p-0 table-responsive"><table class="table table-sm mb-0 align-middle small">
+                <thead><tr><th>@T("Phương thức")</th><th>@T("Đường dẫn")</th><th>@T("Mô tả")</th><th>@T("Quyền cần")</th></tr></thead>
+                <tbody>
+                @foreach (var e in endpoints)
+                {
+                    <tr><td><span class="badge @(e.Method == "GET" ? "text-bg-success" : e.Method == "POST" ? "text-bg-primary" : "text-bg-warning")">@e.Method</span></td>
+                        <td><code>@e.Path</code></td><td>@T(e.Desc)</td><td class="text-muted">@T(e.Perm)</td></tr>
+                }
+                </tbody>
+            </table></div>
+        </div>
+    </div>
+    <div class="col-xl-4">
+        <div class="card mb-3"><div class="card-header">@T("Ví dụ: tạo lead từ website")</div><div class="card-body">
+<pre class="small bg-light p-2 rounded mb-0">curl -X POST @b/leads \
+  -H "Authorization: Bearer crm_…" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "fullName": "Nguyễn Văn A",
+    "company": "Công ty ABC",
+    "email": "a@abc.vn",
+    "phone": "0901234567",
+    "source": "Website",
+    "utmSource": "google",
+    "consent": true,
+    "marketingConsent": false
+  }'</pre></div></div>
+        <div class="card mb-3"><div class="card-header">@T("Nội dung webhook")</div><div class="card-body">
+<pre class="small bg-light p-2 rounded mb-0">POST https://…/your-endpoint
+X-CRM-Event: lead.created
+X-CRM-Delivery: 1234
+X-CRM-Timestamp: 1764300000
+X-CRM-Signature: sha256=…
+
+{
+  "event": "lead.created",
+  "occurredAt": "2026-11-28T09:30:00",
+  "entityType": "Lead",
+  "data": { "id": 123, "fullName": "…", … }
+}</pre></div></div>
+        <div class="card"><div class="card-header">@T("Kiểm tra chữ ký (Node.js)")</div><div class="card-body">
+<pre class="small bg-light p-2 rounded mb-0">const crypto = require('crypto');
+const ts = req.headers['x-crm-timestamp'];
+const sig = 'sha256=' + crypto
+  .createHmac('sha256', SECRET)
+  .update(ts + '.' + rawBody)
+  .digest('hex');
+if (sig !== req.headers['x-crm-signature']
+    || Date.now() / 1000 - ts > 300) reject();</pre></div></div>
+    </div>
+</div>

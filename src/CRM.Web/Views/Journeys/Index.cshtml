@@ -1,0 +1,47 @@
+@model List<Journey>
+@{
+    ViewData["Title"] = T("Hành trình tự động");
+    var enroll = (Dictionary<int, Dictionary<EnrollmentStatus, int>>)ViewBag.Enroll;
+    var mail = (Dictionary<int, (int Sent, int Opened, int Clicked)>)ViewBag.Mail;
+    string Pct(int a, int b) => b == 0 ? "–" : (100.0 * a / b).ToString("0.#") + "%";
+}
+<div class="toolbar">
+    <div class="dropdown">
+        <button class="btn btn-primary dropdown-toggle" data-bs-toggle="dropdown">@Icon("plus") @T("Thêm hành trình")</button>
+        <ul class="dropdown-menu">
+            <li><a class="dropdown-item" asp-action="Create">@T("Trống")</a></li>
+            <li><hr class="dropdown-divider" /></li>
+            <li><a class="dropdown-item" asp-action="Create" asp-route-template="nurture">@T("Mẫu: Nuôi dưỡng lead mới")</a></li>
+            <li><a class="dropdown-item" asp-action="Create" asp-route-template="welcome">@T("Mẫu: Chào mừng khách hàng mới")</a></li>
+            <li><a class="dropdown-item" asp-action="Create" asp-route-template="renewal">@T("Mẫu: Nhắc gia hạn hợp đồng")</a></li>
+            <li><a class="dropdown-item" asp-action="Create" asp-route-template="winback">@T("Mẫu: Kéo khách quay lại mua")</a></li>
+        </ul>
+    </div>
+</div>
+@if (!(bool)ViewBag.SiteReady)
+{
+    <div class="alert alert-warning small">@T("Chưa cấu hình địa chỉ website trong cấu hình email – liên kết theo dõi và từ chối nhận tin trong email sẽ không hoạt động.") @if (User.IsInRole(AppRoles.Admin)) { <a asp-controller="Emails" asp-action="Settings">@T("Cấu hình ngay")</a> }</div>
+}
+<div class="card"><div class="card-body p-0 table-responsive"><table class="table table-hover mb-0 align-middle">
+    <thead><tr><th>@T("Tên hành trình")</th><th>@T("Điều kiện vào")</th><th class="text-center">@T("Số bước")</th><th class="text-end">@T("Đang trong")</th><th class="text-end">@T("Hoàn thành")</th><th class="text-end">@T("Email đã gửi")</th><th class="text-end">@T("Tỷ lệ mở")</th><th class="text-end">@T("Tỷ lệ bấm")</th></tr></thead>
+    <tbody>
+    @foreach (var j in Model)
+    {
+        var e = enroll.GetValueOrDefault(j.Id) ?? new();
+        var m = mail.GetValueOrDefault(j.Id);
+        <tr>
+            <td><a asp-action="Details" asp-route-id="@j.Id" class="fw-semibold">@j.Name</a>
+                <span class="badge ms-1 @(j.Status == JourneyStatus.Active ? "text-bg-success" : j.Status == JourneyStatus.Paused ? "text-bg-warning" : "text-bg-secondary")">@j.Status.GetDisplayName()</span>
+                @if (!string.IsNullOrEmpty(j.Description)) { <div class="small text-muted">@j.Description</div> }</td>
+            <td class="small">@j.Entry.GetDisplayName()</td>
+            <td class="text-center">@j.Steps.Count</td>
+            <td class="text-end">@e.GetValueOrDefault(EnrollmentStatus.Active)</td>
+            <td class="text-end">@e.GetValueOrDefault(EnrollmentStatus.Completed)</td>
+            <td class="text-end">@m.Sent</td>
+            <td class="text-end">@Pct(m.Opened, m.Sent)</td>
+            <td class="text-end">@Pct(m.Clicked, m.Sent)</td>
+        </tr>
+    }
+    @if (!Model.Any()) { <tr><td colspan="8" class="text-muted p-3">@T("Chưa có hành trình. Bắt đầu từ một mẫu: nuôi dưỡng lead, chào mừng khách mới, nhắc gia hạn, kéo khách quay lại.")</td></tr> }
+    </tbody>
+</table></div></div>

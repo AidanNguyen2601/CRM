@@ -1,0 +1,75 @@
+@model CRM.Web.Controllers.GuideViewModel
+@{
+    ViewData["Title"] = T("Hướng dẫn sử dụng");
+}
+<ul class="nav nav-tabs mb-3 no-print">
+    <li class="nav-item"><a class="nav-link" asp-action="Index">@Icon("catalog") Theo phân hệ</a></li>
+    <li class="nav-item"><a class="nav-link active" asp-action="Handbook">@Icon("file") Sổ tay đầy đủ</a></li>
+    <li class="nav-item"><a class="nav-link" asp-controller="Scenarios" asp-action="Index">@Icon("plan") Kịch bản nghiệp vụ</a></li>
+</ul>
+<div class="toolbar no-print">
+    <div class="input-group" style="max-width:420px">
+        <span class="input-group-text">@Icon("catalog")</span>
+        <input id="guideSearch" type="search" class="form-control" placeholder="@T("Tìm trong hướng dẫn...")" autocomplete="off" />
+    </div>
+    <span class="small text-muted" id="guideCount"></span>
+    <a class="btn btn-outline-secondary ms-auto" asp-controller="Scenarios" asp-action="Index">@Icon("catalog") @T("Kịch bản nghiệp vụ")</a>
+    <button class="btn btn-outline-secondary" onclick="window.print()">@T("In / Lưu PDF")</button>
+</div>
+@if (I18n.IsEnglish)
+{
+    <div class="alert alert-light border small no-print">@T("Hướng dẫn hiện có bản tiếng Việt.")</div>
+}
+<div class="row g-3">
+    <div class="col-lg-3 no-print">
+        <div class="card guide-toc"><div class="card-header">@T("Mục lục")</div>
+            <div class="list-group list-group-flush" id="guideToc">
+                @foreach (var s in Model.Sections)
+                {
+                    <a class="list-group-item list-group-item-action @(s.Level == 3 ? "ps-4 small" : "")" href="#@s.Id">@s.Title</a>
+                }
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-9">
+        <div class="card"><div class="card-body guide-body" id="guideBody">@Html.Raw(Model.Html)</div></div>
+    </div>
+</div>
+@section Scripts {
+<script>
+    (function () {
+        const body = document.getElementById('guideBody'), box = document.getElementById('guideSearch'), count = document.getElementById('guideCount');
+        // Chia nội dung thành các mục (mỗi tiêu đề ## kèm phần thân) để lọc khi tìm kiếm
+        const groups = []; let cur = null;
+        [...body.children].forEach(el => {
+            if (el.tagName === 'H2' || el.tagName === 'HR' && !cur) { cur = { head: el, nodes: [el] }; groups.push(cur); }
+            else if (cur) cur.nodes.push(el);
+            else { cur = { head: null, nodes: [el] }; groups.push(cur); }
+        });
+        const tocLinks = [...document.querySelectorAll('#guideToc a')];
+        // Bỏ dấu từng ký tự để giữ nguyên độ dài chuỗi (vị trí tô sáng khớp văn bản gốc)
+        const fold = c => { const f = c.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd'); return f.length === 1 ? f : c.toLowerCase(); };
+        const norm = s => Array.from(s, fold).join('');
+        function clearMarks() { body.querySelectorAll('mark.guide-hit').forEach(m => m.replaceWith(document.createTextNode(m.textContent))); body.normalize(); }
+        function mark(root, q) {
+            const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), hits = [];
+            while (w.nextNode()) { const n = w.currentNode; if (n.parentElement.closest('mark')) continue; const i = norm(n.nodeValue).indexOf(q); if (i >= 0) hits.push([n, i]); }
+            hits.forEach(([n, i]) => { const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + q.length); const m = document.createElement('mark'); m.className = 'guide-hit'; r.surroundContents(m); });
+        }
+        function run() {
+            const q = norm(box.value.trim());
+            clearMarks();
+            let shown = 0;
+            groups.forEach(g => {
+                const text = norm(g.nodes.map(n => n.textContent).join(' '));
+                const hit = !q || text.includes(q);
+                g.nodes.forEach(n => n.style.display = hit ? '' : 'none');
+                if (hit) { shown++; if (q) g.nodes.forEach(n => mark(n, q)); }
+                if (g.head && g.head.id) { const a = tocLinks.find(l => l.getAttribute('href') === '#' + g.head.id); if (a) a.style.display = hit ? '' : 'none'; }
+            });
+            count.textContent = q ? shown + ' / ' + groups.length : '';
+        }
+        let t; box.addEventListener('input', () => { clearTimeout(t); t = setTimeout(run, 150); });
+    })();
+</script>
+}

@@ -61,6 +61,14 @@ public class ContactsController : CrmControllerBase
         var (cfValues, cfErrors) = await CustomData.ReadAsync(Db, "Contact", Request.Form);
         foreach (var cfErr in cfErrors) ModelState.AddModelError(string.Empty, cfErr);
         if (ModelState.IsValid) await DuplicateGuardAsync(nameof(Contact), model.Id, model.FullName, null, model.Phone, model.Email);
+        if (model.ReportsToId.HasValue)
+        {
+            // Cấp trên phải cùng khách hàng và không tạo vòng (A báo cáo B, B báo cáo A)
+            var chain = await Db.Contacts.Where(x => x.CustomerId == model.CustomerId).Select(x => new { x.Id, x.ReportsToId }).ToDictionaryAsync(x => x.Id, x => x.ReportsToId);
+            var ok = model.CustomerId.HasValue && chain.ContainsKey(model.ReportsToId.Value) && model.ReportsToId != model.Id;
+            for (int? p = model.ReportsToId, guard = 0; ok && p.HasValue && guard < 50; p = chain.GetValueOrDefault(p.Value), guard++) if (p == model.Id && model.Id != 0) ok = false;
+            if (!ok) ModelState.AddModelError(nameof(model.ReportsToId), I18n.T("Cấp trên phải là người liên hệ khác của cùng khách hàng và không tạo vòng báo cáo."));
+        }
         if (!ModelState.IsValid)
         {
             await LoadLookups(model);
@@ -82,6 +90,7 @@ public class ContactsController : CrmControllerBase
             if (!await CanAccessAsync(c)) return NotAllowed();
             c.FullName = model.FullName; c.JobTitle = model.JobTitle; c.CustomerId = model.CustomerId; c.Email = model.Email;
             c.Phone = model.Phone; c.BirthDate = model.BirthDate; c.IsPrimary = model.IsPrimary; c.Notes = model.Notes;
+            c.ReportsToId = model.ReportsToId; c.BuyingRole = model.BuyingRole; c.Attitude = model.Attitude; c.RelationshipStrength = model.RelationshipStrength;
             c.OwnerId = KeepOwner(c.OwnerId, model.OwnerId);
             entity = c;
         }
@@ -130,5 +139,9 @@ public class ContactsController : CrmControllerBase
     {
         await LoadCustomersAsync(c.CustomerId);
         await LoadOwnersAsync(c.OwnerId);
+        // Bản đồ quan hệ: chọn cấp trên trong cùng khách hàng
+        ViewBag.ReportsTo = new Microsoft.AspNetCore.Mvc.Rendering.SelectList(c.CustomerId.HasValue
+            ? await Db.Contacts.Where(x => x.CustomerId == c.CustomerId && x.Id != c.Id && x.AnonymizedAt == null).OrderBy(x => x.FullName).Select(x => new { x.Id, Name = x.FullName + (x.JobTitle != null ? " – " + x.JobTitle : "") }).ToListAsync()
+            : new[] { new { Id = 0, Name = "" } }.Take(0).ToList(), "Id", "Name", c.ReportsToId);
     }
 }

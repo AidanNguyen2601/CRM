@@ -151,8 +151,9 @@
                     @if (Model.CanEdit) { <td><input type="checkbox" class="form-check-input" name="memberIds" value="@m.Id" /></td> }
                     <td class="fw-semibold">@m.FullName</td>
                     <td>@if (m.CustomerId.HasValue) { <a asp-controller="Customers" asp-action="Details" asp-route-id="@m.CustomerId">@m.Company</a> } else { @m.Company }</td>
-                    <td>@m.Email</td>
-                    <td class="text-nowrap">@m.Phone</td>
+                    @{ var mt = m.ContactId != null ? "Contact" : m.LeadId != null ? "Lead" : "Customer"; var mi = m.ContactId ?? m.LeadId ?? m.CustomerId ?? 0; }
+                    <td>@Mask.Email(m.Email, mt, mi, false)</td>
+                    <td class="text-nowrap">@Mask.Phone(m.Phone, mt, mi, false)</td>
                     <td><partial name="_Badge" model="m.Status" /></td>
                     <td class="small text-nowrap">@m.LastContactAt?.ToDateTime()</td>
                     <td class="small">@m.Note</td>

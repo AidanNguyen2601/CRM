@@ -1,0 +1,94 @@
+@model Journey
+@{
+    ViewData["Title"] = Model.Name;
+    var stats = (Dictionary<int, CRM.Web.Controllers.JourneysController.StepStat>)ViewBag.Stats;
+    var counts = (Dictionary<EnrollmentStatus, int>)ViewBag.Counts;
+    var recent = (List<JourneyEnrollment>)ViewBag.Recent;
+    var names = (Dictionary<string, string>)ViewBag.Names;
+    var tags = (Dictionary<int, string>)ViewBag.Tags;
+    var loyalty = (LoyaltySettings)ViewBag.Loyalty;
+    var audience = (int?)ViewBag.Audience;
+    var total = counts.Values.Sum();
+    string Pct(int a, int b) => b == 0 ? "–" : (100.0 * a / b).ToString("0.#") + "%";
+    string Url(JourneyEnrollment e) => e.SubjectType switch { nameof(Lead) => $"/Leads/Details/{e.SubjectId}", nameof(Contact) => $"/Contacts/Edit/{e.SubjectId}", _ => $"/Customers/Details/{e.SubjectId}" };
+}
+<div class="toolbar">
+    <a asp-action="Index" class="small">← @T("Hành trình tự động")</a>
+    <a class="btn btn-outline-primary ms-auto" asp-action="Edit" asp-route-id="@Model.Id">@T("Sửa")</a>
+    @if (Model.Status == JourneyStatus.Active)
+    {
+        <form asp-action="Pause" asp-route-id="@Model.Id" method="post"><button class="btn btn-outline-warning">@T("Tạm dừng")</button></form>
+    }
+    else
+    {
+        <form asp-action="Activate" asp-route-id="@Model.Id" method="post" data-confirm="@T("Bắt đầu chạy hành trình? Đối tượng thỏa điều kiện sẽ được đưa vào và nhận email ngay.")"><button class="btn btn-success">@Icon("send") @(Model.Status == JourneyStatus.Paused ? T("Chạy lại") : T("Bắt đầu chạy"))</button></form>
+        <form asp-action="Delete" asp-route-id="@Model.Id" method="post" data-confirm="@T("Xóa hành trình \"{0}\" và toàn bộ lịch sử?", Model.Name)"><button class="btn btn-outline-danger">@T("Xóa")</button></form>
+    }
+</div>
+<div class="row g-3 mb-3">
+    <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><div class="small text-muted">@T("Trạng thái")</div>
+        <div class="fs-5 fw-semibold">@Model.Status.GetDisplayName()</div><div class="small text-muted">@Model.Entry.GetDisplayName()@(Model.Entry is JourneyEntry.ContractExpiring or JourneyEntry.NoPurchase or JourneyEntry.PointsExpiring ? " · " + T("{0} ngày", Model.EntryDays) : "")</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><div class="small text-muted">@T("Đang trong hành trình")</div><div class="fs-3 fw-semibold">@counts.GetValueOrDefault(EnrollmentStatus.Active)</div>
+        <div class="small text-muted">@T("Tổng đã vào: {0}", total)</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><div class="small text-muted">@T("Hoàn thành / thoát")</div>
+        <div class="fs-3 fw-semibold">@counts.GetValueOrDefault(EnrollmentStatus.Completed) <span class="fs-6 text-muted">/ @counts.GetValueOrDefault(EnrollmentStatus.Exited)</span></div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><div class="small text-muted">@T("Đối tượng thỏa điều kiện hiện tại")</div>
+        <div class="fs-3 fw-semibold">@(audience?.ToString() ?? "–")</div><div class="small text-muted">@T("Ước tính theo điều kiện vào")</div></div></div></div>
+</div>
+<div class="row g-3">
+    <div class="col-xl-7">
+        <div class="card"><div class="card-header">@Icon("send") @T("Các bước & hiệu quả")</div><div class="card-body"><div class="jflow">
+            @foreach (var s in Model.Steps)
+            {
+                var st = stats.GetValueOrDefault(s.Id) ?? new(0, 0, 0, 0);
+                <div class="jstep"><span class="jnum">@s.Position</span>
+                    <div class="d-flex align-items-center gap-2"><span class="fw-semibold">@s.Type.GetDisplayName()</span>
+                        <span class="ms-auto small text-muted">@T("{0} đối tượng đã qua", st.Reached)</span></div>
+                    @switch (s.Type)
+                    {
+                        case JourneyStepType.SendEmail:
+                            <div class="small">@s.Subject</div>
+                            <div class="small text-muted">@T("Đã gửi {0} · mở {1} · bấm {2}", st.Emails, Pct(st.Opened, st.Emails), Pct(st.Clicked, st.Emails))</div>
+                            @if (st.Emails > 0) { <div class="d-flex gap-1 mt-1"><div class="funnel-bar" style="width:@((100.0 * st.Opened / st.Emails).ToString("0", System.Globalization.CultureInfo.InvariantCulture))%;min-width:3px" title="@T("Tỷ lệ mở")"></div></div> }
+                            <form asp-action="TestStep" asp-route-id="@Model.Id" method="post" class="mt-1"><input type="hidden" name="stepId" value="@s.Id" /><button class="btn btn-sm btn-link p-0">@T("Gửi thử cho tôi")</button></form>
+                            break;
+                        case JourneyStepType.Wait:
+                            <div class="small">@T("Chờ {0} ngày {1} giờ", s.WaitDays, s.WaitHours)</div>
+                            break;
+                        case JourneyStepType.Condition:
+                            <div class="small">@s.Condition?.GetDisplayName()@(s.Condition == JourneyCondition.LoyaltyTierAtLeast ? ": " + loyalty.TierById(s.ConditionValue)?.Label : "")</div>
+                            <div class="small text-muted">@T("Đúng → bước {0}; sai → {1}", s.Position + 1, s.ElseGoto is > 0 ? T("bước {0}", s.ElseGoto) : T("kết thúc"))</div>
+                            break;
+                        case JourneyStepType.CreateTask:
+                            <div class="small">@s.TaskTitle <span class="text-muted">· @T("hạn sau {0} ngày", s.TaskDueDays)</span></div>
+                            break;
+                        case JourneyStepType.Notify:
+                            <div class="small">@s.TaskTitle</div>
+                            break;
+                        case JourneyStepType.AddTag:
+                            <div class="small">@(s.TagId.HasValue ? tags.GetValueOrDefault(s.TagId.Value) : "")</div>
+                            break;
+                    }
+                </div>
+            }
+            @if (!Model.Steps.Any()) { <div class="text-muted small">@T("Chưa có bước nào.")</div> }
+        </div></div></div>
+    </div>
+    <div class="col-xl-5">
+        <div class="card"><div class="card-header">@Icon("users") @T("Đối tượng gần đây")</div>
+            <div class="card-body p-0 table-responsive"><table class="table table-sm table-hover mb-0 small align-middle">
+                <thead><tr><th>@T("Đối tượng")</th><th>@T("Vào lúc")</th><th>@T("Trạng thái")</th></tr></thead>
+                <tbody>
+                @foreach (var e in recent)
+                {
+                    <tr><td><a href="@Url(e)">@names.GetValueOrDefault(e.SubjectType + ":" + e.SubjectId, "#" + e.SubjectId)</a></td>
+                        <td class="text-nowrap">@e.EnrolledAt.ToDateTime()</td>
+                        <td>@e.Status.GetDisplayName()@if (e.Status == EnrollmentStatus.Active) { <span class="text-muted"> · @T("bước {0}", e.StepPosition)@(e.NextRunAt > DateTime.Now ? " · " + e.NextRunAt.Value.ToString("dd/MM HH:mm") : "")</span> }
+                            @if (!string.IsNullOrEmpty(e.ExitReason)) { <div class="text-muted">@e.ExitReason</div> }</td></tr>
+                }
+                @if (!recent.Any()) { <tr><td colspan="3" class="text-muted p-3">@T("Chưa có đối tượng nào.")</td></tr> }
+                </tbody>
+            </table></div>
+        </div>
+    </div>
+</div>

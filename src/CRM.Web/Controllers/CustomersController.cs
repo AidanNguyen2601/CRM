@@ -45,7 +45,7 @@ public class CustomersController : CrmControllerBase
     }
 
     /// <summary>Khách hàng 360°: toàn bộ quan hệ, bán hàng, tài chính, chăm sóc của một khách hàng</summary>
-    public async Task<IActionResult> Details(int id, [FromServices] Customer360Service svc, [FromServices] LoyaltyService loyalty)
+    public async Task<IActionResult> Details(int id, [FromServices] Customer360Service svc, [FromServices] LoyaltyService loyalty, [FromServices] UpsellService upsell, [FromServices] PermissionService perms)
     {
         var c = await Db.Customers.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
         if (c == null) return NotFound();
@@ -53,6 +53,7 @@ public class CustomersController : CrmControllerBase
         ViewBag.Nps = await Db.NpsResponses.Where(r => r.CustomerId == id && r.Score != null).OrderByDescending(r => r.RespondedAt).Select(r => r.Score).FirstOrDefaultAsync();
         if (c.LoyaltyTierId != null || c.LoyaltyPoints > 0) { var ls = await loyalty.SettingsAsync(); ViewBag.Loyalty = ls; ViewBag.LoyaltyTier = ls.TierById(c.LoyaltyTierId); ViewBag.LoyaltyNext = ls.NextTier(c.LoyaltyLifetime); }
         ViewBag.LoyaltyPoints = c.LoyaltyPoints; ViewBag.LoyaltyLifetime = c.LoyaltyLifetime;
+        if (perms.CanController(User, "Upsell") && c.AnonymizedAt == null) ViewBag.Upsell = await upsell.SuggestAsync(new[] { id }, 30, 3);
         return View(await svc.BuildAsync(id));
     }
 

@@ -323,6 +323,8 @@ public class CampaignsController : CrmControllerBase
             {
                 m.FullName, m.Company, m.Email, m.Phone, m.Status.GetDisplayName(), m.LastContactAt?.ToString("dd/MM/yyyy HH:mm"), m.Note
             }.Select(Csv)));
+        DataAccessLog.Write(Db, "Export", I18n.T("Xuất danh sách đối tượng chiến dịch {0}", c.Code), rows.Count);
+        await Db.SaveChangesAsync();
         var bytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(sb.ToString())).ToArray();
         return File(bytes, "text/csv; charset=utf-8", $"{c.Code}_{DateTime.Now:yyyyMMdd}.csv");
     }

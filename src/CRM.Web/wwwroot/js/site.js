@@ -559,3 +559,25 @@ document.addEventListener('change', async function (e) {
     setInterval(poll, 60000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
 })();
+
+// ===== Hiện số điện thoại / email đang bị che (có ghi nhật ký truy xuất) =====
+document.addEventListener('click', async function (e) {
+    const b = e.target.closest('.pii-reveal');
+    if (!b) return;
+    e.preventDefault();
+    try {
+        const r = await fetch('/Privacy/Reveal?type=' + encodeURIComponent(b.dataset.type) + '&id=' + encodeURIComponent(b.dataset.id), { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
+        if (!r.ok) return;
+        const d = await r.json();
+        document.querySelectorAll('[data-pii-key="' + b.dataset.type + ':' + b.dataset.id + '"]').forEach(function (s) {
+            const v = s.dataset.piiKind === 'phone' ? d.phone : d.email;
+            if (!v) return;
+            const a = document.createElement('a');
+            a.href = (s.dataset.piiKind === 'phone' ? 'tel:' : 'mailto:') + v;
+            a.textContent = v;
+            const btn = s.nextElementSibling;
+            if (btn && btn.classList.contains('pii-reveal')) btn.remove();
+            s.replaceWith(a);
+        });
+    } catch (_) { }
+});

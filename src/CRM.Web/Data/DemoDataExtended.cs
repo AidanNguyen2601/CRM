@@ -263,7 +263,64 @@ public static class DemoDataExtended
         await LeadScoring.RecalculateAsync(db, null);
         var health = await services.GetRequiredService<CustomerHealthService>().RecalculateAsync();
         await services.GetRequiredService<LoyaltyService>().BackfillAsync();   // điểm thưởng từ các phiếu thu mẫu
+        await EngagementSamplesAsync(db, new Random((seed ?? 2026) + 77));
         return new ExtendedDemoResult(priceLists, priced, tags.Count, tagged, fields, values, vipCustomers, vipContracts, forecastSet, recurring, approvals,
             surveys, responses, answered, forms, webLeads, health);
+    }
+    /// <summary>Mẫu cho bản đồ quan hệ (cấp trên, vai trò, thái độ), hội đồng mua hàng của cơ hội đang mở, nhật ký đồng ý của lead web và hành trình nháp</summary>
+    private static async Task EngagementSamplesAsync(CrmDbContext db, Random r)
+    {
+        db.SuppressAudit = true;
+        var roles = new[] { BuyingRole.DecisionMaker, BuyingRole.EconomicBuyer, BuyingRole.TechnicalEvaluator, BuyingRole.Champion, BuyingRole.Influencer, BuyingRole.EndUser };
+        var contacts = await db.Contacts.IgnoreQueryFilters().Where(c => c.CustomerId != null && c.AnonymizedAt == null).ToListAsync();
+        foreach (var g in contacts.GroupBy(c => c.CustomerId))
+        {
+            var list = g.OrderByDescending(c => c.IsPrimary).ThenBy(c => c.Id).ToList();
+            if (list.Any(c => c.BuyingRole != null || c.ReportsToId != null)) continue;
+            for (var i = 0; i < list.Count; i++)
+            {
+                var c = list[i];
+                c.BuyingRole = i < roles.Length ? roles[i] : BuyingRole.EndUser;
+                c.Attitude = (ContactAttitude)(r.Next(100) < 55 ? 1 : r.Next(100) < 75 ? 2 : 3);
+                c.RelationshipStrength = r.Next(1, 6);
+                if (i > 0) c.ReportsToId = list[i <= 2 ? 0 : r.Next(1, Math.Min(i, 3))].Id;
+            }
+        }
+        await db.SaveChangesAsync();
+        var byCustomer = contacts.GroupBy(c => c.CustomerId!.Value).ToDictionary(g => g.Key, g => g.ToList());
+        var open = await db.Opportunities.IgnoreQueryFilters().Where(o => o.CustomerId != null && o.Stage != OpportunityStage.ClosedWon && o.Stage != OpportunityStage.ClosedLost
+            && !db.OpportunityContacts.Any(x => x.OpportunityId == o.Id)).ToListAsync();
+        foreach (var o in open)
+        {
+            if (!byCustomer.TryGetValue(o.CustomerId!.Value, out var cs) || cs.Count == 0) continue;
+            foreach (var c in cs.Take(r.Next(1, Math.Min(4, cs.Count) + 1)))
+                db.OpportunityContacts.Add(new OpportunityContact
+                {
+                    OpportunityId = o.Id, ContactId = c.Id, Role = c.BuyingRole ?? BuyingRole.Influencer, Attitude = c.Attitude ?? ContactAttitude.Neutral,
+                    Influence = c.BuyingRole is BuyingRole.DecisionMaker or BuyingRole.EconomicBuyer ? 3 : r.Next(1, 3), CreatedAt = o.CreatedAt
+                });
+        }
+        // Đồng ý xử lý dữ liệu của lead gửi qua form website
+        var webLeads = await db.Leads.IgnoreQueryFilters().Where(l => l.ConsentAt != null && l.WebFormId != null
+            && !db.ConsentRecords.Any(x => x.SubjectType == nameof(Lead) && x.SubjectId == l.Id)).Select(l => new { l.Id, l.Email, l.ConsentAt }).ToListAsync();
+        foreach (var l in webLeads)
+        {
+            db.ConsentRecords.Add(new ConsentRecord { SubjectType = nameof(Lead), SubjectId = l.Id, Email = l.Email?.ToLowerInvariant(), Purpose = ConsentPurpose.DataProcessing, Granted = true, Source = ConsentSource.WebForm, Evidence = "Form website", RecordedAt = l.ConsentAt!.Value });
+            if (r.Next(100) < 60)
+                db.ConsentRecords.Add(new ConsentRecord { SubjectType = nameof(Lead), SubjectId = l.Id, Email = l.Email?.ToLowerInvariant(), Purpose = ConsentPurpose.EmailMarketing, Granted = r.Next(100) < 85, Source = ConsentSource.WebForm, Evidence = "Form website", RecordedAt = l.ConsentAt!.Value });
+        }
+        // Hành trình mẫu (nháp – người dùng xem lại nội dung rồi bấm "Bắt đầu chạy")
+        if (!await db.Journeys.AnyAsync())
+        {
+            var j = new Journey { Name = "Nuôi dưỡng lead mới (mẫu)", Description = "Email giới thiệu → chờ 3 ngày → đã mở thì giao việc gọi ngay, chưa mở thì gửi email nhắc", Entry = JourneyEntry.LeadCreated, Status = JourneyStatus.Draft, CreatedAt = DateTime.Now };
+            j.Steps.Add(new JourneyStep { Position = 1, Type = JourneyStepType.SendEmail, Subject = "Cảm ơn {{Ten}} đã quan tâm", Body = "Chào {{Ten}},\n\nCảm ơn anh/chị đã quan tâm đến giải pháp của chúng tôi. Tài liệu giới thiệu: https://congty.vn/gioi-thieu\n\nTrân trọng,\n{{NhanVien}}" });
+            j.Steps.Add(new JourneyStep { Position = 2, Type = JourneyStepType.Wait, WaitDays = 3 });
+            j.Steps.Add(new JourneyStep { Position = 3, Type = JourneyStepType.Condition, Condition = JourneyCondition.OpenedLastEmail, ElseGoto = 5 });
+            j.Steps.Add(new JourneyStep { Position = 4, Type = JourneyStepType.CreateTask, TaskTitle = "Gọi lead đã mở email: {{Ten}}", TaskDueDays = 0 });
+            j.Steps.Add(new JourneyStep { Position = 5, Type = JourneyStepType.SendEmail, Subject = "{{Ten}} – mời trao đổi 15 phút", Body = "Chào {{Ten}},\n\nAnh/chị có thể dành 15 phút để chúng tôi tư vấn giải pháp phù hợp với {{KhachHang}} không?\n\nTrân trọng,\n{{NhanVien}}" });
+            db.Journeys.Add(j);
+        }
+        await db.SaveChangesAsync();
+        db.SuppressAudit = false;
     }
 }

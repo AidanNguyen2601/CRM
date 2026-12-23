@@ -26,7 +26,7 @@ public static class AuditTrail
         [nameof(Payment)] = "Phiếu thu", [nameof(Product)] = "Hàng hoá / dịch vụ", [nameof(Campaign)] = "Chiến dịch tiếp thị",
         [nameof(Ticket)] = "Phiếu hỗ trợ", [nameof(SalesPlan)] = "Kế hoạch bán hàng", [nameof(AppUser)] = "Người dùng",
         [nameof(Branch)] = "Công ty & chi nhánh", [nameof(CatalogItem)] = "Danh mục", [nameof(EmailTemplate)] = "Mẫu email",
-        [nameof(SalesTarget)] = "Chỉ tiêu KPI", ["Security"] = "Bảo mật", ["Permission"] = "Phân quyền", ["Settings"] = "Cấu hình"
+        [nameof(SalesTarget)] = "Chỉ tiêu KPI", ["Security"] = "Bảo mật", [DataAccessLog.Type] = "Truy xuất dữ liệu", ["Privacy"] = "Bảo vệ dữ liệu cá nhân", ["ApiKey"] = "Khóa API", ["Webhook"] = "Webhook", ["Journey"] = "Hành trình khách hàng", ["Permission"] = "Phân quyền", ["Settings"] = "Cấu hình"
     };
 
     /// <summary>Trường không ghi nhật ký (kỹ thuật / nhạy cảm)</summary>
@@ -122,12 +122,13 @@ public static class AuditTrail
     public static string ActionLabel(string action) => I18n.T(action switch
     {
         "Create" => "Tạo mới", "Update" => "Sửa", "Delete" => "Xóa", "Merge" => "Gộp trùng", "Import" => "Nhập Excel",
-        "Login" => "Đăng nhập", "Unlock" => "Mở khóa", "Reset" => "Đặt lại", _ => action
+        "Login" => "Đăng nhập", "Unlock" => "Mở khóa", "Reset" => "Đặt lại", "Export" => "Xuất file", "Reveal" => "Xem thông tin bị che",
+        "DsrExport" => "Xuất dữ liệu chủ thể", "Anonymize" => "Ẩn danh hoá", "Revoke" => "Thu hồi", _ => action
     });
 
     public static string ActionCss(string action) => action switch
     {
-        "Create" or "Import" => "bg-success", "Delete" => "bg-danger", "Merge" => "bg-warning text-dark", _ => "bg-primary"
+        "Create" or "Import" => "bg-success", "Delete" or "Anonymize" or "Revoke" => "bg-danger", "Export" or "Reveal" or "DsrExport" => "bg-info text-dark", "Merge" => "bg-warning text-dark", _ => "bg-primary"
     };
 
     private static int IdOf(EntityEntry e) =>

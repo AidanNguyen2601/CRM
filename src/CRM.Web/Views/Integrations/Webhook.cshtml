@@ -1,0 +1,82 @@
+@model WebhookSubscription
+@{
+    ViewData["Title"] = Model.Id == 0 ? T("Thêm webhook") : T("Webhook: {0}", Model.Name);
+    var deliveries = (List<WebhookDelivery>?)ViewBag.Deliveries ?? new();
+    var secret = (string?)ViewBag.Secret;
+    var selected = (Model.Events ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet();
+    var all = Model.Id == 0 ? false : selected.Contains("*");
+}
+<div class="toolbar"><a asp-action="Index" class="small">← @T("Tích hợp: API & webhook")</a></div>
+<div class="row g-3">
+    <div class="col-xl-6">
+        <div class="card"><div class="card-body">
+            <form asp-action="SaveWebhook" method="post">
+                <input type="hidden" asp-for="Id" />
+                <div asp-validation-summary="All" class="text-danger small mb-2"></div>
+                <div class="mb-3"><label asp-for="Name" class="form-label"></label><input asp-for="Name" class="form-control" /></div>
+                <div class="mb-3"><label asp-for="Url" class="form-label"></label><input asp-for="Url" class="form-control" placeholder="https://example.com/crm-webhook" />
+                    <div class="form-text">@T("Hệ thống nhận trả mã 2xx trong 10 giây là thành công; lỗi sẽ được gửi lại sau 1, 5, 30 phút, 2 và 6 giờ.")</div></div>
+                <div class="form-check form-switch mb-3"><input class="form-check-input" type="checkbox" asp-for="IsActive" /><label class="form-check-label" asp-for="IsActive"></label></div>
+                <label class="form-label">@T("Sự kiện")</label>
+                <div class="form-check mb-1"><input class="form-check-input" type="checkbox" name="allEvents" value="true" id="allEv" checked="@all" /><label class="form-check-label fw-semibold" for="allEv">@T("Tất cả sự kiện")</label></div>
+                <div class="row row-cols-md-2 g-1 mb-3" id="evList">
+                    @foreach (var (key, label) in WebhookEvents.All)
+                    {
+                        <div class="col"><div class="form-check"><input class="form-check-input" type="checkbox" name="events" value="@key" id="ev-@key" checked="@selected.Contains(key)" />
+                            <label class="form-check-label small" for="ev-@key">@T(label) <code class="text-muted">@key</code></label></div></div>
+                    }
+                </div>
+                <div class="d-flex gap-2"><button class="btn btn-primary">@T("Lưu webhook")</button><a asp-action="Index" class="btn btn-light">@T("Hủy")</a></div>
+            </form>
+        </div></div>
+        @if (Model.Id > 0)
+        {
+            <div class="card mt-3"><div class="card-body small">
+                <div class="fw-semibold mb-1">@T("Khóa ký")</div>
+                <code class="user-select-all">@(secret ?? "–")</code>
+                <div class="text-muted mt-2">@T("Mỗi yêu cầu có header X-CRM-Event, X-CRM-Delivery, X-CRM-Timestamp và X-CRM-Signature = \"sha256=\" + HMAC-SHA256(khóa ký, timestamp + \".\" + nội dung). Hệ thống nhận nên kiểm tra chữ ký và bỏ yêu cầu cũ hơn 5 phút.")</div>
+                <div class="d-flex gap-2 mt-2">
+                    <form asp-action="TestWebhook" asp-route-id="@Model.Id" method="post"><button class="btn btn-sm btn-outline-primary">@T("Gửi thử (ping)")</button></form>
+                    <form asp-action="RotateSecret" asp-route-id="@Model.Id" method="post" data-confirm="@T("Tạo khóa ký mới? Khóa cũ hết hiệu lực ngay.")"><button class="btn btn-sm btn-outline-secondary">@T("Đổi khóa ký")</button></form>
+                    <form asp-action="DeleteWebhook" asp-route-id="@Model.Id" method="post" class="ms-auto" data-confirm="@T("Xóa webhook \"{0}\" và lịch sử gửi?", Model.Name)"><button class="btn btn-sm btn-outline-danger">@T("Xóa")</button></form>
+                </div>
+            </div></div>
+        }
+    </div>
+    @if (Model.Id > 0)
+    {
+        <div class="col-xl-6">
+            <div class="card"><div class="card-header">@Icon("clock") @T("Lịch sử gửi (50 lần gần nhất)")</div>
+                <div class="card-body p-0 table-responsive"><table class="table table-sm table-hover mb-0 align-middle small">
+                    <thead><tr><th>#</th><th>@T("Sự kiện")</th><th>@T("Thời điểm")</th><th>@T("Kết quả")</th><th></th></tr></thead>
+                    <tbody>
+                    @foreach (var d in deliveries)
+                    {
+                        <tr>
+                            <td>@d.Id</td>
+                            <td><code>@d.Event</code>@if (d.EntityId.HasValue) { <div class="text-muted">@d.EntityType #@d.EntityId</div> }</td>
+                            <td class="text-nowrap">@d.CreatedAt.ToDateTime()</td>
+                            <td><span class="badge @(d.Status == WebhookDeliveryStatus.Success ? "text-bg-success" : d.Status == WebhookDeliveryStatus.Failed ? "text-bg-danger" : "text-bg-warning")">@d.Status.GetDisplayName()</span>
+                                @if (d.ResponseCode.HasValue) { <span class="text-muted">HTTP @d.ResponseCode</span> }
+                                <div class="text-muted">@T("Lần thử: {0}", d.Attempts)@(d.Status == WebhookDeliveryStatus.Pending && d.NextAttemptAt.HasValue ? " · " + T("thử lại lúc {0}", d.NextAttemptAt.Value.ToString("HH:mm dd/MM")) : "")</div>
+                                @if (!string.IsNullOrEmpty(d.Error)) { <div class="text-danger text-truncate" style="max-width:260px" title="@d.Error">@d.Error</div> }</td>
+                            <td class="text-end">@if (d.Status != WebhookDeliveryStatus.Pending) {
+                                <form asp-action="Redeliver" asp-route-deliveryId="@d.Id" method="post"><button class="btn btn-sm btn-outline-secondary">@T("Gửi lại")</button></form> }</td>
+                        </tr>
+                    }
+                    @if (!deliveries.Any()) { <tr><td colspan="5" class="text-muted p-3">@T("Chưa có lần gửi nào.")</td></tr> }
+                    </tbody>
+                </table></div>
+            </div>
+        </div>
+    }
+</div>
+@section Scripts {
+<script>
+    (function () {
+        const all = document.getElementById('allEv'), list = document.getElementById('evList');
+        function sync() { list.querySelectorAll('input').forEach(i => i.disabled = all.checked); }
+        all.addEventListener('change', sync); sync();
+    })();
+</script>
+}

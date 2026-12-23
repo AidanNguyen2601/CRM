@@ -87,9 +87,11 @@ public class LeadsController : CrmControllerBase
         var autoAssigned = false;
         if (model.Id == 0)
         {
-            // Quản lý chọn "Tự phân bổ" → giao theo cấu hình phân bổ lead
+            // Quản lý có thể chọn tự phân bổ cho lần này hoặc bật tự phân bổ mặc định.
             var assign = HttpContext.RequestServices.GetRequiredService<LeadAssignService>();
-            autoAssigned = model.OwnerId == -1 && User.SeesAll() && await assign.AssignAsync(new[] { model }, CurrentUserId) > 0;
+            var assignSettings = await assign.SettingsAsync();
+            autoAssigned = User.SeesAll() && (model.OwnerId == -1 || assignSettings.AutoAssignNewLeads)
+                && await assign.AssignAsync(new[] { model }, CurrentUserId) > 0;
             if (!autoAssigned) model.OwnerId = ResolveOwner(model.OwnerId is -1 ? null : model.OwnerId);
             model.CreatedAt = DateTime.Now;
             if (model.Status == LeadStatus.Converted) model.Status = LeadStatus.Qualified;

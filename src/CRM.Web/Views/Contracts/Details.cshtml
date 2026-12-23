@@ -31,6 +31,7 @@
     @if (c.IsSigned) { <form asp-controller="Renewals" asp-action="Renew" asp-route-id="@c.Id" method="post" data-confirm="@T("Tạo hợp đồng gia hạn (bản nháp) nối tiếp hợp đồng {0}?", c.Number)"><button class="btn btn-outline-success">@Icon("undo") @T("Gia hạn")</button></form> }
     <a class="btn btn-outline-secondary ms-auto" asp-action="Pdf" asp-route-id="@c.Id" asp-route-inline="true" target="_blank">@Icon("file-pdf") @T("Xem PDF")</a>
     <a class="btn btn-outline-secondary" asp-action="Pdf" asp-route-id="@c.Id">@Icon("download") @T("Tải PDF")</a>
+    @await Component.InvokeAsync("DocTemplateMenu", new { type = "Contract", id = c.Id })
     <button class="btn btn-outline-secondary" onclick="window.print()">@T("In")</button>
     @if (c.Status is ContractStatus.Draft or ContractStatus.Active)
     {
@@ -129,6 +130,8 @@
     @if (!string.IsNullOrEmpty(c.PaymentTerms)) { <div class="small"><b>@T("Điều khoản thanh toán:")</b><div class="pre">@c.PaymentTerms</div></div> }
     @if (!string.IsNullOrEmpty(c.Notes)) { <div class="small mt-2"><b>@T("Ghi chú:")</b><div class="pre">@c.Notes</div></div> }
 </div></div>
+
+<div class="no-print">@await Component.InvokeAsync("PaymentPlan", new { contractId = c.Id })</div>
 
 <div class="row g-3 no-print">
     <div class="col-lg-7">

@@ -1,0 +1,53 @@
+@model TeamHealthModel
+@{
+    ViewData["Title"] = T("Sức khỏe quy trình & dữ liệu");
+    var measured = Model.TouchedOnTime + Model.OverdueUntouched;
+    var rate = measured == 0 ? 0 : Math.Round(Model.TouchedOnTime * 100m / measured, 1);
+}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div><h5 class="mb-1">@Icon("report") @T("Sức khỏe quy trình & dữ liệu")</h5>
+        <div class="small text-muted">@T("Phạm vi 30 ngày gần nhất; dữ liệu được lọc theo chi nhánh đang xem.")</div></div>
+    <a class="btn btn-outline-primary" asp-controller="Automation" asp-action="LeadAssign">@Icon("lead") @T("Cấu hình SLA & phân bổ lead")</a>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-xl"><div class="card h-100"><div class="card-body"><div class="small text-muted">@T("Lead đang xử lý tạo trong 30 ngày")</div><div class="fs-4 fw-semibold">@Model.NewLeads</div></div></div></div>
+    <div class="col-6 col-xl"><div class="card h-100"><div class="card-body"><div class="small text-muted">@T("Liên hệ đúng hạn")</div><div class="fs-4 fw-semibold text-success">@Model.TouchedOnTime</div><div class="small text-muted">@T("{0}% trong số lead đã đến hạn đánh giá", rate)</div></div></div></div>
+    <div class="col-6 col-xl"><div class="card h-100 border-danger"><div class="card-body"><div class="small text-muted">@T("Quá hạn liên hệ lần đầu")</div><div class="fs-4 fw-semibold text-danger">@Model.OverdueUntouched</div><div class="small text-muted">@T("SLA: {0} giờ liên tục", Model.SlaHours)</div></div></div></div>
+    <div class="col-6 col-xl"><div class="card h-100"><div class="card-body"><div class="small text-muted">@T("Cơ hội mở thiếu việc tiếp theo")</div><div class="fs-4 fw-semibold">@Model.MissingNextStep / @Model.OpenOpportunities</div></div></div></div>
+    <div class="col-6 col-xl"><div class="card h-100"><div class="card-body"><div class="small text-muted">@T("Cơ hội không có tương tác 30 ngày")</div><div class="fs-4 fw-semibold">@Model.StaleOpportunities</div></div></div></div>
+</div>
+
+<div class="row g-3">
+    <div class="col-xl-5">
+        <div class="card h-100"><div class="card-header fw-semibold">@Icon("alert") @T("Việc cần làm sạch")</div>
+            <div class="list-group list-group-flush">
+                @foreach (var issue in Model.DataIssues)
+                {
+                    <a href="@issue.Url" class="list-group-item list-group-item-action d-flex align-items-center gap-2">
+                        <span>@issue.Label</span><span class="badge @(issue.Count > 0 ? "text-bg-warning" : "text-bg-success") ms-auto">@issue.Count</span>
+                    </a>
+                }
+            </div>
+            <div class="card-body small text-muted">
+                @T("Đang theo dõi thêm {0} lead thiếu email hoặc số điện thoại.", Model.MissingContact)
+                @T("Lead chưa phân công: {0}.", Model.UnassignedLeads)
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-7">
+        <div class="card h-100"><div class="card-header fw-semibold">@Icon("users") @T("Tín hiệu sử dụng theo nhân viên")</div>
+            <div class="table-responsive"><table class="table table-sm table-hover mb-0 align-middle">
+                <thead><tr><th>@T("Nhân viên")</th><th class="text-end">@T("Ngày đăng nhập hoặc cập nhật")</th><th class="text-end">@T("Thay đổi đã ghi")</th><th class="text-end">@T("Hoạt động hoàn thành")</th><th>@T("Hoạt động gần nhất")</th></tr></thead>
+                <tbody>
+                @foreach (var row in Model.Team)
+                {
+                    <tr><td>@row.Name</td><td class="text-end">@row.ActiveDays</td><td class="text-end">@row.Changes</td><td class="text-end">@row.CompletedActivities</td><td>@(row.LastActivity.HasValue ? row.LastActivity.Value.ToDateTime() : T("Chưa ghi nhận"))</td></tr>
+                }
+                @if (Model.Team.Count == 0) { <tr><td colspan="5" class="text-muted p-3">@T("Không có nhân viên trong phạm vi hiện tại.")</td></tr> }
+                </tbody>
+            </table></div>
+            <div class="card-body small text-muted">@T("Chỉ số này đếm đăng nhập thành công, thay đổi có audit và hoạt động hoàn thành; không đo lượt xem màn hình hay chất lượng tư vấn.")</div>
+        </div>
+    </div>
+</div>

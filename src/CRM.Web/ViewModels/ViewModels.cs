@@ -140,6 +140,9 @@ public class OpportunityDetailViewModel
     public List<Activity> Activities { get; set; } = new();
     public List<Quote> Quotes { get; set; } = new();
     public List<BusinessPlan> Plans { get; set; } = new();
+    /// <summary>Hội đồng mua hàng (người liên hệ tham gia quyết định) + người liên hệ của khách chưa thêm</summary>
+    public List<OpportunityContact> Committee { get; set; } = new();
+    public List<Contact> CandidateContacts { get; set; } = new();
 }
 
 public class QuoteLineInput

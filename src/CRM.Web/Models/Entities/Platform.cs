@@ -77,6 +77,9 @@ public class EmailMessage
     public AppUser? CreatedBy { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.Now;
     public DateTime? SentAt { get; set; }
+    /// <summary>Theo dõi mở / bấm liên kết (email hành trình)</summary>
+    public DateTime? OpenedAt { get; set; }
+    public DateTime? ClickedAt { get; set; }
 }
 
 /// <summary>Mẫu email có biến trộn {{Bien}}. Code: mẫu hệ thống (password-reset, notification) hoặc để trống.</summary>

@@ -122,6 +122,7 @@ public class WebFormService
             existing.Email ??= email; existing.Phone ??= Cut(s.Phone, 20);
             existing.WebFormId ??= f.Id; existing.UtmSource ??= Cut(s.UtmSource, 100); existing.UtmMedium ??= Cut(s.UtmMedium, 100); existing.UtmCampaign ??= Cut(s.UtmCampaign, 150);
             if (f.AskConsent && s.Consent) existing.ConsentAt ??= now;
+            if (f.AskConsent && s.Consent) ConsentService.Add(_db, nameof(Lead), existing.Id, email, ConsentPurpose.DataProcessing, true, ConsentSource.WebForm, I18n.T("Form \"{0}\" – trang {1}", f.Name, Cut(s.Page, 300)), null);
             f.Submissions++; f.LastSubmissionAt = now;
             if (existing.OwnerId.HasValue)
                 _notify.Add(existing.OwnerId, "lead", I18n.T("Lead {0} vừa gửi lại form \"{1}\"", existing.FullName, f.Name), $"/Leads/Details/{existing.Id}");
@@ -150,6 +151,7 @@ public class WebFormService
             var managers = await _db.Users.Where(u => u.IsActive && (u.Role == AppRoles.Manager || u.Role == AppRoles.Admin)).Select(u => u.Id).ToListAsync();
             foreach (var m in managers) _notify.Add(m, "lead", I18n.T("Lead mới từ form \"{0}\" chưa có người phụ trách: {1}", f.Name, lead.FullName), $"/Leads/Details/{lead.Id}");
         }
+        if (lead.ConsentAt != null) ConsentService.Add(_db, nameof(Lead), lead.Id, email, ConsentPurpose.DataProcessing, true, ConsentSource.WebForm, I18n.T("Form \"{0}\" – trang {1}", f.Name, Cut(s.Page, 300)), null);
         await _db.SaveChangesAsync();
         await LeadScoring.RecalculateAsync(_db, new[] { lead.Id });
         return (lead, true);

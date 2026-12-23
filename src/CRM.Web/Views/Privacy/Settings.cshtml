@@ -1,0 +1,36 @@
+@model PrivacySettings
+@{
+    ViewData["Title"] = T("Cấu hình bảo vệ dữ liệu cá nhân");
+}
+<div class="toolbar"><a asp-action="Index" class="small">← @T("Bảo vệ dữ liệu cá nhân")</a></div>
+<form asp-action="SaveSettings" method="post" style="max-width:860px">
+    <div class="card mb-3"><div class="card-header">@T("Che thông tin liên hệ")</div><div class="card-body">
+        <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" name="MaskEnabled" value="true" id="mask" checked="@Model.MaskEnabled" /><input type="hidden" name="MaskEnabled" value="false" />
+            <label class="form-check-label" for="mask">@T("Che số điện thoại và email trên danh sách, trang chi tiết")</label></div>
+        <div class="small mb-1">@T("Vai trò được xem đầy đủ:")</div>
+        @foreach (var r in AppRoles.All)
+        {
+            <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="unmasked" value="@r" id="r-@r" checked="@(r == AppRoles.Admin || Model.UnmaskedRoles.Contains(r))" disabled="@(r == AppRoles.Admin)" />
+                <label class="form-check-label" for="r-@r">@AppRoles.DisplayName(r)</label></div>
+        }
+        <div class="form-text">@T("Vai trò bị che vẫn bấm \"Hiện\" để xem khi cần gọi / gửi email – mỗi lần xem được ghi nhật ký truy xuất.")</div>
+    </div></div>
+    <div class="card mb-3"><div class="card-header">@T("Tiếp thị")</div><div class="card-body">
+        <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="RequireMarketingConsent" value="true" id="rmc" checked="@Model.RequireMarketingConsent" /><input type="hidden" name="RequireMarketingConsent" value="false" />
+            <label class="form-check-label" for="rmc">@T("Chỉ gửi email tiếp thị (chiến dịch, hành trình) cho người đã đồng ý rõ ràng")</label></div>
+        <div class="form-text">@T("Tắt: gửi cho mọi người trừ người đã từ chối / rút đồng ý. Bật: phải có bản ghi đồng ý \"Nhận email tiếp thị\" (form website, API hoặc nhân viên ghi nhận).")</div>
+    </div></div>
+    <div class="card mb-3"><div class="card-header">@T("Lưu trữ & yêu cầu của chủ thể")</div><div class="card-body">
+        <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" name="RetentionEnabled" value="true" id="ret" checked="@Model.RetentionEnabled" /><input type="hidden" name="RetentionEnabled" value="false" />
+            <label class="form-check-label" for="ret">@T("Tự ẩn danh hoá lead không chuyển đổi, không có hoạt động sau")</label></div>
+        <div class="row g-2 mb-2"><div class="col-sm-4"><div class="input-group"><input name="LeadRetentionMonths" type="number" min="6" max="120" class="form-control" value="@Model.LeadRetentionMonths" /><span class="input-group-text">@T("tháng")</span></div></div></div>
+        <div class="form-text mb-3">@T("Chạy tự động mỗi giờ, tối đa 500 lead mỗi lần. Ẩn danh hoá không hoàn tác được.")</div>
+        <label class="form-label">@T("Hạn xử lý yêu cầu của chủ thể dữ liệu")</label>
+        <div class="row g-2"><div class="col-sm-4"><div class="input-group"><input name="DsrDueDays" type="number" min="1" max="60" class="form-control" value="@Model.DsrDueDays" /><span class="input-group-text">@T("ngày")</span></div></div></div>
+    </div></div>
+    <div class="card mb-3"><div class="card-header">@T("Thông báo xử lý dữ liệu cá nhân")</div><div class="card-body">
+        <textarea name="PrivacyNotice" rows="5" class="form-control" placeholder="@T("Nội dung thông báo cho chủ thể: mục đích, loại dữ liệu, thời gian lưu trữ, quyền của chủ thể, đầu mối liên hệ...")">@Model.PrivacyNotice</textarea>
+        <div class="form-text">@T("Dùng làm nội dung tham chiếu khi soạn câu đồng ý cho form website và cổng khách hàng.")</div>
+    </div></div>
+    <button class="btn btn-primary">@T("Lưu cấu hình")</button>
+</form>

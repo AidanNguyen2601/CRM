@@ -94,6 +94,8 @@ public class CommissionsController : CrmControllerBase
         foreach (var x in rows) r.Rows.Add(new object?[] { x.User.FullName, x.Basis, x.Revenue, x.Target, x.Attainment, x.Rate, x.Amount });
         r.AutoTotals(I18n.T("Tổng"));
         var title = I18n.T("Hoa hồng kinh doanh {0} – {1}", p.Start.ToDate(), p.End.AddDays(-1).ToDate());
+        DataAccessLog.Write(Db, "Export", title, r.Rows.Count);
+        await Db.SaveChangesAsync();
         return File(XlsxWriter.Write(title, null, r), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"hoa-hong-{p.Start:yyyyMM}.xlsx");
     }
 

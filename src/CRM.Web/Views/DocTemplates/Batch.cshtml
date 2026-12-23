@@ -1,0 +1,37 @@
+@model DocumentTemplate
+@{
+    ViewData["Title"] = T("Trộn hàng loạt: {0}", Model.Name);
+    var rows = (List<(int Id, string Title, string? Sub, DateTime Date)>)ViewBag.Rows;
+    var pdfReady = (bool)ViewBag.PdfReady;
+    var def = DocTypes.Get(Model.DocType)!;
+}
+<div class="toolbar">
+    @if (User.IsInRole(AppRoles.Admin) || User.IsInRole(AppRoles.Manager)) { <a asp-action="Index" asp-route-type="@Model.DocType" class="small">← @T("Mẫu chứng từ Word")</a> }
+    <form method="get" class="d-flex gap-2 ms-auto"><input type="hidden" name="id" value="@Model.Id" /><input name="q" value="@ViewBag.Q" class="form-control form-control-sm" placeholder="@T("Tìm theo số / tên / khách hàng")" /><button class="btn btn-sm btn-outline-secondary">@T("Lọc")</button></form>
+</div>
+<form asp-action="BatchRun" asp-route-id="@Model.Id" method="post">
+    <div class="card"><div class="card-header d-flex align-items-center gap-2">@Icon(def.Icon) @T(def.Label) <span class="small text-muted">@T("chọn tối đa 100 bản ghi – tải về một tệp ZIP")</span>
+        <div class="ms-auto d-flex gap-2">
+            <button name="format" value="docx" class="btn btn-sm btn-primary">@Icon("file-doc") @T("Xuất Word (ZIP)")</button>
+            <button name="format" value="pdf" class="btn btn-sm btn-outline-primary" disabled="@(!pdfReady)">@Icon("file-pdf") @T("Xuất PDF (ZIP)")</button>
+        </div></div>
+        <div class="card-body p-0 table-responsive"><table class="table table-hover table-sm mb-0 align-middle">
+            <thead><tr><th style="width:36px"><input type="checkbox" class="form-check-input" id="all" /></th><th>@T("Chứng từ")</th><th>@T("Khách hàng / mã")</th><th>@T("Ngày")</th></tr></thead>
+            <tbody>
+            @foreach (var r in rows)
+            {
+                <tr><td><input type="checkbox" class="form-check-input" name="ids" value="@r.Id" /></td><td>@r.Title</td><td class="small">@r.Sub</td><td class="small">@r.Date.ToDate()</td></tr>
+            }
+            @if (!rows.Any()) { <tr><td colspan="4" class="text-muted p-3">@T("Không có bản ghi.")</td></tr> }
+            </tbody>
+        </table></div>
+    </div>
+</form>
+@section Scripts {
+<script>
+    document.getElementById('all').addEventListener('change', e => {
+        const boxes = [...document.querySelectorAll('input[name=ids]')];
+        boxes.forEach((b, i) => b.checked = e.target.checked && i < 100);
+    });
+</script>
+}

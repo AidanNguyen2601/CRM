@@ -104,11 +104,17 @@ public class AutomationController : CrmControllerBase
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> LeadAssign(bool enabled, string method, int[] userIds)
+    public async Task<IActionResult> LeadAssign(bool enabled, bool autoAssignNewLeads, int responseSlaHours, string method, int[] userIds)
     {
         var s = await _assign.SettingsAsync();
+        if (responseSlaHours is < 1 or > 720)
+        {
+            TempData["Error"] = I18n.T("Thời hạn liên hệ lead phải từ 1 đến 720 giờ.");
+            return RedirectToAction(nameof(LeadAssign));
+        }
         var valid = await Db.UsersInScope.Where(u => u.IsActive && userIds.Contains(u.Id)).Select(u => u.Id).ToListAsync();
-        s.Enabled = enabled; s.Method = method is "least" or "source" ? method : "roundrobin"; s.UserIds = valid;
+        s.Enabled = enabled; s.AutoAssignNewLeads = autoAssignNewLeads; s.ResponseSlaHours = responseSlaHours;
+        s.Method = method is "least" or "source" ? method : "roundrobin"; s.UserIds = valid;
         s.SourceRules = new();
         foreach (var src in Enum.GetValues<LeadSource>())
             if (int.TryParse(Request.Form[$"src_{(int)src}"], out var uid) && valid.Contains(uid)) s.SourceRules[(int)src] = uid;

@@ -15,12 +15,20 @@
         <div class="col-md-3"><label asp-for="BirthDate" class="form-label"></label><input asp-for="BirthDate" class="form-control" /></div>
         @if (User.SeesAll()) { <div class="col-md-4"><label asp-for="OwnerId" class="form-label"></label><select asp-for="OwnerId" class="form-select" asp-items="ViewBag.Owners"></select></div> }
         <div class="col-md-3 d-flex align-items-end"><div class="form-check"><input asp-for="IsPrimary" class="form-check-input" /><label asp-for="IsPrimary" class="form-check-label"></label></div></div>
+        <div class="col-12"><div class="small fw-semibold text-muted border-top pt-2">@Icon("users") @T("Bản đồ quan hệ")</div></div>
+        <div class="col-md-3"><label asp-for="ReportsToId" class="form-label"></label><select asp-for="ReportsToId" class="form-select" asp-items="ViewBag.ReportsTo"><option value="">@T("-- Không --")</option></select>
+            <span asp-validation-for="ReportsToId" class="text-danger small"></span></div>
+        <div class="col-md-3"><label asp-for="BuyingRole" class="form-label"></label><select asp-for="BuyingRole" class="form-select" asp-items="Html.GetEnumSelectList<BuyingRole>()"><option value="">--</option></select></div>
+        <div class="col-md-3"><label asp-for="Attitude" class="form-label"></label><select asp-for="Attitude" class="form-select" asp-items="Html.GetEnumSelectList<ContactAttitude>()"><option value="">--</option></select></div>
+        <div class="col-md-3"><label asp-for="RelationshipStrength" class="form-label"></label><select asp-for="RelationshipStrength" class="form-select"><option value="">--</option>
+            @for (var i = 1; i <= 5; i++) { <option value="@i" selected="@(Model.RelationshipStrength == i)">@i – @RelationshipMap.StrengthText(i)</option> }</select></div>
         <div class="col-12"><label asp-for="Notes" class="form-label"></label><textarea asp-for="Notes" class="form-control" rows="3"></textarea></div>
         @await Component.InvokeAsync("CustomFields", new { type = "Contact", id = Model.Id, edit = true })
     </div>
     <div class="mt-4"><button class="btn btn-primary">@T("Lưu")</button> <a asp-action="Index" class="btn btn-light">@T("Hủy")</a></div>
 </form>
 @if (Model.Id > 0) { <div class="mt-3" style="max-width:960px"><span class="small text-muted me-2">@T("Nhãn")</span>@await Component.InvokeAsync("Tags", new { type = "Contact", id = Model.Id })</div> }
+@if (Model.Id > 0) { <div class="mt-3" style="max-width:520px">@await Component.InvokeAsync("Consent", new { type = "Contact", id = Model.Id })</div> }
 @if (Model.Id > 0 && Model.CustomerId.HasValue)
 {
     <div class="card mt-3" style="max-width:960px"><div class="card-body d-flex flex-wrap gap-2 align-items-center">

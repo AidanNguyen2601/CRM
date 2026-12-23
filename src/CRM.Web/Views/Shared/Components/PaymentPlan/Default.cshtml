@@ -1,0 +1,130 @@
+@model CRM.Web.ViewComponents.PaymentPlanModel
+@{
+    var c = Model.Contract; var p = Model.Plan; var d = Model.Defaults;
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+    string Fld(DateTime v) => v.ToString("yyyy-MM-dd");
+}
+@if (p == null)
+{
+    if (!Model.CanEdit || c.Status == ContractStatus.Cancelled || c.SubTotal <= 0) { return; }
+    <div class="card mb-3 no-print"><div class="card-header d-flex align-items-center gap-2">@Icon("receivable") @T("Lịch thanh toán tự động")
+        <button class="btn btn-sm btn-outline-primary ms-auto" type="button" data-bs-toggle="collapse" data-bs-target="#planNew">@T("Tạo lịch")</button></div>
+        <div class="card-body small text-muted">@T("Chia giá trị hợp đồng thành các kỳ; mỗi kỳ hệ thống tự lập hoá đơn, gửi đề nghị thanh toán, nhắc trước hạn / quá hạn và ghi hoặc nhắc phiếu thu.")</div>
+        <div class="collapse" id="planNew"><div class="card-body border-top">
+            <form asp-controller="PaymentPlans" asp-action="Create" method="post" class="row g-2">
+                <input type="hidden" name="contractId" value="@c.Id" />
+                <div class="col-6 col-md-2"><label class="form-label small mb-1">@T("Số kỳ")</label><input name="Periods" type="number" min="1" max="120" value="@d.Periods" class="form-control form-control-sm" /></div>
+                <div class="col-6 col-md-2"><label class="form-label small mb-1">@T("Chu kỳ (tháng)")</label><input name="CycleMonths" type="number" min="1" max="12" value="@d.CycleMonths" class="form-control form-control-sm" /></div>
+                <div class="col-6 col-md-3"><label class="form-label small mb-1">@T("Ngày bắt đầu kỳ 1")</label><input name="FirstBillingDate" type="date" value="@Fld(d.FirstBillingDate)" class="form-control form-control-sm" /></div>
+                <div class="col-6 col-md-2"><label class="form-label small mb-1">@T("Lập hoá đơn trước đầu kỳ (ngày)")</label><input name="InvoiceLeadDays" type="number" min="0" max="60" value="0" class="form-control form-control-sm" /></div>
+                <div class="col-6 col-md-3"><label class="form-label small mb-1">@T("Hạn thanh toán sau ngày lập (ngày)")</label><input name="DueDays" type="number" min="0" max="180" value="15" class="form-control form-control-sm" /></div>
+                <div class="col-md-6"><label class="form-label small mb-1">@T("Hoá đơn")</label><select name="InvoiceMode" class="form-select form-select-sm" asp-items="Html.GetEnumSelectList<PlanInvoiceMode>()"></select></div>
+                <div class="col-md-6"><label class="form-label small mb-1">@T("Phiếu thu")</label><select name="ReceiptMode" class="form-select form-select-sm" asp-items="Html.GetEnumSelectList<PlanReceiptMode>()"></select></div>
+                <div class="col-md-4"><label class="form-label small mb-1">@T("Phương thức thu tự động")</label><input name="AutoReceiptMethod" class="form-control form-control-sm" maxlength="100" placeholder="@T("VD: Ủy nhiệm chi")" /></div>
+                <div class="col-md-2"><label class="form-label small mb-1">@T("Nhắc khách trước hạn (ngày)")</label><input name="RemindBeforeDays" type="number" min="0" max="60" value="3" class="form-control form-control-sm" /></div>
+                <div class="col-md-6 d-flex flex-wrap gap-3 align-items-end">
+                    <div class="form-check"><input class="form-check-input" type="checkbox" name="SendRequest" value="true" id="pn-sr" checked /><label class="form-check-label small" for="pn-sr">@T("Gửi đề nghị thanh toán qua email")</label></div>
+                    <div class="form-check"><input class="form-check-input" type="checkbox" name="RemindOverdue" value="true" id="pn-ro" checked /><label class="form-check-label small" for="pn-ro">@T("Báo khách khi quá hạn")</label></div>
+                    <div class="form-check"><input class="form-check-input" type="checkbox" name="SendReceipt" value="true" id="pn-rc" checked /><label class="form-check-label small" for="pn-rc">@T("Gửi phiếu thu cho khách")</label></div>
+                </div>
+                <div class="col-12 small text-muted">@T("Giá trị trước thuế {0} đ chia đều cho các kỳ (kỳ cuối nhận phần lẻ). Hoá đơn tính thuế GTGT {1}%. Kỳ có ngày lập đã qua sẽ được lập ngay khi hợp đồng có hiệu lực.", c.SubTotal.ToMoney(), c.VatPercent.ToString("0.##"))</div>
+                <div class="col-12"><button class="btn btn-sm btn-primary">@T("Tạo lịch thanh toán")</button></div>
+            </form>
+        </div></div>
+    </div>
+    return;
+}
+@{
+    var paid = Model.Rows.Count(r => r.State.Key == "paid");
+    var live = Model.Rows.Count(r => r.State.Key != "skipped");
+    var collected = Model.Rows.Sum(r => r.Payments.Sum(x => x.Amount));
+    var totalWithVat = Model.Rows.Where(r => r.State.Key != "skipped").Sum(r => r.Item.Amount + Math.Round(r.Item.Amount * c.VatPercent / 100m, 0));
+}
+<div class="card mb-3"><div class="card-header d-flex align-items-center gap-2 flex-wrap">@Icon("receivable") @T("Lịch thanh toán tự động")
+    @if (!p.IsActive) { <span class="badge text-bg-warning">@T("Tạm dừng")</span> }
+    @if (c.Status != ContractStatus.Active) { <span class="badge text-bg-secondary">@T("Chờ hợp đồng có hiệu lực")</span> }
+    <span class="small text-muted">@T("Đã thu {0}/{1} kỳ · {2} / {3} đ", paid, live, collected.ToMoney(), totalWithVat.ToMoney())</span>
+    @if (Model.CanEdit)
+    {
+        <div class="ms-auto d-flex gap-1 no-print">
+            <form asp-controller="PaymentPlans" asp-action="Run" method="post"><input type="hidden" name="contractId" value="@c.Id" /><button class="btn btn-sm btn-outline-primary">@T("Chạy ngay")</button></form>
+            <form asp-controller="PaymentPlans" asp-action="Toggle" method="post"><input type="hidden" name="planId" value="@p.Id" /><button class="btn btn-sm btn-outline-secondary">@(p.IsActive ? T("Tạm dừng") : T("Chạy lại"))</button></form>
+            <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#planCfg">@T("Cấu hình")</button>
+        </div>
+    }
+</div>
+    <div class="progress rounded-0" style="height:4px"><div class="progress-bar bg-success" style="width:@((live == 0 ? 0 : 100.0 * paid / live).ToString("0", inv))%"></div></div>
+    @if (Model.CanEdit)
+    {
+        <div class="collapse" id="planCfg"><div class="card-body border-bottom bg-light">
+            <form asp-controller="PaymentPlans" asp-action="Update" method="post" class="row g-2">
+                <input type="hidden" name="planId" value="@p.Id" />
+                <div class="col-md-6"><label class="form-label small mb-1">@T("Hoá đơn")</label><select name="InvoiceMode" class="form-select form-select-sm" asp-items="Html.GetEnumSelectList<PlanInvoiceMode>()"></select></div>
+                <div class="col-md-6"><label class="form-label small mb-1">@T("Phiếu thu")</label><select name="ReceiptMode" class="form-select form-select-sm" asp-items="Html.GetEnumSelectList<PlanReceiptMode>()"></select></div>
+                <div class="col-md-4"><label class="form-label small mb-1">@T("Phương thức thu tự động")</label><input name="AutoReceiptMethod" value="@p.AutoReceiptMethod" class="form-control form-control-sm" maxlength="100" /></div>
+                <div class="col-md-2"><label class="form-label small mb-1">@T("Nhắc khách trước hạn (ngày)")</label><input name="RemindBeforeDays" type="number" min="0" max="60" value="@p.RemindBeforeDays" class="form-control form-control-sm" /></div>
+                <div class="col-md-6 d-flex flex-wrap gap-3 align-items-end">
+                    <div class="form-check"><input class="form-check-input" type="checkbox" name="SendRequest" value="true" id="pc-sr" checked="@p.SendRequest" /><label class="form-check-label small" for="pc-sr">@T("Gửi đề nghị thanh toán qua email")</label></div>
+                    <div class="form-check"><input class="form-check-input" type="checkbox" name="RemindOverdue" value="true" id="pc-ro" checked="@p.RemindOverdue" /><label class="form-check-label small" for="pc-ro">@T("Báo khách khi quá hạn")</label></div>
+                    <div class="form-check"><input class="form-check-input" type="checkbox" name="SendReceipt" value="true" id="pc-rc" checked="@p.SendReceipt" /><label class="form-check-label small" for="pc-rc">@T("Gửi phiếu thu cho khách")</label></div>
+                </div>
+                <div class="col-12 d-flex gap-2"><button class="btn btn-sm btn-primary">@T("Lưu cấu hình")</button>
+                    <button class="btn btn-sm btn-outline-secondary" formaction="@Url.Action("Rebalance", "PaymentPlans")" name="planId" value="@p.Id" data-confirm="@T("Chia lại số tiền các kỳ chưa lập hoá đơn theo giá trị hợp đồng hiện tại?")">@T("Chia lại số tiền các kỳ chưa lập")</button>
+                    @if (Model.Rows.All(r => r.Invoice == null)) { <button class="btn btn-sm btn-outline-danger ms-auto" formaction="@Url.Action("DeletePlan", "PaymentPlans")" name="planId" value="@p.Id" data-confirm="@T("Xóa lịch thanh toán của hợp đồng này?")">@T("Xóa lịch")</button> }
+                </div>
+                <div class="col-12 small text-muted">@T("Cài đặt: lập hoá đơn trước đầu kỳ {0} ngày, hạn thanh toán {1} ngày. Cần sửa số kỳ / chu kỳ thì xóa lịch (khi chưa có hoá đơn) và tạo lại.", p.InvoiceLeadDays, p.DueDays)</div>
+            </form>
+        </div></div>
+    }
+    <div class="card-body p-0 table-responsive"><table class="table table-sm table-hover mb-0 align-middle">
+        <thead><tr><th>@T("Kỳ")</th><th>@T("Thời gian")</th><th>@T("Lập hoá đơn")</th><th>@T("Hạn thu")</th><th class="money">@T("Số tiền (gồm VAT)")</th><th>@T("Hoá đơn")</th><th>@T("Phiếu thu")</th><th>@T("Trạng thái")</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var (i, invc, st, pays) in Model.Rows)
+        {
+            var gross = i.Amount + Math.Round(i.Amount * c.VatPercent / 100m, 0);
+            <tr class="@(i.Skipped ? "text-muted" : "")">
+                <td class="fw-semibold">@i.Seq/@p.Periods</td>
+                <td class="small text-nowrap">@i.PeriodFrom.ToDate() – @i.PeriodTo.ToDate()</td>
+                <td class="small">@i.BillingDate.ToDate()</td>
+                <td class="small @(st.Key == "overdue" ? "text-danger fw-semibold" : "")">@i.DueDate.ToDate()</td>
+                <td class="money">@(invc?.Total ?? gross).ToMoney()</td>
+                <td class="small">@if (invc != null) { <a asp-controller="Invoices" asp-action="Details" asp-route-id="@invc.Id">@invc.FullNumber</a> if (i.RequestSentAt.HasValue) { <span title="@T("Đã gửi đề nghị thanh toán {0}", i.RequestSentAt.Value.ToDateTime())">@Icon("email")</span> } }</td>
+                <td class="small">@foreach (var x in pays) { <div><a asp-controller="Payments" asp-action="Details" asp-route-id="@x.Id">@x.Number</a> <span class="text-muted">@x.Amount.ToShortMoney()</span></div> }
+                    @if (!pays.Any() && invc != null && invc.CanReceivePayment && Model.CanEdit) { <a class="btn btn-sm btn-link p-0" asp-controller="Payments" asp-action="Create" asp-route-invoiceId="@invc.Id">@T("+ Ghi phiếu thu")</a> }</td>
+                <td><span class="badge @st.Css">@st.Label</span></td>
+                <td class="text-end text-nowrap no-print">
+                    @if (Model.CanEdit)
+                    {
+                        @if (invc == null && !i.Skipped)
+                        {
+                            <form asp-controller="PaymentPlans" asp-action="InvoiceItem" method="post" class="d-inline" data-confirm="@T("Lập hoá đơn kỳ {0}/{1} ngay bây giờ?", i.Seq, p.Periods)"><input type="hidden" name="itemId" value="@i.Id" /><button class="btn btn-sm btn-outline-primary">@T("Lập HĐ")</button></form>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#it-@i.Id">@T("Sửa")</button>
+                            <form asp-controller="PaymentPlans" asp-action="SkipItem" method="post" class="d-inline"><input type="hidden" name="itemId" value="@i.Id" /><button class="btn btn-sm btn-outline-secondary">@T("Bỏ qua")</button></form>
+                        }
+                        else if (i.Skipped)
+                        {
+                            <form asp-controller="PaymentPlans" asp-action="SkipItem" method="post" class="d-inline"><input type="hidden" name="itemId" value="@i.Id" /><input type="hidden" name="skip" value="false" /><button class="btn btn-sm btn-outline-secondary">@T("Khôi phục")</button></form>
+                        }
+                        else if (invc != null && invc.Status is InvoiceStatus.Issued or InvoiceStatus.PartiallyPaid)
+                        {
+                            <form asp-controller="PaymentPlans" asp-action="SendItem" method="post" class="d-inline"><input type="hidden" name="itemId" value="@i.Id" /><button class="btn btn-sm btn-outline-secondary" title="@T("Gửi lại email đề nghị thanh toán")">@Icon("send") @T("Gửi ĐNTT")</button></form>
+                        }
+                    }
+                </td>
+            </tr>
+            @if (Model.CanEdit && invc == null && !i.Skipped)
+            {
+                <tr class="collapse" id="it-@i.Id"><td colspan="9" class="bg-light">
+                    <form asp-controller="PaymentPlans" asp-action="EditItem" method="post" class="row g-2 align-items-end">
+                        <input type="hidden" name="itemId" value="@i.Id" />
+                        <div class="col-md-3"><label class="form-label small mb-1">@T("Ngày lập hoá đơn")</label><input name="billingDate" type="date" value="@Fld(i.BillingDate)" class="form-control form-control-sm" /></div>
+                        <div class="col-md-3"><label class="form-label small mb-1">@T("Hạn thanh toán")</label><input name="dueDate" type="date" value="@Fld(i.DueDate)" class="form-control form-control-sm" /></div>
+                        <div class="col-md-3"><label class="form-label small mb-1">@T("Số tiền trước thuế")</label><input name="amount" type="number" min="0" step="1" value="@i.Amount.ToString("0", inv)" class="form-control form-control-sm" /></div>
+                        <div class="col-md-3"><button class="btn btn-sm btn-primary">@T("Lưu kỳ")</button></div>
+                    </form>
+                </td></tr>
+            }
+        }
+        </tbody>
+    </table></div>
+</div>

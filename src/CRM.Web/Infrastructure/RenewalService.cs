@@ -66,7 +66,8 @@ public class RenewalService
         var invoices = 0;
         var billing = await _db.Contracts.IgnoreQueryFilters()
             .Where(c => c.Status == ContractStatus.Active && c.BillingCycle != BillingCycle.None && c.RecurringAmount > 0
-                && c.NextBillingDate != null && c.NextBillingDate <= today && (c.EndDate == null || c.NextBillingDate <= c.EndDate))
+                && c.NextBillingDate != null && c.NextBillingDate <= today && (c.EndDate == null || c.NextBillingDate <= c.EndDate)
+                && !_db.ContractPaymentPlans.Any(p => p.ContractId == c.Id))
             .ToListAsync(ct);
         foreach (var c in billing)
         {

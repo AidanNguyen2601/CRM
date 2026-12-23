@@ -38,7 +38,11 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         o.Cookie.Name = "crm.portal";
         o.ExpireTimeSpan = TimeSpan.FromHours(8);
         o.SlidingExpiration = true;
-    });
+    })
+    // REST API: khóa API (Authorization: Bearer crm_…)
+    .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, ApiKeyAuthHandler>(ApiKeyAuthHandler.Scheme, null)
+    // Ứng dụng di động: đăng nhập bằng tài khoản người dùng (Authorization: Bearer m1.…)
+    .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, MobileAuthHandler>(MobileAuthHandler.Scheme, null);
 
 // Mặc định mọi trang đều yêu cầu đăng nhập (trừ [AllowAnonymous])
 builder.Services.AddControllersWithViews(o =>
@@ -121,6 +125,36 @@ builder.Services.AddScoped<CRM.Web.Infrastructure.Reports.ReportAccessService>()
 builder.Services.AddScoped<CampaignService>();
 builder.Services.AddScoped<Customer360Service>();
 
+// ---------- Tích hợp (API + webhook), bảo vệ dữ liệu cá nhân, hành trình, gợi ý bán thêm ----------
+builder.Services.AddSingleton<MobileTokens>();
+builder.Services.AddScoped<ConsentService>();
+builder.Services.AddScoped<PrivacyService>();
+builder.Services.AddScoped<PrivacyMask>();
+builder.Services.AddScoped<MobileMaskFilter>();
+builder.Services.AddScoped<WebhookService>();
+builder.Services.AddHostedService<WebhookWorker>();
+builder.Services.AddHttpClient("webhook", c => { c.Timeout = TimeSpan.FromSeconds(10); c.DefaultRequestHeaders.UserAgent.ParseAdd("CRM-Webhook/1.0"); });
+builder.Services.AddScoped<JourneyService>();
+builder.Services.AddHostedService<JourneyWorker>();
+builder.Services.AddScoped<UpsellService>();
+builder.Services.AddScoped<DocumentDataService>();
+builder.Services.AddSingleton<WordPdfConverter>();
+builder.Services.AddScoped<PaymentPlanService>();
+// Giới hạn tần suất API: 120 lượt / phút cho mỗi khóa (hoặc mỗi IP khi chưa có khóa)
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = 429;
+    o.AddPolicy(CRM.Web.Controllers.Api.ApiBase.RatePolicy, ctx =>
+    {
+        var key = ApiKeys.FromRequest(ctx.Request);
+        var part = key != null ? "k:" + ApiKeys.Hash(key) : "ip:" + ctx.Connection.RemoteIpAddress;
+        return System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(part, _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
+        });
+    });
+});
+
 var app = builder.Build();
 
 if (!app.Environment.IsDevelopment())
@@ -133,6 +167,7 @@ app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseRequestLocalization();
 app.UseRouting();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 

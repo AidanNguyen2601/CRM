@@ -1,0 +1,102 @@
+@model DataSubjectRequest
+@{
+    ViewData["Title"] = T("Yêu cầu {0}", Model.Number);
+    var subj = ((string Name, string? Email, string? Phone, DateTime? AnonymizedAt)?)ViewBag.Subject;
+    var consents = (Dictionary<ConsentPurpose, ConsentRecord>?)ViewBag.Consents;
+    var matches = (List<(string Type, int Id, string Name, string? Extra)>?)ViewBag.Matches;
+    var open = Model.Status is DsrStatus.New or DsrStatus.InProgress;
+    string Url(string type, int id) => type switch { nameof(Lead) => $"/Leads/Details/{id}", nameof(Contact) => $"/Contacts/Edit/{id}", _ => $"/Customers/Details/{id}" };
+    string TypeName(string type) => type switch { nameof(Lead) => T("Lead"), nameof(Contact) => T("Người liên hệ"), _ => T("Khách hàng") };
+}
+<div class="toolbar">
+    <a asp-action="Index" class="small">← @T("Bảo vệ dữ liệu cá nhân")</a>
+    <a class="btn btn-outline-primary ms-auto" asp-action="EditRequest" asp-route-id="@Model.Id">@T("Sửa")</a>
+</div>
+<div class="row g-3">
+    <div class="col-lg-5">
+        <div class="card"><div class="card-body">
+            <div class="d-flex align-items-center gap-2 mb-2"><h5 class="mb-0">@Model.Number</h5>
+                <span class="badge @(Model.Status switch { DsrStatus.Completed => "text-bg-success", DsrStatus.Rejected => "text-bg-secondary", DsrStatus.InProgress => "text-bg-primary", _ => "text-bg-warning" })">@Model.Status.GetDisplayName()</span></div>
+            <dl class="row small mb-0 info">
+                <dt class="col-5">@T("Loại yêu cầu")</dt><dd class="col-7 fw-semibold">@Model.Type.GetDisplayName()</dd>
+                <dt class="col-5">@T("Người yêu cầu")</dt><dd class="col-7">@Model.RequesterName<div class="text-muted">@Model.RequesterEmail @Model.RequesterPhone</div></dd>
+                <dt class="col-5">@T("Kênh tiếp nhận")</dt><dd class="col-7">@Model.Channel</dd>
+                <dt class="col-5">@T("Ngày tiếp nhận")</dt><dd class="col-7">@Model.ReceivedAt.ToDateTime()</dd>
+                <dt class="col-5">@T("Hạn xử lý")</dt><dd class="col-7 @(open && Model.DueAt < DateTime.Now ? "text-danger fw-semibold" : "")">@Model.DueAt.ToDateTime()</dd>
+                <dt class="col-5">@T("Người xử lý")</dt><dd class="col-7">@Model.AssignedTo?.FullName</dd>
+                @if (Model.CompletedAt.HasValue) { <dt class="col-5">@T("Hoàn tất")</dt><dd class="col-7">@Model.CompletedAt.Value.ToDateTime()</dd> }
+            </dl>
+            @if (!string.IsNullOrWhiteSpace(Model.Details)) { <hr /><div class="small pre">@Model.Details</div> }
+            @if (!string.IsNullOrWhiteSpace(Model.Resolution)) { <hr /><div class="small"><div class="fw-semibold">@T("Kết quả xử lý")</div><div class="pre">@Model.Resolution</div></div> }
+        </div></div>
+    </div>
+    <div class="col-lg-7">
+        <div class="card mb-3"><div class="card-header">@Icon("customer") @T("Chủ thể dữ liệu trong CRM")</div><div class="card-body">
+            @if (subj != null)
+            {
+                <div class="d-flex align-items-center gap-2">
+                    <span class="badge text-bg-light border">@TypeName(Model.SubjectType!)</span>
+                    <a href="@Url(Model.SubjectType!, Model.SubjectId!.Value)" class="fw-semibold">@subj.Value.Name</a>
+                    @if (subj.Value.AnonymizedAt.HasValue) { <span class="badge text-bg-secondary">@T("Đã ẩn danh hoá {0}", subj.Value.AnonymizedAt.Value.ToDate())</span> }
+                </div>
+                <div class="small text-muted">@subj.Value.Email @subj.Value.Phone</div>
+                @if (consents != null && consents.Any())
+                {
+                    <div class="small mt-2">@foreach (var c in consents.Values.OrderBy(c => c.Purpose)) { <span class="badge @(c.Granted ? "text-bg-success" : "text-bg-danger") me-1">@c.Purpose.GetDisplayName(): @(c.Granted ? T("đồng ý") : T("từ chối"))</span> }</div>
+                }
+                @if (open)
+                {
+                    <hr />
+                    <div class="d-flex flex-wrap gap-2">
+                        <a class="btn btn-sm btn-outline-primary" asp-action="ExportSubject" asp-route-id="@Model.Id">@Icon("download") @T("Tải bản sao dữ liệu (JSON)")</a>
+                        <form asp-action="WithdrawAll" asp-route-id="@Model.Id" method="post" data-confirm="@T("Ghi nhận chủ thể rút đồng ý email / SMS / gọi điện tiếp thị và chia sẻ bên thứ ba?")"><button class="btn btn-sm btn-outline-warning">@T("Rút toàn bộ đồng ý tiếp thị")</button></form>
+                        @if (!subj.Value.AnonymizedAt.HasValue)
+                        {
+                            <form asp-action="Anonymize" asp-route-id="@Model.Id" method="post" data-confirm="@T("Ẩn danh hoá {0}? Tên, email, điện thoại, ngày sinh, ghi chú và trường tùy biến sẽ bị xóa vĩnh viễn; chứng từ kế toán được giữ. Không hoàn tác được.", subj.Value.Name)">
+                                <button class="btn btn-sm btn-outline-danger">@T("Ẩn danh hoá (xóa dữ liệu cá nhân)")</button></form>
+                        }
+                    </div>
+                    <div class="form-text">@T("Yêu cầu sửa dữ liệu: mở hồ sơ chủ thể và sửa trực tiếp, sau đó ghi kết quả và hoàn thành yêu cầu.")</div>
+                }
+            }
+            else
+            {
+                <div class="text-muted small mb-2">@T("Chưa gắn với bản ghi nào trong CRM.")</div>
+                @if (matches != null && matches.Any())
+                {
+                    <div class="small fw-semibold mb-1">@T("Bản ghi khớp email / điện thoại người yêu cầu:")</div>
+                    <ul class="list-group mb-2">
+                        @foreach (var m in matches)
+                        {
+                            <li class="list-group-item d-flex align-items-center gap-2 small">
+                                <span class="badge text-bg-light border">@TypeName(m.Type)</span><a href="@Url(m.Type, m.Id)">@m.Name</a><span class="text-muted">@m.Extra</span>
+                                <form asp-action="LinkSubject" method="post" class="ms-auto"><input type="hidden" name="id" value="@Model.Id" /><input type="hidden" name="subjectType" value="@m.Type" /><input type="hidden" name="subjectId" value="@m.Id" />
+                                    <button class="btn btn-sm btn-outline-primary">@T("Gắn")</button></form>
+                            </li>
+                        }
+                    </ul>
+                }
+                <form asp-action="LinkSubject" method="post" class="row g-2 align-items-end">
+                    <input type="hidden" name="id" value="@Model.Id" />
+                    <div class="col-5"><label class="form-label small mb-1">@T("Loại bản ghi")</label><select name="subjectType" class="form-select form-select-sm">
+                        <option value="Contact">@T("Người liên hệ")</option><option value="Lead">@T("Lead")</option><option value="Customer">@T("Khách hàng")</option></select></div>
+                    <div class="col-4"><label class="form-label small mb-1">@T("Mã (Id)")</label><input name="subjectId" type="number" min="1" class="form-control form-control-sm" required /></div>
+                    <div class="col-3"><button class="btn btn-sm btn-primary w-100">@T("Gắn")</button></div>
+                </form>
+            }
+        </div></div>
+        @if (open)
+        {
+            <div class="card"><div class="card-header">@T("Cập nhật kết quả")</div><div class="card-body">
+                <form asp-action="CloseRequest" asp-route-id="@Model.Id" method="post">
+                    <textarea name="resolution" rows="3" class="form-control mb-2" placeholder="@T("Đã làm gì, phản hồi chủ thể ra sao, căn cứ từ chối (nếu có)...")"></textarea>
+                    <div class="d-flex gap-2">
+                        <button name="status" value="@((int)DsrStatus.Completed)" class="btn btn-success">@T("Hoàn thành")</button>
+                        <button name="status" value="@((int)DsrStatus.InProgress)" class="btn btn-outline-primary">@T("Ghi chú, tiếp tục xử lý")</button>
+                        <button name="status" value="@((int)DsrStatus.Rejected)" class="btn btn-outline-secondary ms-auto">@T("Từ chối")</button>
+                    </div>
+                </form>
+            </div></div>
+        }
+    </div>
+</div>

@@ -4,6 +4,7 @@
     @if (Model.InvoiceId.HasValue) { <a class="btn btn-outline-secondary" asp-controller="Invoices" asp-action="Details" asp-route-id="@Model.InvoiceId">@Icon("invoice") @T("Xem hoá đơn")</a> }
     @if (Model.ContractId.HasValue) { <a class="btn btn-outline-secondary" asp-controller="Contracts" asp-action="Details" asp-route-id="@Model.ContractId">@Icon("contract") @T("Xem hợp đồng")</a> }
     <button class="btn btn-outline-secondary ms-auto" onclick="window.print()">@T("In / Lưu PDF")</button>
+    @await Component.InvokeAsync("DocTemplateMenu", new { type = "Payment", id = Model.Id })
 </div>
 <div class="card quote-paper" style="max-width:760px"><div class="card-body p-4">
     <div class="d-flex justify-content-between mb-4">

@@ -75,7 +75,11 @@ public class LeadAssignSettings
 {
     public const string Key = "lead.assign";
     public bool Enabled { get; set; }
-    /// <summary>roundrobin: lần lượt | least: ít lead đang mở nhất | source: theo nguồn lead (nguồn chưa gán → lần lượt)</summary>| least: ít lead đang mở nhất | city: theo tỉnh/thành (không khớp → lần lượt)</summary>
+    /// <summary>Automatically distribute manager-created leads instead of assigning them to the creator</summary>
+    public bool AutoAssignNewLeads { get; set; }
+    /// <summary>First-touch target in elapsed hours</summary>
+    public int ResponseSlaHours { get; set; } = 24;
+    /// <summary>roundrobin: lần lượt | least: ít lead đang mở nhất | source: theo nguồn lead (nguồn chưa gán → lần lượt)</summary>
     public string Method { get; set; } = "roundrobin";
     public List<int> UserIds { get; set; } = new();
     /// <summary>Nguồn lead (giá trị LeadSource) → người phụ trách</summary>
@@ -98,7 +102,7 @@ public class LeadAssignService
     {
         var s = await SettingsAsync();
         var pool = await _db.Users.Where(u => u.IsActive && s.UserIds.Contains(u.Id)).OrderBy(u => u.Id).Select(u => u.Id).ToListAsync();
-        if (!s.Enabled || pool.Count == 0 || leads.Count == 0) return 0;
+        if ((!s.Enabled && !s.AutoAssignNewLeads) || pool.Count == 0 || leads.Count == 0) return 0;
         var load = s.Method == "least"
             ? await _db.Leads.IgnoreQueryFilters().Where(l => l.OwnerId != null && pool.Contains(l.OwnerId.Value) && (l.Status == LeadStatus.New || l.Status == LeadStatus.Contacted || l.Status == LeadStatus.Qualified))
                 .GroupBy(l => l.OwnerId!.Value).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N)

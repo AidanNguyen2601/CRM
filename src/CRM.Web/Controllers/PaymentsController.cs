@@ -15,7 +15,8 @@ namespace CRM.Web.Controllers;
 public class PaymentsController : CrmControllerBase
 {
     private readonly LoyaltyService _loyalty;
-    public PaymentsController(CrmDbContext db, LoyaltyService loyalty) : base(db) => _loyalty = loyalty;
+    private readonly PaymentPlanService _plans;
+    public PaymentsController(CrmDbContext db, LoyaltyService loyalty, PaymentPlanService plans) : base(db) { _loyalty = loyalty; _plans = plans; }
 
     public async Task<IActionResult> Index(PaymentFilter f)
     {
@@ -126,6 +127,8 @@ public class PaymentsController : CrmControllerBase
         await Db.SaveChangesAsync();
         if (inv != null) await RefreshInvoiceAsync(inv.Id);
         var earned = await _loyalty.EarnForPaymentAsync(p);
+        try { await _plans.AfterPaymentAsync(p); }   // lịch thanh toán hợp đồng: gửi phiếu thu cho khách nếu bật (lỗi email không làm hỏng việc ghi phiếu thu)
+        catch (Exception ex) { HttpContext.RequestServices.GetRequiredService<ILogger<PaymentsController>>().LogWarning(ex, "Không gửi được phiếu thu theo lịch thanh toán"); }
 
         TempData["Success"] = I18n.T("Đã ghi nhận phiếu thu {0}: {1}.", p.Number, p.Amount.ToMoney()) + (earned > 0 ? " " + I18n.T("Tích {0} điểm thưởng cho khách hàng.", earned) : "");
         return inv != null ? RedirectToAction("Details", "Invoices", new { id = inv.Id }) : RedirectToAction(nameof(Details), new { id = p.Id });
