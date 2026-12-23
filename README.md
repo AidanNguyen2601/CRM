@@ -93,6 +93,16 @@ powershell -ExecutionPolicy Bypass -File .\deploy\build-package.ps1 -Version 1.0
 ```
 Tạo `dist\crm-1.0.0.zip` (~560 MB) gồm image ứng dụng đã biên dịch + SQL Server + script `install.ps1` / `install.sh`, `backup.ps1`, `restore.ps1`, `uninstall.ps1` và `HUONG-DAN.txt`. Máy đích chỉ cần Docker, không cần Internet: giải nén → `install.ps1` (mặc định 5 khách hàng mẫu, tự sinh mật khẩu SQL). Thêm `-SkipSqlImage` để gói nhẹ (~100 MB) nếu máy đích có Internet. Mã nguồn các script gói nằm trong `deploy\package\`.
 
+### Vận hành trên máy chủ (Phương án B)
+
+- **Tự khởi động lại:** `crm-web` và CSDL dùng chung `healthtracker-db` đều có `restart: unless-stopped` (CSDL khai báo trong `docker-compose.yml` của HealthTracker). Docker Desktop tự chạy khi đăng nhập Windows.
+- **Kiểm tra sức khoẻ:** `GET /health` trả `200 {"status":"ok"}` khi kết nối được CSDL, `503` khi không. Image có `HEALTHCHECK` gọi địa chỉ này mỗi 30 giây.
+- **Báo ngừng hoạt động:** ứng dụng ghi nhịp mỗi 5 phút (`Infrastructure/Uptime.cs`); khi chạy lại sau hơn 15 phút ngừng (hoặc mất kết nối CSDL), quản trị hệ thống nhận thông báo trong app và email (nếu đã cấu hình SMTP).
+- **Sao lưu và giám sát** (`deploy\ops\crm-ops.ps1`, cài bằng `deploy\ops\install-tasks.ps1`, gỡ bằng `-Remove`):
+  - *CRM - Sao lưu hằng ngày* lúc 02:00 (máy tắt thì chạy bù): sao lưu `CRM_DB` có kiểm tra đọc lại, chép ra `D:\Backups\CRM`, giữ 14 ngày (chỉ xoá bản `CRM_DB_auto_*`, giữ bản sao lưu tay trước mỗi lần triển khai).
+  - *CRM - Giám sát* mỗi 10 phút: container dừng thì bật lại, web unhealthy trong khi CSDL vẫn chạy thì khởi động lại web, cảnh báo khi bản sao lưu gần nhất quá 36 giờ.
+  - Nhật ký: `D:\Backups\CRM\ops.log` (chỉ ghi khi trạng thái thay đổi).
+
 ## 5. Ghi chú kỹ thuật
 
 - Database tạo bằng `EnsureCreated()`; khi lên môi trường thật nên chuyển sang EF Migrations: `dotnet ef migrations add InitialCreate`, rồi đổi `EnsureCreatedAsync()` thành `MigrateAsync()` trong `DbSeeder`.

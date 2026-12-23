@@ -117,6 +117,7 @@ builder.Services.AddHttpClient("taxlookup", c => { c.Timeout = TimeSpan.FromSeco
 builder.Services.AddScoped<InboundService>();
 builder.Services.AddHostedService<InboundWorker>();
 builder.Services.AddHostedService<AutomationWorker>();
+builder.Services.AddHostedService<UptimeWorker>();   // nhịp hoạt động, báo quản trị khi CRM vừa ngừng rồi chạy lại
 builder.Services.AddScoped<CRM.Web.Infrastructure.Reports.ReportScheduleService>();
 builder.Services.AddHostedService<CRM.Web.Infrastructure.Reports.ReportScheduleWorker>();
 builder.Services.AddHostedService<EmailWorker>();
@@ -170,6 +171,14 @@ app.UseRouting();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+
+// Kiểm tra sức khoẻ cho Docker / giám sát: 200 khi kết nối được CSDL, 503 khi không (không cần đăng nhập, không lộ thông tin)
+app.MapGet("/health", async (CrmDbContext db, CancellationToken ct) =>
+{
+    bool ok;
+    try { ok = await db.Database.CanConnectAsync(ct); } catch { ok = false; }
+    return Results.Json(new { status = ok ? "ok" : "db_unavailable" }, statusCode: ok ? 200 : 503);
+}).AllowAnonymous();
 
 app.MapControllerRoute(
     name: "default",

@@ -4253,6 +4253,11 @@ public static class I18n
         ["Mật khẩu đã hết hạn, vui lòng đổi trên bản web."] = "Your password has expired, please change it on the web.",
         ["Báo giá đã được xử lý."] = "This quote has already been decided.",
         ["Phiếu đã đóng hoặc đã giải quyết."] = "The ticket is already resolved or closed.",
+        // ---- Váº­n hÃ nh: theo dÃµi thá»i gian hoáº¡t Äá»ng ----
+        ["CRM đã ngừng hoạt động khoảng {0}"] = "CRM was down for about {0}",
+        ["Từ {0} đến {1}. Nguyên nhân thường gặp: máy chủ hoặc Docker khởi động lại, CSDL dừng, mất kết nối CSDL."] = "From {0} to {1}. Common causes: the server or Docker restarted, the database stopped or the database connection was lost.",
+        ["{0} ngày {1} giờ"] = "{0} days {1} hours",
+        ["{0} giờ {1} phút"] = "{0} hours {1} minutes",
     };
 }
 

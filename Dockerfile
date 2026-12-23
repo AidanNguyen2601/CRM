@@ -14,8 +14,12 @@ WORKDIR /app
 # LibreOffice (không giao diện) chuyển chứng từ trộn từ mẫu Word sang PDF. Liberation ~ Times New Roman / Arial, Carlito ~ Calibri, Caladea ~ Cambria.
 RUN apt-get update && apt-get install -y --no-install-recommends fonts-liberation2 fonts-dejavu-core fonts-crosextra-carlito fonts-crosextra-caladea libreoffice-writer-nogui \
     && rm -rf /var/lib/apt/lists/*
+# curl: dùng cho HEALTHCHECK bên dưới
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 ENV ASPNETCORE_HTTP_PORTS=8080 \
     TZ=Asia/Ho_Chi_Minh
 EXPOSE 8080
 COPY --from=build /app/publish .
+# Docker đánh dấu container "unhealthy" khi ứng dụng không trả lời hoặc mất kết nối CSDL
+HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 CMD curl -fsS http://localhost:8080/health >/dev/null || exit 1
 ENTRYPOINT ["dotnet", "CRM.Web.dll"]
