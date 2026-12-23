@@ -309,6 +309,8 @@ public class AutomationWorker : BackgroundService
                 var scored = await LeadScoring.RecalculateAsync(sp.GetRequiredService<CrmDbContext>(), null, ct);
                 var (renew, bills) = await sp.GetRequiredService<RenewalService>().RunAsync(ct);
                 var health = await sp.GetRequiredService<CustomerHealthService>().RecalculateAsync(null, ct);
+                var rfm = await sp.GetRequiredService<RfmService>().RecalculateAsync(ct);
+                if (rfm > 0) _log.LogInformation("Phân khúc RFM: {Count} khách hàng đổi nhóm", rfm);
                 var expiredPts = await sp.GetRequiredService<LoyaltyService>().ExpireAsync(ct);
                 var privacy = sp.GetRequiredService<PrivacyService>();
                 var planRun = await sp.GetRequiredService<PaymentPlanService>().RunAsync(null, ct);

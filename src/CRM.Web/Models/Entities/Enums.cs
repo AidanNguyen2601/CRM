@@ -16,6 +16,19 @@ public enum Gender
     [Display(Name = "Khác")] Other = 3
 }
 
+/// <summary>Nhóm khách hàng theo RFM (gần đây – tần suất – giá trị mua)</summary>
+public enum RfmSegment
+{
+    [Display(Name = "Khách VIP")] Champions = 1,
+    [Display(Name = "Trung thành")] Loyal = 2,
+    [Display(Name = "Tiềm năng trung thành")] Potential = 3,
+    [Display(Name = "Khách mới")] New = 4,
+    [Display(Name = "Cần chú ý")] NeedAttention = 5,
+    [Display(Name = "Có nguy cơ rời bỏ")] AtRisk = 6,
+    [Display(Name = "Không thể để mất")] CantLose = 7,
+    [Display(Name = "Ngủ đông")] Hibernating = 8
+}
+
 public enum CustomerType
 {
     [Display(Name = "Tiềm năng")] Prospect = 1,

@@ -28,7 +28,7 @@
 <div class="card mb-3 c360-head"><div class="card-body d-flex flex-wrap gap-4 align-items-center">
     <div class="c360-logo">@if (ind) { @Icon("contact") } else { @(c.Name.Length > 0 ? c.Name.Substring(0, 1).ToUpper() : "?") }</div>
     <div class="flex-grow-1" style="min-width:240px">
-        <h4 class="mb-1">@c.Name <partial name="_Badge" model="c.Type" /> @if (ind) { <span class="badge text-bg-light border">@T("Cá nhân")</span> } @if (bday is int bdays && bdays <= 7) { <span class="badge bg-info text-dark">@(bdays == 0 ? T("Sinh nhật hôm nay") : T("Sinh nhật sau {0} ngày", bdays))</span> } @if (ViewBag.Nps is int nps) { <span class="badge @(nps <= 6 ? "bg-danger" : nps <= 8 ? "bg-warning text-dark" : "bg-success")" title="@T("Điểm NPS gần nhất")">NPS @nps</span> }</h4>
+        <h4 class="mb-1">@c.Name <partial name="_Badge" model="c.Type" /> @if (ind) { <span class="badge text-bg-light border">@T("Cá nhân")</span> } @if (c.RfmSegment is RfmSegment rfm) { <a class="badge text-bg-@RfmService.Css(rfm) text-decoration-none" asp-controller="Rfm" asp-action="Index" asp-route-segment="@rfm" title="@T("Phân khúc RFM – điểm R-F-M")">@rfm.GetDisplayName() · @c.RfmScore</a> } @if (bday is int bdays && bdays <= 7) { <span class="badge bg-info text-dark">@(bdays == 0 ? T("Sinh nhật hôm nay") : T("Sinh nhật sau {0} ngày", bdays))</span> } @if (ViewBag.Nps is int nps) { <span class="badge @(nps <= 6 ? "bg-danger" : nps <= 8 ? "bg-warning text-dark" : "bg-success")" title="@T("Điểm NPS gần nhất")">NPS @nps</span> }</h4>
         <div class="text-muted small d-flex flex-wrap gap-3">
             <span>@c.Code</span>
             @if (ind && CustomerUi.PersonLine(c) is { Length: > 0 } person) { <span>@Icon("contact") @person</span> }

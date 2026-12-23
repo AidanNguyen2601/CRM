@@ -22,6 +22,7 @@ public class CustomersController : CrmControllerBase
         }
         if (f.Type.HasValue) q = q.Where(c => c.Type == f.Type);
         if (f.Kind.HasValue) q = q.Where(c => c.Kind == f.Kind);
+        if (f.Rfm.HasValue) q = q.Where(c => c.RfmSegment == f.Rfm);
         if (f.Birthday is int days and > 0)
         {
             // Sinh nhật (tháng, ngày) rơi vào N ngày tới, kể cả khi qua năm mới; 29/2 tính vào 28/2 năm không nhuận

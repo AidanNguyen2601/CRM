@@ -111,6 +111,7 @@ public class CrmDbContext : DbContext
 
         modelBuilder.Entity<AppUser>().HasIndex(x => x.Username).IsUnique();
         modelBuilder.Entity<Customer>().HasIndex(x => x.Code).IsUnique();
+        modelBuilder.Entity<Customer>().HasIndex(x => x.RfmSegment);
         modelBuilder.Entity<Product>().HasIndex(x => x.Code).IsUnique();
         modelBuilder.Entity<Quote>().HasIndex(x => x.Number).IsUnique();
         modelBuilder.Entity<CatalogItem>().HasIndex(x => new { x.Group, x.Name }).IsUnique();
