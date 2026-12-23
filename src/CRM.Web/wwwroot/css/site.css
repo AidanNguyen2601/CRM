@@ -555,3 +555,19 @@ html[data-theme="dark"] .rc-xlabels { color: #94a3b8; }
 .guide-body blockquote { border-left: 3px solid var(--accent, #0d6efd); padding-left: 1rem; color: var(--bs-secondary-color, #6c757d); }
 mark.guide-hit { background: #fff3a3; color: inherit; padding: 0 1px; border-radius: 2px; }
 @media print { .guide-toc { display: none; } .guide-body { max-width: none; } }
+
+/* ===== Hộp thư hợp nhất ===== */
+.inbox-list { max-height: calc(100vh - 220px); overflow-y: auto; }
+.inbox-list .list-group-item.unread .fw-semibold::after { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--bs-primary); margin-left: 6px; vertical-align: middle; }
+.inbox-thread { max-height: calc(100vh - 420px); min-height: 240px; overflow-y: auto; background: var(--bs-tertiary-bg, #f5f6fb); }
+.inbox-thread .msg { display: flex; flex-direction: column; max-width: 78%; margin: 8px 0; }
+.inbox-thread .msg .bubble { padding: 8px 12px; border-radius: 14px; white-space: pre-wrap; word-wrap: break-word; }
+.inbox-thread .msg .meta { font-size: 11px; color: var(--bs-secondary-color); margin-top: 2px; }
+.inbox-thread .msg.in { align-items: flex-start; }
+.inbox-thread .msg.in .bubble { background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-bottom-left-radius: 4px; }
+.inbox-thread .msg.out { margin-left: auto; align-items: flex-end; }
+.inbox-thread .msg.out .bubble { background: var(--bs-primary); color: #fff; border-bottom-right-radius: 4px; }
+.inbox-thread .msg.note { margin-left: auto; align-items: flex-end; }
+.inbox-thread .msg.note .bubble { background: #fef3c7; color: #78350f; border: 1px dashed #f59e0b; }
+.inbox-thread .msg-system { text-align: center; font-size: 11px; color: var(--bs-secondary-color); margin: 6px 0; }
+.act-type.k-comm { background: #e0e7ff; color: #3730a3; }

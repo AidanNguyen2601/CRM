@@ -1,0 +1,36 @@
+@model InboxSettings
+@{
+    ViewData["Title"] = T("Cài đặt Hộp thư");
+    var site = $"{Context.Request.Scheme}://{Context.Request.Host}";
+    var snippet = $"<script src=\"{site}/js/crm-chat.js?k={Model.ChatKey}\" data-color=\"{Model.Color}\" async></script>";
+}
+<div class="toolbar"><a asp-action="Index" class="small">← @T("Hộp thư")</a></div>
+<form method="post" style="max-width:860px">
+    <div class="card mb-3"><div class="card-header">@T("Chung")</div><div class="card-body">
+        <div class="mb-2" style="max-width:280px"><label class="form-label" asp-for="FirstResponseMinutes">@T("Hạn phản hồi đầu tiên (phút)")</label><input asp-for="FirstResponseMinutes" type="number" min="5" class="form-control" /></div>
+        <div class="form-text mb-2">@T("Cuộc trò chuyện mới chưa được trả lời quá thời hạn này sẽ được đánh dấu \"Quá hạn phản hồi\".")</div>
+        <div class="small">@T("Email đến:") <b>@(ViewBag.ToInbox == true ? T("đưa vào Hộp thư") : T("tạo phiếu hỗ trợ"))</b> – <a asp-controller="Inbound" asp-action="Index">@T("đổi trong cấu hình Hộp thư hỗ trợ (email đến)")</a></div>
+    </div></div>
+
+    <div class="card mb-3"><div class="card-header">@T("Chat trên website")</div><div class="card-body">
+        <div class="form-check form-switch mb-3"><input class="form-check-input" type="checkbox" asp-for="ChatEnabled" /><label class="form-check-label" asp-for="ChatEnabled">@T("Bật khung chat trên website")</label></div>
+        <div class="row g-3">
+            <div class="col-md-6"><label class="form-label" asp-for="ChatTitle">@T("Tiêu đề khung chat")</label><input asp-for="ChatTitle" class="form-control" maxlength="60" /></div>
+            <div class="col-md-3"><label class="form-label" asp-for="Color">@T("Màu")</label><input asp-for="Color" type="color" class="form-control form-control-color" /></div>
+            <div class="col-md-3 d-flex align-items-end"><div class="form-check mb-2"><input class="form-check-input" type="checkbox" asp-for="AskPhone" /><label class="form-check-label" asp-for="AskPhone">@T("Hỏi số điện thoại")</label></div></div>
+            <div class="col-12"><label class="form-label" asp-for="Greeting">@T("Lời chào")</label><textarea asp-for="Greeting" rows="2" class="form-control" maxlength="300"></textarea></div>
+            <div class="col-12"><label class="form-label" asp-for="AllowedDomains">@T("Tên miền được nhúng")</label><textarea asp-for="AllowedDomains" rows="2" class="form-control" placeholder="congty.vn"></textarea>
+                <div class="form-text">@T("Mỗi dòng một tên miền (gồm cả tên miền con). Để trống thì trang nào cũng nhúng được.")</div></div>
+        </div>
+        @if (!string.IsNullOrEmpty(Model.ChatKey))
+        {
+            <div class="mt-3"><label class="form-label">@T("Đoạn mã nhúng – dán trước thẻ </body> của website")</label>
+                <textarea class="form-control font-monospace small" rows="2" readonly onclick="this.select()">@snippet</textarea>
+                <div class="form-check mt-2"><input class="form-check-input" type="checkbox" name="regenerate" value="true" id="regen" /><label class="form-check-label small" for="regen">@T("Đổi mã nhúng (đoạn mã cũ ngừng hoạt động)")</label></div>
+                <a class="small" href="@site/chat/frame?k=@Model.ChatKey" target="_blank">@T("Mở thử khung chat")</a>
+            </div>
+        }
+        else { <div class="form-text mt-2">@T("Lưu cài đặt để tạo đoạn mã nhúng.")</div> }
+    </div></div>
+    <button class="btn btn-primary">@T("Lưu")</button>
+</form>

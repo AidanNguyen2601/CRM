@@ -20,6 +20,8 @@
             <div class="card mb-3"><div class="card-header">@T("Xử lý")</div><div class="card-body row g-3">
                 <div class="col-md-6"><label class="form-label">@T("Độ ưu tiên mặc định")</label><select asp-for="DefaultPriority" class="form-select" asp-items="Html.GetEnumSelectList<TicketPriority>()"></select></div>
                 <div class="col-md-6 d-flex align-items-end"><div class="form-check mb-2"><input class="form-check-input" type="checkbox" asp-for="AutoReply" /><label class="form-check-label" asp-for="AutoReply">@T("Tự trả lời xác nhận kèm số phiếu")</label></div></div>
+                <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" asp-for="ToInbox" /><label class="form-check-label" asp-for="ToInbox">@T("Đưa email mới vào Hộp thư hợp nhất thay vì tạo phiếu hỗ trợ")</label></div>
+                    <div class="form-text">@T("Từ Hộp thư có thể tạo phiếu khi cần. Email trả lời phiếu đã có (tiêu đề có số phiếu) vẫn ghép vào phiếu.")</div></div>
                 <div class="col-12 small text-muted">@T("Tiêu đề email có số phiếu (vd. [YC-2026-0001]) → ghép vào phiếu đó như phản hồi của khách; ngược lại tạo phiếu mới. Khách hàng nhận diện theo email người liên hệ, email khách hàng hoặc tên miền công ty.")</div>
             </div></div>
             <div class="d-flex gap-2">
@@ -37,7 +39,7 @@
             <form asp-action="Index" method="post" data-confirm="@T("Đổi mã webhook? Địa chỉ cũ sẽ ngừng hoạt động.")">
                 <input type="hidden" name="Pop3Enabled" value="@Model.Pop3Enabled.ToString().ToLower()" /><input type="hidden" name="Host" value="@Model.Host" /><input type="hidden" name="Port" value="@Model.Port" />
                 <input type="hidden" name="UseSsl" value="@Model.UseSsl.ToString().ToLower()" /><input type="hidden" name="Username" value="@Model.Username" /><input type="hidden" name="DeleteAfterRead" value="@Model.DeleteAfterRead.ToString().ToLower()" />
-                <input type="hidden" name="AutoReply" value="@Model.AutoReply.ToString().ToLower()" /><input type="hidden" name="DefaultPriority" value="@((int)Model.DefaultPriority)" />
+                <input type="hidden" name="AutoReply" value="@Model.AutoReply.ToString().ToLower()" /><input type="hidden" name="ToInbox" value="@Model.ToInbox.ToString().ToLower()" /><input type="hidden" name="DefaultPriority" value="@((int)Model.DefaultPriority)" />
                 <button class="btn btn-sm btn-outline-danger" name="regenerate" value="true">@T("Đổi mã webhook")</button>
             </form>
         </div></div>
@@ -46,7 +48,7 @@
                 @foreach (var m in recent)
                 {
                     <li class="list-group-item"><div class="d-flex justify-content-between gap-2"><span class="text-truncate">@m.Subject</span>
-                        <span class="badge @(m.Result == "created" ? "bg-success" : m.Result == "replied" ? "bg-primary" : "bg-secondary")">@(m.Result == "created" ? T("Phiếu mới") : m.Result == "replied" ? T("Trả lời") : T("Bỏ qua"))</span></div>
+                        <span class="badge @(m.Result == "created" ? "bg-success" : m.Result == "replied" ? "bg-primary" : "bg-secondary")">@(m.Result == "created" ? T("Phiếu mới") : m.Result == "replied" ? T("Trả lời") : m.Result == "inbox" ? T("Hộp thư") : T("Bỏ qua"))</span></div>
                         <div class="text-muted">@m.From · @m.ReceivedAt.ToDateTime() @if (m.TicketId.HasValue) { <a asp-controller="Tickets" asp-action="Details" asp-route-id="@m.TicketId">→ @T("phiếu")</a> }</div></li>
                 }
                 @if (!recent.Any()) { <li class="list-group-item text-muted">@T("Chưa nhận email nào.")</li> }

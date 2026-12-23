@@ -84,6 +84,7 @@
                     <div class="nav-block hnav-item" data-nav="ops-support">
                         <button type="button" class="nav-group nav-toggle" aria-expanded="true"><span>@T("Chăm sóc khách hàng")</span>@Icon("chevron", "chev")</button>
                         <div class="nav-items"><div class="nav-inner">
+                            @if (Perms.CanController(User, "Inbox")) { <a class="@Active("Inbox")" asp-controller="Inbox" asp-action="Index">@Icon("email")<span>@T("Hộp thư")</span></a> }
                             @if (Perms.CanController(User, "Tickets")) { <a class="@(ctrl == "Tickets" && act != "Workload" ? "active" : "")" asp-controller="Tickets" asp-action="Index">@Icon("support")<span>@T("Phiếu hỗ trợ")</span></a> }
                             @if (User.IsSupportDesk())
                             {

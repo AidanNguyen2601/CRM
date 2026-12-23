@@ -184,9 +184,14 @@ public static class GuideContent
         new("support", "Chăm sóc khách hàng", "support",
             "Tiếp nhận và xử lý yêu cầu hỗ trợ đúng hạn, đo mức hài lòng và chia sẻ kiến thức.",
             "Nhân viên CSKH hằng ngày; quản lý cấu hình SLA và theo dõi tải công việc.",
-            S("tickets", "workload", "sla", "nps", "kb"),
+            S("inbox", "tickets", "workload", "sla", "nps", "kb"),
             new[]
             {
+                F("inbox", "Hộp thư hợp nhất", "/Inbox", Importance.Core, "Nhân viên CSKH, nhân viên KD, quản lý", "Inbox",
+                    "Mọi cuộc trò chuyện với khách trên mọi kênh ở một nơi: chat trên website và email (khi bật). Người gửi được tự nhận diện theo email / số điện thoại và gom về cùng khách hàng trên mọi kênh.",
+                    "Khách nhắn qua kênh nào cũng được trả lời đúng hạn, không sót tin; lịch sử trao đổi hiện trên khách hàng 360°.",
+                    S("Mở Hộp thư → chọn Chưa phân công / Của tôi → bấm cuộc trò chuyện.", "Trả lời (gửi đúng kênh: chat hiện ngay trên website, email gửi kèm mã HT-... để khách trả lời ghép đúng luồng) hoặc tích Ghi chú nội bộ.", "Người gửi chưa có trong CRM: gõ tên để gắn với khách hàng / liên hệ / lead, hoặc bấm Tạo lead.", "Cần xử lý dài: bấm Tạo phiếu hỗ trợ (cần gắn khách hàng trước). Xong thì chuyển trạng thái Đã đóng.", "Quản lý: Cài đặt → bật chat website, lấy đoạn mã nhúng dán vào website, đặt hạn phản hồi đầu tiên; đưa email đến vào Hộp thư trong cấu hình Hộp thư hỗ trợ (email đến)."),
+                    S("Cuộc chưa trả lời quá hạn được đánh dấu đỏ \"Quá hạn phản hồi\".", "Nhân viên KD chỉ thấy cuộc được giao hoặc của khách hàng / lead mình phụ trách.", "Zalo, Facebook, SMS đã có sẵn trong danh sách kênh, sẽ hoạt động khi kết nối tài khoản nhà cung cấp.")),
                 F("tickets", "Phiếu hỗ trợ", "/Tickets", Importance.Core, "Nhân viên CSKH, quản lý", "Tickets",
                     "Tiếp nhận yêu cầu từ điện thoại, email, cổng khách hàng; phân công, xử lý, giải quyết, đóng; có đồng hồ SLA.",
                     "Xử lý đúng hạn SLA quyết định mức hài lòng và gia hạn hợp đồng.",

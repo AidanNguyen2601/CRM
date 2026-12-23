@@ -44,6 +44,17 @@
             @if (!string.IsNullOrEmpty(c.Website)) { <a href="@(c.Website.StartsWith("http") ? c.Website : "https://" + c.Website)" target="_blank" rel="noopener">@Icon("globe") @c.Website</a> }
             @if (primary != null && !(ind && primary.FullName == c.Name)) { <span>@Icon("badge") @primary.FullName @(primary.JobTitle != null ? "– " + primary.JobTitle : "") @Mask.Phone(primary.Phone, "Contact", primary.Id, false)</span> }
         </div>
+        @if (Model.Identities.Any())
+        {
+            <div class="small mt-2 d-flex flex-wrap gap-1 align-items-center"><span class="text-muted">@T("Kênh liên lạc:")</span>
+                @foreach (var g in Model.Identities.GroupBy(x => x.Channel))
+                {
+                    var first = g.First();
+                    <span class="badge text-bg-light border" title="@T("Lần gần nhất {0}", first.LastSeenAt.ToDateTime())">@Icon(g.Key == ChannelType.Email ? "email" : g.Key == ChannelType.WebChat ? "globe" : "send") @g.Key.GetDisplayName()@(g.Count() > 1 ? " ×" + g.Count() : "")</span>
+                }
+                @if (Model.Conversations.Any(x => x.IsOpen)) { <a class="badge bg-primary text-decoration-none" asp-controller="Inbox" asp-action="Index" asp-route-id="@Model.Conversations.First(x => x.IsOpen).Id">@T("{0} cuộc trò chuyện đang mở", Model.Conversations.Count(x => x.IsOpen))</a> }
+            </div>
+        }
         <div class="mt-2">@await Component.InvokeAsync("Tags", new { type = "Customer", id = c.Id })</div>
         <div class="mt-2" style="max-width:640px">@await Component.InvokeAsync("CustomFields", new { type = "Customer", id = c.Id })</div>
     </div>
@@ -205,6 +216,7 @@
             <button type="button" class="btn btn-outline-secondary" data-kind="finance">@T("Tài chính")</button>
             <button type="button" class="btn btn-outline-secondary" data-kind="marketing">@T("Tiếp thị")</button>
             <button type="button" class="btn btn-outline-secondary" data-kind="support">@T("Hỗ trợ")</button>
+            <button type="button" class="btn btn-outline-secondary" data-kind="comm">@T("Trao đổi")</button>
         </div>
         <a class="btn btn-sm btn-primary ms-auto" asp-controller="Activities" asp-action="Create" asp-route-customerId="@c.Id">@T("+ Hoạt động")</a>
     </div>

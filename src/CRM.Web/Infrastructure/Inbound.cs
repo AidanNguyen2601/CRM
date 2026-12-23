@@ -21,6 +21,8 @@ public class InboundSettings
     public string? PasswordProtected { get; set; }
     /// <summary>Xóa email khỏi hộp thư sau khi đã tạo phiếu</summary>
     public bool DeleteAfterRead { get; set; }
+    /// <summary>Email mới đưa vào Hộp thư hợp nhất (cuộc trò chuyện) thay vì tạo phiếu hỗ trợ; email trả lời phiếu cũ vẫn ghép vào phiếu</summary>
+    public bool ToInbox { get; set; }
     /// <summary>Mã bí mật của địa chỉ webhook nhận email (dịch vụ chuyển tiếp email: SendGrid, Mailgun, Postmark...)</summary>
     public string WebhookToken { get; set; } = SecurityText.NewToken()[..24];
     /// <summary>Tự gửi email xác nhận đã tiếp nhận kèm số phiếu</summary>
@@ -46,15 +48,16 @@ public class InboundService
     private readonly NotificationService _notify;
     private readonly EmailService _mail;
     private readonly SettingsStore _settings;
+    private readonly InboxService _inbox;
 
-    public InboundService(CrmDbContext db, NotificationService notify, EmailService mail, SettingsStore settings)
+    public InboundService(CrmDbContext db, NotificationService notify, EmailService mail, SettingsStore settings, InboxService inbox)
     {
-        _db = db; _notify = notify; _mail = mail; _settings = settings;
+        _db = db; _notify = notify; _mail = mail; _settings = settings; _inbox = inbox;
     }
 
     public Task<InboundSettings> SettingsAsync() => _settings.GetAsync<InboundSettings>(InboundSettings.Key);
 
-    /// <summary>Xử lý một email: trả về "created" / "replied" / "duplicate" / "ignored"</summary>
+    /// <summary>Xử lý một email: trả về "created" / "replied" / "inbox" / "duplicate" / "ignored"</summary>
     public async Task<(string Result, Ticket? Ticket)> ProcessAsync(InboundMail m)
     {
         var key = Cut(m.Key, 300);
@@ -93,6 +96,23 @@ public class InboundService
                 await _db.SaveChangesAsync();
                 return ("replied", t);
             }
+        }
+
+        // Hộp thư hợp nhất: email trả lời cuộc trò chuyện (tiêu đề có mã HT-...) hoặc cấu hình đưa email mới vào Hộp thư
+        var convNo = InboxService.NumberIn(m.Subject);
+        if (convNo != null || settings.ToInbox)
+        {
+            var identity = await _inbox.IdentityAsync(ChannelType.Email, from, m.FromName, from, null);
+            var (conv, created) = await _inbox.InboundAsync(identity, ChannelType.Email, body.Length == 0 ? m.Subject ?? "" : body,
+                string.IsNullOrWhiteSpace(m.Subject) ? null : m.Subject.Trim(), convNo, key, author);
+            log.Result = "inbox";
+            if (created && settings.AutoReply && smtp.IsReady)
+                _mail.Queue(from, $"[{conv.Number}] {conv.Subject ?? I18n.T("(Không có tiêu đề)")}",
+                    EmailService.ToHtml(I18n.T("Kính gửi {0},", author) + "\n\n" + I18n.T("Chúng tôi đã nhận được email của Quý khách (mã {0}) và sẽ phản hồi trong thời gian sớm nhất.", conv.Number)
+                        + "\n\n" + I18n.T("Vui lòng trả lời email này (giữ nguyên tiêu đề) để tiếp tục trao đổi.")),
+                    nameof(Conversation), conv.Id, conv.CustomerId);
+            await _db.SaveChangesAsync();
+            return ("inbox", null);
         }
 
         // Phiếu mới: khách hàng theo người liên hệ → email khách hàng → tên miền email công ty
@@ -134,7 +154,7 @@ public class InboundService
     {
         var s = await SettingsAsync();
         if (!s.Pop3Enabled || string.IsNullOrWhiteSpace(s.Host)) return (0, 0, 0);
-        int read = 0, created = 0, replied = 0;
+        int read = 0, created = 0, replied = 0, inbox = 0;
         try
         {
             using var pop = new Pop3Client();
@@ -156,11 +176,11 @@ public class InboundService
                     result = "error";
                     s.LastResult = ex.InnerException?.Message ?? ex.Message;
                 }
-                if (result == "created") created++; else if (result == "replied") replied++;
+                if (result == "created") created++; else if (result == "replied") replied++; else if (result == "inbox") inbox++;
                 if (s.DeleteAfterRead) await pop.DeleteAsync(n, ct);
             }
             await pop.QuitAsync(ct);
-            s.LastResult = I18n.T("Đọc {0} email: {1} phiếu mới, {2} trả lời.", read, created, replied);
+            s.LastResult = inbox > 0 ? I18n.T("Đọc {0} email: {1} phiếu mới, {2} trả lời, {3} vào Hộp thư.", read, created, replied, inbox) : I18n.T("Đọc {0} email: {1} phiếu mới, {2} trả lời.", read, created, replied);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
