@@ -206,6 +206,7 @@ public class PdfService
         b.Lines(rows, hasDiscount);
         var totals = new List<(string, decimal, bool)> { (T("Cộng tiền hàng"), q.SubTotal, false) };
         if (q.DiscountAmount != 0) totals.Add((T("Chiết khấu ({0}%)", q.DiscountPercent.ToString("0.##")), -q.DiscountAmount, false));
+        if (q.VoucherDiscount != 0) totals.Add((T("Voucher {0}", q.VoucherCode), -q.VoucherDiscount, false));
         totals.Add((T("Thuế GTGT ({0}%)", q.VatPercent.ToString("0.##")), q.VatAmount, false));
         totals.Add((T("TỔNG THANH TOÁN"), q.Total, true));
         b.Totals(totals, q.Total);
@@ -276,6 +277,7 @@ public class PdfService
         {
             (T("Cộng tiền hàng"), inv.SubTotal, false), (T("Thuế GTGT ({0}%)", inv.VatPercent.ToString("0.##")), inv.VatAmount, false), (T("TỔNG THANH TOÁN"), inv.Total, true)
         };
+        if (inv.VoucherDiscount != 0) totals.Insert(1, (T("Voucher {0}", inv.VoucherCode), -inv.VoucherDiscount, false));
         if (inv.PaidAmount > 0) { totals.Add((T("Đã thanh toán"), -inv.PaidAmount, false)); totals.Add((T("CÒN PHẢI THANH TOÁN"), inv.Outstanding, true)); }
         b.Totals(totals, inv.PaidAmount > 0 ? inv.Outstanding : inv.Total);
         var legal = _scope.Snapshot.LegalEntityOf(inv.BranchId);

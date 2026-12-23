@@ -6,6 +6,7 @@
     var recent = (List<JourneyEnrollment>)ViewBag.Recent;
     var names = (Dictionary<string, string>)ViewBag.Names;
     var tags = (Dictionary<int, string>)ViewBag.Tags;
+    var promos = (Dictionary<int, string>)ViewBag.Promotions;
     var loyalty = (LoyaltySettings)ViewBag.Loyalty;
     var audience = (int?)ViewBag.Audience;
     var total = counts.Values.Sum();
@@ -67,6 +68,9 @@
                             break;
                         case JourneyStepType.AddPoints:
                             <div class="small">@T("Tặng {0} điểm", s.ConditionValue ?? 0)</div>
+                            break;
+                        case JourneyStepType.AddVoucher:
+                            <div class="small">@if (s.ConditionValue is int pid && promos.TryGetValue(pid, out var pn)) { <a asp-controller="Promotions" asp-action="Details" asp-route-id="@pid">@pn</a> } else { <span class="text-danger">@T("Chương trình khuyến mãi không còn tồn tại")</span> }</div>
                             break;
                         case JourneyStepType.AddTag:
                             <div class="small">@(s.TagId.HasValue ? tags.GetValueOrDefault(s.TagId.Value) : "")</div>

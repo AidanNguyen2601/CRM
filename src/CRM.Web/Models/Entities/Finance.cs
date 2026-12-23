@@ -205,6 +205,9 @@ public class Invoice : IOwned, IBranchScoped
     public decimal VatPercent { get; set; } = 10;
 
     [Column(TypeName = "decimal(18,0)")][Display(Name = "Cộng tiền hàng")] public decimal SubTotal { get; set; }
+    /// <summary>Voucher khuyến mãi áp vào hoá đơn: giảm trên tiền hàng, trước thuế</summary>
+    [StringLength(30)][Display(Name = "Mã voucher")] public string? VoucherCode { get; set; }
+    [Column(TypeName = "decimal(18,0)")][Display(Name = "Giảm theo voucher")] public decimal VoucherDiscount { get; set; }
     [Column(TypeName = "decimal(18,0)")][Display(Name = "Thuế GTGT")] public decimal VatAmount { get; set; }
     [Column(TypeName = "decimal(18,0)")][Display(Name = "Tổng thanh toán")] public decimal Total { get; set; }
     [Column(TypeName = "decimal(18,0)")][Display(Name = "Đã thu")] public decimal PaidAmount { get; set; }
@@ -234,8 +237,9 @@ public class Invoice : IOwned, IBranchScoped
     {
         foreach (var l in Lines) l.Recalculate();
         SubTotal = Lines.Sum(l => l.LineTotal);
-        VatAmount = Math.Round(SubTotal * VatPercent / 100m, 0);
-        Total = SubTotal + VatAmount;
+        VoucherDiscount = Math.Clamp(VoucherDiscount, 0, Math.Max(0, SubTotal));
+        VatAmount = Math.Round((SubTotal - VoucherDiscount) * VatPercent / 100m, 0);
+        Total = SubTotal - VoucherDiscount + VatAmount;
     }
 
     /// <summary>Cập nhật số đã thu và trạng thái (chỉ áp dụng với hoá đơn đã phát hành)</summary>

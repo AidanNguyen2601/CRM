@@ -1164,6 +1164,68 @@ public static class SchemaUpgrader
                 EXEC(N'CREATE INDEX [IX_Customers_RfmSegment] ON [dbo].[Customers] ([RfmSegment])');
             END
             """;
+
+        // ---------- Khuyến mãi & voucher ----------
+        yield return """
+            IF OBJECT_ID(N'[dbo].[Promotions]', N'U') IS NULL
+                CREATE TABLE [dbo].[Promotions] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_Promotions] PRIMARY KEY,
+                    [Name] nvarchar(150) NOT NULL,
+                    [Description] nvarchar(500) NULL,
+                    [Kind] int NOT NULL,
+                    [Value] decimal(18,2) NOT NULL,
+                    [MaxDiscount] decimal(18,0) NOT NULL,
+                    [MinOrder] decimal(18,0) NOT NULL,
+                    [StartDate] datetime2 NOT NULL,
+                    [EndDate] datetime2 NULL,
+                    [UsageLimit] int NULL,
+                    [PerCustomerLimit] int NOT NULL,
+                    [ValidDays] int NOT NULL,
+                    [IsActive] bit NOT NULL,
+                    [CreatedById] int NULL,
+                    [CreatedAt] datetime2 NOT NULL
+                );
+            IF OBJECT_ID(N'[dbo].[Vouchers]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[Vouchers] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_Vouchers] PRIMARY KEY,
+                    [PromotionId] int NOT NULL CONSTRAINT [FK_Vouchers_Promotions_PromotionId] REFERENCES [dbo].[Promotions] ([Id]),
+                    [Code] nvarchar(30) NOT NULL,
+                    [CustomerId] int NULL CONSTRAINT [FK_Vouchers_Customers_CustomerId] REFERENCES [dbo].[Customers] ([Id]),
+                    [ExpiresAt] datetime2 NULL,
+                    [SourceJourneyId] int NULL,
+                    [IsRevoked] bit NOT NULL,
+                    [CreatedById] int NULL,
+                    [IssuedAt] datetime2 NOT NULL
+                );
+                CREATE UNIQUE INDEX [IX_Vouchers_Code] ON [dbo].[Vouchers] ([Code]);
+                CREATE INDEX [IX_Vouchers_PromotionId] ON [dbo].[Vouchers] ([PromotionId]);
+                CREATE INDEX [IX_Vouchers_CustomerId] ON [dbo].[Vouchers] ([CustomerId]);
+            END
+            IF OBJECT_ID(N'[dbo].[VoucherRedemptions]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[VoucherRedemptions] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_VoucherRedemptions] PRIMARY KEY,
+                    [VoucherId] int NOT NULL CONSTRAINT [FK_VoucherRedemptions_Vouchers_VoucherId] REFERENCES [dbo].[Vouchers] ([Id]),
+                    [CustomerId] int NULL,
+                    [QuoteId] int NULL,
+                    [InvoiceId] int NULL,
+                    [Amount] decimal(18,0) NOT NULL,
+                    [Status] int NOT NULL,
+                    [CreatedById] int NULL,
+                    [CreatedAt] datetime2 NOT NULL,
+                    [UsedAt] datetime2 NULL
+                );
+                CREATE INDEX [IX_VoucherRedemptions_VoucherId] ON [dbo].[VoucherRedemptions] ([VoucherId]);
+                CREATE INDEX [IX_VoucherRedemptions_QuoteId] ON [dbo].[VoucherRedemptions] ([QuoteId]);
+                CREATE INDEX [IX_VoucherRedemptions_InvoiceId] ON [dbo].[VoucherRedemptions] ([InvoiceId]);
+                CREATE INDEX [IX_VoucherRedemptions_CustomerId] ON [dbo].[VoucherRedemptions] ([CustomerId]);
+            END
+            IF COL_LENGTH(N'dbo.Quotes', N'VoucherCode') IS NULL
+                ALTER TABLE [dbo].[Quotes] ADD [VoucherCode] nvarchar(30) NULL, [VoucherDiscount] decimal(18,0) NOT NULL CONSTRAINT [DF_Quotes_VoucherDiscount] DEFAULT 0;
+            IF COL_LENGTH(N'dbo.Invoices', N'VoucherCode') IS NULL
+                ALTER TABLE [dbo].[Invoices] ADD [VoucherCode] nvarchar(30) NULL, [VoucherDiscount] decimal(18,0) NOT NULL CONSTRAINT [DF_Invoices_VoucherDiscount] DEFAULT 0;
+            """;
     }
 
     private static readonly string[] Steps =

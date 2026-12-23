@@ -195,6 +195,8 @@ public class QuoteFormViewModel
     [Display(Name = "Hiệu lực đến")]
     public DateTime ValidUntil { get; set; } = DateTime.Today.AddDays(30);
 
+    [StringLength(30)][Display(Name = "Mã voucher")] public string? VoucherCode { get; set; }
+
     [Range(0, 100)]
     [Display(Name = "Chiết khấu chung (%)")]
     public decimal DiscountPercent { get; set; }
@@ -448,6 +450,7 @@ public class InvoiceFormViewModel
     [Display(Name = "Hợp đồng")]
     public int? ContractId { get; set; }
 
+    [StringLength(30)][Display(Name = "Mã voucher")] public string? VoucherCode { get; set; }
     public int? MilestoneId { get; set; }
     public string? MilestoneName { get; set; }
 

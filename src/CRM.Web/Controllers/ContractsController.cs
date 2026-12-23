@@ -100,6 +100,7 @@ public class ContractsController : CrmControllerBase
             vm.Title = q.Opportunity?.Name ?? I18n.T("Hợp đồng theo báo giá {0}", q.Number);
             vm.SourceText = I18n.T("Lập từ báo giá {0}", q.Number);
             var factor = 1 - q.DiscountPercent / 100m;
+            if (q.VoucherDiscount > 0 && q.SubTotal - q.DiscountAmount > 0) factor *= 1 - q.VoucherDiscount / (q.SubTotal - q.DiscountAmount);
             vm.Lines = q.Lines.OrderBy(l => l.SortOrder).Select(l => new SalesLineInput
             {
                 ProductId = l.ProductId, Description = l.Description, Unit = l.Unit, Quantity = l.Quantity,

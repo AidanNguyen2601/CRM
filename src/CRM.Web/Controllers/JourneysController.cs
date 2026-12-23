@@ -143,6 +143,7 @@ public class JourneysController : CrmControllerBase
             if (s.Type == JourneyStepType.Condition && s.ElseGoto is > 0 && (s.ElseGoto > steps.Count || s.ElseGoto == n)) ModelState.AddModelError("", I18n.T("Bước {0}: bước nhảy tới không hợp lệ.", n));
             if (s.Type == JourneyStepType.AddTag && s.TagId == null) ModelState.AddModelError("", I18n.T("Bước {0}: chọn nhãn.", n));
             if (s.Type == JourneyStepType.AddPoints && s.ConditionValue is not (> 0 and <= 100_000)) ModelState.AddModelError("", I18n.T("Bước {0}: số điểm tặng từ 1 đến 100.000.", n));
+            if (s.Type == JourneyStepType.AddVoucher && (s.ConditionValue == null || !await Db.Promotions.AnyAsync(p => p.Id == s.ConditionValue))) ModelState.AddModelError("", I18n.T("Bước {0}: chọn chương trình khuyến mãi.", n));
             if (s.Type is JourneyStepType.CreateTask && string.IsNullOrWhiteSpace(s.TaskTitle)) ModelState.AddModelError("", I18n.T("Bước {0}: nhập nội dung công việc.", n));
         }
         if (steps.Count > 30) ModelState.AddModelError("", I18n.T("Tối đa 30 bước."));
@@ -188,7 +189,7 @@ public class JourneysController : CrmControllerBase
         Id = s.Id, JourneyId = journeyId, Position = pos, Type = s.Type, Subject = s.Type == JourneyStepType.SendEmail ? Cut(s.Subject, 300) : null,
         Body = s.Type == JourneyStepType.SendEmail ? s.Body : null, WaitDays = s.Type == JourneyStepType.Wait ? Math.Clamp(s.WaitDays, 0, 365) : 0,
         WaitHours = s.Type == JourneyStepType.Wait ? Math.Clamp(s.WaitHours, 0, 23) : 0, Condition = s.Type == JourneyStepType.Condition ? s.Condition : null,
-        ConditionValue = s.Type is JourneyStepType.Condition or JourneyStepType.AddPoints ? s.ConditionValue : null, ElseGoto = s.Type == JourneyStepType.Condition ? s.ElseGoto : null,
+        ConditionValue = s.Type is JourneyStepType.Condition or JourneyStepType.AddPoints or JourneyStepType.AddVoucher ? s.ConditionValue : null, ElseGoto = s.Type == JourneyStepType.Condition ? s.ElseGoto : null,
         TaskTitle = s.Type is JourneyStepType.CreateTask or JourneyStepType.Notify ? Cut(s.TaskTitle, 200) : null, TaskDueDays = Math.Clamp(s.TaskDueDays, 0, 60),
         TagId = s.Type == JourneyStepType.AddTag ? s.TagId : null
     };
@@ -229,6 +230,7 @@ public class JourneysController : CrmControllerBase
         ViewBag.Names = names;
         ViewBag.Audience = j.Status == JourneyStatus.Draft || j.Entry == JourneyEntry.Segment ? (await _svc.CandidatesAsync(new Journey { Entry = j.Entry, EntryDays = j.EntryDays, SegmentJson = j.SegmentJson, ActivatedAt = j.ActivatedAt ?? DateTime.Now.AddDays(-30) })).Count : (int?)null;
         ViewBag.Tags = await Db.Tags.AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.Name);
+        ViewBag.Promotions = await Db.Promotions.AsNoTracking().ToDictionaryAsync(p => p.Id, p => p.Name);
         ViewBag.Loyalty = await _settings.GetAsync<LoyaltySettings>(LoyaltySettings.Key);
         return View(j);
     }
@@ -270,7 +272,7 @@ public class JourneysController : CrmControllerBase
         var smtp = await mail.SettingsAsync();
         var r = new JourneyRecipient(nameof(Contact), 0, me.FullName, me.Email, me.Id, null, I18n.T("Công ty mẫu"), null, null);
         var vars = _svc.Vars(r, "#", await _settings.GetAsync<LoyaltySettings>(LoyaltySettings.Key));
-        vars["NhanVien"] = me.FullName; vars["EmailNhanVien"] = me.Email; vars["DiemThuong"] = "120"; vars["HangThanhVien"] = I18n.T("Vàng");
+        vars["NhanVien"] = me.FullName; vars["EmailNhanVien"] = me.Email; vars["DiemThuong"] = "120"; vars["HangThanhVien"] = I18n.T("Vàng"); vars["MaVoucher"] = "VC-AB12CD34"; vars["GiaTriVoucher"] = "10%"; vars["HanVoucher"] = DateTime.Today.AddDays(30).ToString("dd/MM/yyyy");
         mail.Queue(me.Email!, "[TEST] " + EmailService.Merge(step.Subject ?? "", vars), EmailService.ToHtml(EmailService.Merge(step.Body ?? "", vars)), "JourneyTest", id, null, CurrentUserId);
         await Db.SaveChangesAsync();
         TempData["Success"] = I18n.T("Đã gửi thử tới {0}.", me.Email);
@@ -295,6 +297,7 @@ public class JourneysController : CrmControllerBase
     private async Task LoadAsync()
     {
         ViewBag.Tags = await Db.Tags.AsNoTracking().OrderBy(t => t.Name).Select(t => new { t.Id, t.Name }).ToListAsync();
+        ViewBag.Promotions = await Db.Promotions.AsNoTracking().Where(p => p.IsActive).OrderBy(p => p.Name).Select(p => new { p.Id, p.Name }).ToListAsync();
         ViewBag.Templates = await Db.EmailTemplates.AsNoTracking().Where(t => t.IsActive && t.Code == null).OrderBy(t => t.Name).Select(t => new { t.Id, t.Name, t.Subject, t.Body }).ToListAsync();
         ViewBag.Loyalty = await _settings.GetAsync<LoyaltySettings>(LoyaltySettings.Key);
         ViewBag.Industries = await Db.Customers.Where(c => c.Industry != null).Select(c => c.Industry!).Distinct().OrderBy(x => x).ToListAsync();

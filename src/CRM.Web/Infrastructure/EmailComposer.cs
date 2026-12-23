@@ -90,7 +90,7 @@ public class EmailComposer
                 ctx.Vars["TrangThai"] = q.Status.GetDisplayName();
                 ctx.DocumentHtml = Table(I18n.T("BÁO GIÁ {0}", q.Number), q.Lines.OrderBy(l => l.SortOrder)
                         .Select(l => (l.Description, l.Unit, l.Quantity, Math.Round(l.UnitPrice * (1 - l.DiscountPercent / 100m), 0), l.LineTotal)),
-                    new[] { (I18n.T("Cộng tiền hàng"), q.SubTotal), (I18n.T("Chiết khấu"), -q.DiscountAmount), (I18n.T("Thuế GTGT"), q.VatAmount), (I18n.T("Tổng thanh toán"), q.Total) },
+                    new[] { (I18n.T("Cộng tiền hàng"), q.SubTotal), (I18n.T("Chiết khấu"), -q.DiscountAmount) }.Concat(q.VoucherDiscount > 0 ? new[] { (I18n.T("Voucher {0}", q.VoucherCode), -q.VoucherDiscount) } : Array.Empty<(string, decimal)>()).Concat(new[] { (I18n.T("Thuế GTGT"), q.VatAmount), (I18n.T("Tổng thanh toán"), q.Total) }).ToArray(),
                     I18n.T("Báo giá có hiệu lực đến ngày {0}.", q.ValidUntil.ToDate()));
                 break;
             }
@@ -118,7 +118,7 @@ public class EmailComposer
                 ctx.Vars["TrangThai"] = v.Status.GetDisplayName();
                 ctx.DocumentHtml = Table(I18n.T("HOÁ ĐƠN {0}", v.Symbol + " " + v.Number), v.Lines.OrderBy(l => l.SortOrder)
                         .Select(l => (l.Description, l.Unit, l.Quantity, l.UnitPrice, l.LineTotal)),
-                    new[] { (I18n.T("Cộng tiền hàng"), v.SubTotal), (I18n.T("Thuế GTGT"), v.VatAmount), (I18n.T("Tổng thanh toán"), v.Total), (I18n.T("Đã thu"), v.PaidAmount), (I18n.T("Còn phải thu"), v.Total - v.PaidAmount) },
+                    new[] { (I18n.T("Cộng tiền hàng"), v.SubTotal) }.Concat(v.VoucherDiscount > 0 ? new[] { (I18n.T("Voucher {0}", v.VoucherCode), -v.VoucherDiscount) } : Array.Empty<(string, decimal)>()).Concat(new[] { (I18n.T("Thuế GTGT"), v.VatAmount), (I18n.T("Tổng thanh toán"), v.Total), (I18n.T("Đã thu"), v.PaidAmount), (I18n.T("Còn phải thu"), v.Total - v.PaidAmount) }).ToArray(),
                     v.DueDate.HasValue ? I18n.T("Hạn thanh toán: {0}.", v.DueDate.ToDate()) : null);
                 break;
             }

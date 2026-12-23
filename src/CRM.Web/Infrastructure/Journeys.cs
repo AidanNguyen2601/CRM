@@ -47,10 +47,11 @@ public class JourneyService
     private readonly SettingsStore _settings;
     private readonly IDataProtector _track;
     private readonly LoyaltyService _loyalty;
+    private readonly VoucherService _vouchers;
 
-    public JourneyService(CrmDbContext db, EmailService mail, NotificationService notify, ConsentService consent, SettingsStore settings, IDataProtectionProvider dp, LoyaltyService loyalty)
+    public JourneyService(CrmDbContext db, EmailService mail, NotificationService notify, ConsentService consent, SettingsStore settings, IDataProtectionProvider dp, LoyaltyService loyalty, VoucherService vouchers)
     {
-        _db = db; _mail = mail; _notify = notify; _consent = consent; _settings = settings; _track = dp.CreateProtector("CRM.Track"); _loyalty = loyalty;
+        _db = db; _mail = mail; _notify = notify; _consent = consent; _settings = settings; _track = dp.CreateProtector("CRM.Track"); _loyalty = loyalty; _vouchers = vouchers;
     }
 
     public string Token(string payload) => _track.Protect(payload);
@@ -325,6 +326,24 @@ public class JourneyService
                         e.StepPosition++;
                         break;
                     }
+                    case JourneyStepType.AddVoucher:
+                    {
+                        string note;
+                        var promo = step.ConditionValue is int pid ? await _db.Promotions.FirstOrDefaultAsync(p => p.Id == pid, ct) : null;
+                        if (r.CustomerId is not int cid) note = I18n.T("Bỏ qua: chỉ tặng voucher cho khách hàng");
+                        else if (promo == null) note = I18n.T("Bỏ qua: chương trình khuyến mãi không còn tồn tại");
+                        else if (!promo.IsRunning(DateTime.Today)) note = I18n.T("Bỏ qua: chương trình \"{0}\" không còn hiệu lực", promo.Name);
+                        else
+                        {
+                            // Lưu luôn để bước email phía sau chèn được mã ({{MaVoucher}})
+                            var v = await _vouchers.IssueAsync(promo, cid, null, e.JourneyId, ct: ct);
+                            await _db.SaveChangesAsync(ct);
+                            note = I18n.T("Tặng voucher {0}", v.Code);
+                        }
+                        Log(e, step, null, note);
+                        e.StepPosition++;
+                        break;
+                    }
                     case JourneyStepType.AddTag:
                         if (step.TagId.HasValue && !await _db.EntityTags.AnyAsync(t => t.TagId == step.TagId && t.EntityType == r.Type && t.EntityId == r.Id, ct))
                             _db.EntityTags.Add(new EntityTag { TagId = step.TagId.Value, EntityType = r.Type, EntityId = r.Id });
@@ -416,6 +435,12 @@ public class JourneyService
         var unsub = EmailService.Absolute(smtp, "/t/u?k=" + Uri.EscapeDataString(Token("u|" + e.Id)));
         var vars = Vars(r, unsub, loyalty, cust);
         vars["NhanVien"] = owner?.FullName; vars["EmailNhanVien"] = owner?.Email;
+        if (r.CustomerId.HasValue)
+        {
+            var v = await _db.Vouchers.AsNoTracking().Include(x => x.Promotion).Where(x => x.CustomerId == r.CustomerId && x.SourceJourneyId == e.JourneyId && !x.IsRevoked)
+                .OrderByDescending(x => x.Id).FirstOrDefaultAsync(ct);
+            if (v != null) { vars["MaVoucher"] = v.Code; vars["GiaTriVoucher"] = VoucherService.Describe(v.Promotion!); vars["HanVoucher"] = v.ExpiresAt?.ToString("dd/MM/yyyy"); }
+        }
         var subject = EmailService.Merge(step.Subject ?? "", vars);
         var msg = _mail.Queue(r.Email!, subject, "", "Journey", e.JourneyId, r.CustomerId, null);
         // Cần Id để gắn mã theo dõi: lưu trong giao dịch để tác vụ gửi email không đọc được thư khi nội dung còn trống

@@ -66,6 +66,7 @@
         </tbody>
         <tfoot>
             <tr><td colspan="5" class="text-end">@T("Cộng tiền hàng")</td><td class="money">@Model.SubTotal.ToMoney()</td></tr>
+            @if (Model.VoucherDiscount > 0) { <tr><td colspan="5" class="text-end">@T("Voucher {0}", Model.VoucherCode)</td><td class="money">-@Model.VoucherDiscount.ToMoney()</td></tr> }
             <tr><td colspan="5" class="text-end">@T("Thuế GTGT ({0}%)", Model.VatPercent.ToString("0.##"))</td><td class="money">@Model.VatAmount.ToMoney()</td></tr>
             <tr class="fw-bold"><td colspan="5" class="text-end">@T("TỔNG THANH TOÁN")</td><td class="money">@Model.Total.ToMoney()</td></tr>
             @if (Model.IsBillable)

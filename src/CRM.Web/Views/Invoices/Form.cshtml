@@ -10,6 +10,7 @@
         <div class="col-md-2"><label asp-for="Number" class="form-label"></label><input asp-for="Number" class="form-control" readonly placeholder="@T("Tự cấp")" /></div>
         <div class="col-md-2"><label asp-for="InvoiceDate" class="form-label"></label><input asp-for="InvoiceDate" class="form-control" /></div>
         <div class="col-md-2"><label asp-for="DueDate" class="form-label"></label><input asp-for="DueDate" class="form-control" /><span asp-validation-for="DueDate" class="text-danger small"></span></div>
+        <div class="col-md-2"><label asp-for="VoucherCode" class="form-label"></label><input asp-for="VoucherCode" class="form-control text-uppercase" autocomplete="off" /><div class="form-text">@T("Giảm tính khi lưu")</div></div>
         <div class="col-md-2"><label asp-for="VatPercent" class="form-label"></label>
             <select asp-for="VatPercent" class="form-select">@foreach (var v in new[] { 0m, 5m, 8m, 10m }) { <option value="@v" selected="@(Model.VatPercent == v)">@v%</option> }</select></div>
         <div class="col-md-6"><label asp-for="CustomerId" class="form-label"></label><select asp-for="CustomerId" class="form-select" asp-items="ViewBag.Customers"><option value="">@T("-- Chọn khách hàng --")</option></select><span asp-validation-for="CustomerId" class="text-danger small"></span></div>

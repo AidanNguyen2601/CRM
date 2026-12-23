@@ -151,7 +151,7 @@ public static class ReportingSchema
         CREATE OR ALTER VIEW [dbo].[vw_Invoices] AS
         SELECT i.Id, i.Symbol, i.Number, i.InvoiceDate, i.DueDate, c.Name AS CustomerName, k.Number AS ContractNumber,
                CASE i.Status WHEN 1 THEN N'Nháp' WHEN 2 THEN N'Đã phát hành' WHEN 3 THEN N'Thanh toán một phần' WHEN 4 THEN N'Đã thanh toán' WHEN 5 THEN N'Đã hủy' END AS StatusName,
-               i.SubTotal, i.VatAmount, i.Total, i.PaidAmount,
+               i.SubTotal, i.VoucherCode, i.VoucherDiscount, i.VatAmount, i.Total, i.PaidAmount,
                CASE WHEN i.Status IN (2, 3) THEN i.Total - i.PaidAmount ELSE 0 END AS Outstanding,
                CASE WHEN i.Status IN (2, 3) AND i.DueDate < CAST(GETDATE() AS date) THEN DATEDIFF(day, i.DueDate, CAST(GETDATE() AS date)) ELSE 0 END AS DaysOverdue,
                i.OwnerId, u.FullName AS OwnerName, i.CreatedAt,
@@ -204,7 +204,7 @@ public static class ReportingSchema
         SELECT q.Id, q.Number, c.Name AS CustomerName, q.QuoteDate, q.ValidUntil,
                CASE q.Status WHEN 1 THEN N'Nháp' WHEN 2 THEN N'Đã gửi' WHEN 3 THEN N'Khách chấp nhận' WHEN 4 THEN N'Khách từ chối' END AS StatusName,
                CASE q.ApprovalStatus WHEN 0 THEN N'Không cần duyệt' WHEN 1 THEN N'Chờ duyệt' WHEN 2 THEN N'Đã duyệt' WHEN 3 THEN N'Bị từ chối' END AS ApprovalName,
-               q.DiscountPercent, q.EffectiveDiscount, q.SubTotal, q.DiscountAmount, q.VatAmount, q.Total,
+               q.DiscountPercent, q.EffectiveDiscount, q.SubTotal, q.DiscountAmount, q.VoucherCode, q.VoucherDiscount, q.VatAmount, q.Total,
                ap.FullName AS ApprovedByName, q.DiscountApprovedAt,
                q.OwnerId, u.FullName AS OwnerName, q.CreatedAt,
                q.BranchId, br.Code AS BranchCode, br.Name AS BranchName

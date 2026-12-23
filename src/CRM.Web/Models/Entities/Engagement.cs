@@ -71,7 +71,9 @@ public enum JourneyStepType
     [Display(Name = "Báo người phụ trách")] Notify = 5,
     [Display(Name = "Gắn nhãn")] AddTag = 6,
     /// <summary>Cộng điểm thưởng cho khách hàng (số điểm lưu ở JourneyStep.ConditionValue)</summary>
-    [Display(Name = "Tặng điểm thưởng")] AddPoints = 7
+    [Display(Name = "Tặng điểm thưởng")] AddPoints = 7,
+    /// <summary>Phát voucher cá nhân của một chương trình khuyến mãi (PromotionId lưu ở JourneyStep.ConditionValue)</summary>
+    [Display(Name = "Tặng voucher")] AddVoucher = 8
 }
 
 public enum JourneyCondition

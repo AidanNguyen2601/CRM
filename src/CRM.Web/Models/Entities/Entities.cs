@@ -586,6 +586,9 @@ public class Quote : IOwned, IBranchScoped
 
     [Column(TypeName = "decimal(18,0)")][Display(Name = "Cộng tiền hàng")] public decimal SubTotal { get; set; }
     [Column(TypeName = "decimal(18,0)")][Display(Name = "Chiết khấu")] public decimal DiscountAmount { get; set; }
+    /// <summary>Voucher khuyến mãi áp vào báo giá: giảm trên tiền hàng sau chiết khấu, trước thuế; không tính vào chiết khấu cần duyệt</summary>
+    [StringLength(30)][Display(Name = "Mã voucher")] public string? VoucherCode { get; set; }
+    [Column(TypeName = "decimal(18,0)")][Display(Name = "Giảm theo voucher")] public decimal VoucherDiscount { get; set; }
     [Column(TypeName = "decimal(18,0)")][Display(Name = "Thuế GTGT")] public decimal VatAmount { get; set; }
     [Column(TypeName = "decimal(18,0)")][Display(Name = "Tổng thanh toán")] public decimal Total { get; set; }
 
@@ -619,8 +622,9 @@ public class Quote : IOwned, IBranchScoped
         foreach (var l in Lines) l.Recalculate();
         SubTotal = Lines.Sum(l => l.LineTotal);
         DiscountAmount = Math.Round(SubTotal * DiscountPercent / 100m, 0);
-        VatAmount = Math.Round((SubTotal - DiscountAmount) * VatPercent / 100m, 0);
-        Total = SubTotal - DiscountAmount + VatAmount;
+        VoucherDiscount = Math.Clamp(VoucherDiscount, 0, Math.Max(0, SubTotal - DiscountAmount));
+        VatAmount = Math.Round((SubTotal - DiscountAmount - VoucherDiscount) * VatPercent / 100m, 0);
+        Total = SubTotal - DiscountAmount - VoucherDiscount + VatAmount;
     }
 }
 
