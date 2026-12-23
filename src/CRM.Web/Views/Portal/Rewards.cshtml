@@ -1,0 +1,110 @@
+@model Customer
+@{
+    ViewData["Title"] = T("Điểm thưởng & ưu đãi");
+    var s = (LoyaltySettings)ViewBag.Settings;
+    var offers = (List<VoucherOffer>)ViewBag.Offers;
+    var vouchers = (List<Voucher>)ViewBag.Vouchers;
+    var used = (Dictionary<int, RedemptionStatus>)ViewBag.UsedVouchers;
+    var ledger = (List<LoyaltyTransaction>)ViewBag.Ledger;
+    var soon = (int)ViewBag.ExpiringSoon;
+    var tier = s.TierById(Model.LoyaltyTierId);
+    var next = s.NextTier(Model.LoyaltyLifetime);
+    var today = DateTime.Today;
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+}
+<h4 class="mb-3">@T("Điểm thưởng & ưu đãi")</h4>
+<div class="row g-3 mb-3">
+    <div class="col-md-5"><div class="card h-100"><div class="card-body">
+        <div class="d-flex align-items-center gap-2 mb-2"><span class="text-muted">@Model.Name</span>
+            @if (tier != null) { <span class="badge ms-auto" style="background:@tier.Color;color:#fff">@tier.Label</span> }</div>
+        <div class="display-6 fw-semibold">@Model.LoyaltyPoints.ToString("N0") <span class="fs-6 text-muted">@T("điểm")</span></div>
+        @if (soon > 0) { <div class="small text-warning">@T("{0} điểm sắp hết hạn trong 30 ngày", soon)</div> }
+        @if (next != null)
+        {
+            var from = tier?.MinPoints ?? 0;
+            var pc = next.MinPoints == from ? 0 : 100.0 * (Model.LoyaltyLifetime - from) / (next.MinPoints - from);
+            <div class="progress mt-3" style="height:6px"><div class="progress-bar" style="width:@(Math.Clamp(pc, 2, 100).ToString("0", inv))%; background:@next.Color"></div></div>
+            <div class="small text-muted mt-1">@T("Còn {0} điểm để lên hạng {1}", next.MinPoints - Model.LoyaltyLifetime, next.Label)</div>
+        }
+        @if (!string.IsNullOrWhiteSpace(tier?.BenefitsLabel)) { <div class="small mt-2">@tier!.BenefitsLabel</div> }
+    </div></div></div>
+    <div class="col-md-7"><div class="card h-100"><div class="card-header">@T("Đổi điểm lấy voucher")</div>
+        @if (!s.PortalRedeem)
+        {
+            <div class="card-body small text-muted">@T("Vui lòng liên hệ nhân viên phụ trách để đổi điểm.")</div>
+        }
+        else if (!offers.Any())
+        {
+            <div class="card-body small text-muted">@T("Hiện chưa có ưu đãi đổi bằng điểm.")</div>
+        }
+        else
+        {
+            <ul class="list-group list-group-flush">
+                @foreach (var o in offers)
+                {
+                    var p = o.Promotion;
+                    <li class="list-group-item">
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="flex-grow-1">
+                                <div class="fw-semibold">@VoucherService.Describe(p) – @p.Name</div>
+                                <div class="small text-muted">
+                                    @if (p.MinOrder > 0) { <span>@T("Đơn từ {0} đ", p.MinOrder.ToMoney()) · </span> }
+                                    @T("Dùng trong {0} ngày kể từ khi đổi", p.ValidDays)
+                                    @if (!string.IsNullOrEmpty(p.Description)) { <div>@p.Description</div> }
+                                </div>
+                            </div>
+                            <form asp-action="RedeemVoucher" method="post" class="text-end">
+                                <input type="hidden" name="promotionId" value="@p.Id" />
+                                <button class="btn btn-sm @(o.Blocked == null ? "btn-primary" : "btn-outline-secondary")" disabled="@(o.Blocked != null)"
+                                        onclick="return confirm('@T("Đổi {0} điểm lấy voucher này?", p.PointsCost!.Value.ToString("N0"))')">@T("Đổi {0} điểm", p.PointsCost!.Value.ToString("N0"))</button>
+                            </form>
+                        </div>
+                        @if (o.Blocked != null) { <div class="small text-muted mt-1">@o.Blocked</div> }
+                    </li>
+                }
+            </ul>
+        }
+    </div></div>
+</div>
+
+<div class="card mb-3"><div class="card-header">@T("Voucher của Quý khách")</div>
+    <div class="card-body p-0 table-responsive"><table class="table mb-0" data-no-grid>
+        <thead><tr><th>@T("Mã voucher")</th><th>@T("Ưu đãi")</th><th>@T("Hạn dùng")</th><th>@T("Trạng thái")</th></tr></thead>
+        <tbody>
+        @foreach (var v in vouchers)
+        {
+            var st = used.TryGetValue(v.Id, out var rs) ? rs : (RedemptionStatus?)null;
+            var expired = v.ExpiresAt < today;
+            <tr class="@(st != null || expired ? "text-muted" : "")">
+                <td class="font-monospace fw-semibold">@v.Code</td>
+                <td>@VoucherService.Describe(v.Promotion!) – @v.Promotion!.Name@if (v.Promotion.MinOrder > 0) { <div class="small text-muted">@T("Đơn từ {0} đ", v.Promotion.MinOrder.ToMoney())</div> }</td>
+                <td>@(v.ExpiresAt?.ToDate() ?? "—")</td>
+                <td>@if (st == RedemptionStatus.Used) { <span class="badge bg-success">@T("Đã dùng")</span> }
+                    else if (st == RedemptionStatus.Reserved) { <span class="badge bg-warning text-dark">@T("Đang áp vào đơn hàng")</span> }
+                    else if (expired) { <span class="badge text-bg-light border">@T("Hết hạn")</span> }
+                    else { <span class="badge bg-info text-dark">@T("Chưa dùng")</span> }</td>
+            </tr>
+        }
+        @if (!vouchers.Any()) { <tr><td colspan="4" class="text-center text-muted p-3">@T("Quý khách chưa có voucher.")</td></tr> }
+        </tbody>
+    </table></div>
+    <div class="card-footer small text-muted">@T("Báo mã voucher cho nhân viên khi đặt hàng để được giảm giá trên báo giá / hoá đơn.")</div>
+</div>
+
+<div class="card"><div class="card-header">@T("Lịch sử điểm")</div>
+    <div class="card-body p-0 table-responsive"><table class="table mb-0" data-no-grid>
+        <thead><tr><th>@T("Ngày")</th><th>@T("Nội dung")</th><th class="money">@T("Điểm")</th></tr></thead>
+        <tbody>
+        @foreach (var t in ledger.Where(t => !t.Reversed))
+        {
+            <tr>
+                <td class="text-nowrap">@t.CreatedAt.ToString("dd/MM/yyyy")</td>
+                @* Ghi chú điều chỉnh là nội bộ: chỉ hiện loại giao dịch *@
+                <td>@(t.Type is LoyaltyTxType.Adjust or LoyaltyTxType.Reverse || string.IsNullOrEmpty(t.Description) ? t.Type.GetDisplayName() : t.Description)</td>
+                <td class="money fw-semibold @(t.Points > 0 ? "text-success" : "text-danger")">@(t.Points > 0 ? "+" : "")@t.Points.ToString("N0")</td>
+            </tr>
+        }
+        @if (!ledger.Any()) { <tr><td colspan="3" class="text-center text-muted p-3">@T("Chưa có giao dịch điểm.")</td></tr> }
+        </tbody>
+    </table></div>
+</div>

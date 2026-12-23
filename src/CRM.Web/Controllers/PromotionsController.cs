@@ -21,7 +21,8 @@ public class PromotionFormViewModel
 public class PromotionsController : CrmControllerBase
 {
     private readonly VoucherService _vouchers;
-    public PromotionsController(CrmDbContext db, VoucherService vouchers) : base(db) => _vouchers = vouchers;
+    private readonly LoyaltyService _loyalty;
+    public PromotionsController(CrmDbContext db, VoucherService vouchers, LoyaltyService loyalty) : base(db) { _vouchers = vouchers; _loyalty = loyalty; }
 
     private async Task<Dictionary<int, PromotionStats>> StatsAsync(IReadOnlyCollection<int> ids)
     {
@@ -72,6 +73,7 @@ public class PromotionsController : CrmControllerBase
         p.MaxDiscount = m.Kind == DiscountKind.Percent ? Math.Max(0, m.MaxDiscount) : 0; p.MinOrder = Math.Max(0, m.MinOrder);
         p.StartDate = m.StartDate.Date; p.EndDate = m.EndDate?.Date; p.UsageLimit = m.UsageLimit is > 0 ? m.UsageLimit : null;
         p.PerCustomerLimit = Math.Clamp(m.PerCustomerLimit, 0, 1000); p.ValidDays = Math.Clamp(m.ValidDays, 1, 3650); p.IsActive = m.IsActive;
+        p.PointsCost = m.PointsCost is > 0 ? Math.Min(m.PointsCost.Value, 1_000_000) : null;
         await Db.SaveChangesAsync();
         // Mã chung: đổi mã thì thu hồi mã cũ (giữ lịch sử lượt dùng)
         if (existingPublic != null && existingPublic.Code != code) existingPublic.IsRevoked = true;
@@ -132,7 +134,10 @@ public class PromotionsController : CrmControllerBase
         if (v == null) return NotFound();
         v.IsRevoked = true;
         await Db.SaveChangesAsync();
-        TempData["Success"] = I18n.T("Đã thu hồi mã {0}.", v.Code);
+        var refunded = await _loyalty.RefundVoucherAsync(v, CurrentUserId);
+        TempData["Success"] = refunded > 0 ? I18n.T("Đã thu hồi mã {0} và hoàn {1} điểm cho khách.", v.Code, refunded)
+            : v.PointsSpent > 0 ? I18n.T("Đã thu hồi mã {0}. Mã đã được áp vào báo giá / hoá đơn nên không hoàn điểm.", v.Code)
+            : I18n.T("Đã thu hồi mã {0}.", v.Code);
         return RedirectToAction(nameof(Details), new { id });
     }
 

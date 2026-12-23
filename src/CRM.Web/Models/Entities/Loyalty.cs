@@ -8,7 +8,9 @@ public enum LoyaltyTxType
     [Display(Name = "Đổi điểm")] Redeem = 2,
     [Display(Name = "Điều chỉnh")] Adjust = 3,
     [Display(Name = "Hết hạn")] Expire = 4,
-    [Display(Name = "Thu hồi")] Reverse = 5
+    [Display(Name = "Thu hồi")] Reverse = 5,
+    /// <summary>Hoàn điểm khi voucher đổi bằng điểm bị thu hồi lúc chưa dùng (không tính vào hạng thành viên)</summary>
+    [Display(Name = "Hoàn điểm")] Refund = 6
 }
 
 /// <summary>
@@ -32,6 +34,8 @@ public class LoyaltyTransaction
 
     /// <summary>Phiếu thu sinh ra điểm (không ràng buộc khóa ngoại để vẫn giữ lịch sử khi xóa phiếu)</summary>
     public int? PaymentId { get; set; }
+    /// <summary>Voucher đổi bằng điểm / được hoàn điểm (không ràng buộc khóa ngoại)</summary>
+    public int? VoucherId { get; set; }
 
     [StringLength(500)] public string? Description { get; set; }
     public int? CreatedById { get; set; }

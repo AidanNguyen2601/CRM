@@ -9,6 +9,10 @@
     var soon = (int)ViewBag.ExpiringSoon;
     var inv = System.Globalization.CultureInfo.InvariantCulture;
     var manager = User.IsInRole(AppRoles.Admin) || User.IsInRole(AppRoles.Manager);
+    var offers = (List<VoucherOffer>)ViewBag.Offers;
+    var vouchers = (List<Voucher>)ViewBag.Vouchers;
+    var usedV = (Dictionary<int, RedemptionStatus>)ViewBag.UsedVouchers;
+    var today = DateTime.Today;
 }
 <div class="toolbar">
     <a asp-action="Index" class="small">← @T("Khách hàng thân thiết")</a>
@@ -40,6 +44,26 @@
                 @if (!string.IsNullOrWhiteSpace(tier.BenefitsLabel)) { <div class="text-muted mt-1">@tier.BenefitsLabel</div> }
             </div></div>
         }
+        @if (s.Enabled && offers.Any())
+        {
+            <div class="card mb-3"><div class="card-header">@Icon("star") @T("Đổi điểm lấy voucher")</div>
+                <ul class="list-group list-group-flush">
+                    @foreach (var o in offers)
+                    {
+                        <li class="list-group-item">
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="flex-grow-1"><div class="fw-semibold">@VoucherService.Describe(o.Promotion)</div><div class="small text-muted">@o.Promotion.Name@(o.Promotion.MinOrder > 0 ? " · " + T("đơn từ {0} đ", o.Promotion.MinOrder.ToMoney()) : "")</div></div>
+                                <form asp-action="RedeemVoucher" asp-route-id="@Model.Id" method="post" data-confirm="@T("Đổi {0} điểm lấy voucher \"{1}\"?", o.Promotion.PointsCost!.Value.ToString("N0"), o.Promotion.Name)">
+                                    <input type="hidden" name="promotionId" value="@o.Promotion.Id" />
+                                    <button class="btn btn-sm @(o.Blocked == null ? "btn-primary" : "btn-outline-secondary")" disabled="@(o.Blocked != null)">@T("{0} điểm", o.Promotion.PointsCost!.Value.ToString("N0"))</button>
+                                </form>
+                            </div>
+                            @if (o.Blocked != null) { <div class="small text-muted mt-1">@o.Blocked</div> }
+                        </li>
+                    }
+                </ul>
+            </div>
+        }
         @if (manager && s.Enabled)
         {
             <div class="card mb-3"><div class="card-header">@Icon("trophy") @T("Đổi điểm")</div><div class="card-body">
@@ -61,6 +85,32 @@
                 </form></div></div>
         }
     </div>
+    <div class="col-lg-8">
+        @if (vouchers.Any())
+        {
+            <div class="card mb-3"><div class="card-header">@Icon("star") @T("Voucher của khách")</div>
+                <div class="card-body p-0 table-responsive"><table class="table table-sm mb-0 align-middle">
+                    <thead><tr><th>@T("Mã")</th><th>@T("Ưu đãi")</th><th>@T("Nguồn")</th><th>@T("Hạn dùng")</th><th>@T("Trạng thái")</th></tr></thead>
+                    <tbody>
+                    @foreach (var v in vouchers)
+                    {
+                        var st = usedV.TryGetValue(v.Id, out var rs) ? rs : (RedemptionStatus?)null;
+                        <tr>
+                            <td class="font-monospace fw-semibold">@v.Code</td>
+                            <td class="small">@VoucherService.Describe(v.Promotion!)<div class="text-muted">@v.Promotion!.Name</div></td>
+                            <td class="small">@(v.PointsSpent > 0 ? T("Đổi {0} điểm", v.PointsSpent.ToString("N0")) : v.SourceJourneyId.HasValue ? T("Hành trình") : T("Được tặng"))</td>
+                            <td class="small text-nowrap">@(v.ExpiresAt?.ToDate() ?? "—")</td>
+                            <td>@if (v.IsRevoked) { <span class="badge text-bg-secondary">@T("Đã thu hồi")</span> }
+                                else if (st == RedemptionStatus.Used) { <span class="badge bg-success">@T("Đã dùng")</span> }
+                                else if (st == RedemptionStatus.Reserved) { <span class="badge bg-warning text-dark">@T("Đang giữ chỗ")</span> }
+                                else if (v.ExpiresAt < today) { <span class="badge text-bg-light border">@T("Hết hạn")</span> }
+                                else { <span class="badge bg-info text-dark">@T("Chưa dùng")</span> }</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table></div>
+            </div>
+        }
     <div class="col-lg-8">
         <div class="card"><div class="card-header">@Icon("coins") @T("Sổ điểm thưởng")</div>
             <div class="card-body p-0 table-responsive"><table class="table table-hover mb-0 align-middle">

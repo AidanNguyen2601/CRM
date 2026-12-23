@@ -8,6 +8,11 @@
     <div class="col-md-4"><div class="card stat h-100"><div class="label">@T("Yêu cầu đang xử lý")</div><div class="value">@open.Count(t => t.Status != TicketStatus.Resolved)</div></div></div>
     <div class="col-md-4"><div class="card stat h-100"><div class="label">@T("Công nợ cần thanh toán")</div><div class="value">@(((decimal)ViewBag.Outstanding).ToMoney()) đ</div></div></div>
     <div class="col-md-4"><div class="card stat h-100"><div class="label">@T("Hợp đồng đang thực hiện")</div><div class="value">@ViewBag.ActiveContracts</div></div></div>
+    @if (ViewBag.PortalRewards == true)
+    {
+        <div class="col-md-4"><a asp-action="Rewards" class="text-decoration-none"><div class="card stat h-100"><div class="label">@T("Điểm thưởng")</div><div class="value">@(((int)ViewBag.Points).ToString("N0"))</div></div></a></div>
+        <div class="col-md-4"><a asp-action="Rewards" class="text-decoration-none"><div class="card stat h-100"><div class="label">@T("Voucher chưa dùng")</div><div class="value">@ViewBag.OpenVouchers</div></div></a></div>
+    }
 </div>
 <div class="card"><div class="card-header d-flex justify-content-between align-items-center">@T("Yêu cầu hỗ trợ gần đây")<a class="btn btn-sm btn-primary" asp-action="NewTicket">@T("+ Gửi yêu cầu mới")</a></div>
     <ul class="list-group list-group-flush">
