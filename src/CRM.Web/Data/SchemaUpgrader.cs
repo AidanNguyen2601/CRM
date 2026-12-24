@@ -1758,6 +1758,103 @@ public static class SchemaUpgrader
                 CREATE INDEX [IX_StockMovements_StockDocumentId] ON [dbo].[StockMovements] ([StockDocumentId]);
             END
             """;
+
+        // ---------- Mua hàng & nhà cung cấp, hàng trả nhập kho ----------
+        yield return """
+            IF COL_LENGTH(N'dbo.StockDocuments', N'PurchaseOrderId') IS NULL
+            BEGIN
+                ALTER TABLE [dbo].[StockDocuments] ADD [PurchaseOrderId] int NULL, [ComplaintId] int NULL;
+                EXEC(N'CREATE INDEX [IX_StockDocuments_PurchaseOrderId] ON [dbo].[StockDocuments] ([PurchaseOrderId]); CREATE INDEX [IX_StockDocuments_ComplaintId] ON [dbo].[StockDocuments] ([ComplaintId]);');
+            END
+            IF COL_LENGTH(N'dbo.StockDocumentLines', N'PurchaseOrderLineId') IS NULL
+            BEGIN
+                ALTER TABLE [dbo].[StockDocumentLines] ADD [PurchaseOrderLineId] int NULL, [ComplaintLineId] int NULL;
+                EXEC(N'CREATE INDEX [IX_StockDocumentLines_PurchaseOrderLineId] ON [dbo].[StockDocumentLines] ([PurchaseOrderLineId]); CREATE INDEX [IX_StockDocumentLines_ComplaintLineId] ON [dbo].[StockDocumentLines] ([ComplaintLineId]);');
+            END
+            IF OBJECT_ID(N'[dbo].[Suppliers]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[Suppliers] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_Suppliers] PRIMARY KEY,
+                    [Code] nvarchar(20) NOT NULL,
+                    [Name] nvarchar(200) NOT NULL,
+                    [TaxCode] nvarchar(20) NULL,
+                    [ContactName] nvarchar(100) NULL,
+                    [Phone] nvarchar(30) NULL,
+                    [Email] nvarchar(150) NULL,
+                    [Address] nvarchar(300) NULL,
+                    [BankAccount] nvarchar(200) NULL,
+                    [PaymentTermDays] int NOT NULL,
+                    [Notes] nvarchar(1000) NULL,
+                    [IsActive] bit NOT NULL,
+                    [CreatedAt] datetime2 NOT NULL
+                );
+                CREATE UNIQUE INDEX [IX_Suppliers_Code] ON [dbo].[Suppliers] ([Code]);
+            END
+            IF OBJECT_ID(N'[dbo].[PurchaseOrders]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[PurchaseOrders] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_PurchaseOrders] PRIMARY KEY,
+                    [Number] nvarchar(30) NOT NULL,
+                    [SupplierId] int NOT NULL CONSTRAINT [FK_PurchaseOrders_Suppliers_SupplierId] REFERENCES [dbo].[Suppliers] ([Id]),
+                    [OrderDate] datetime2 NOT NULL,
+                    [ExpectedDate] datetime2 NULL,
+                    [WarehouseId] int NOT NULL CONSTRAINT [FK_PurchaseOrders_Warehouses_WarehouseId] REFERENCES [dbo].[Warehouses] ([Id]),
+                    [Status] int NOT NULL,
+                    [VatPercent] decimal(5,2) NOT NULL,
+                    [SubTotal] decimal(18,0) NOT NULL,
+                    [VatAmount] decimal(18,0) NOT NULL,
+                    [Total] decimal(18,0) NOT NULL,
+                    [SupplierInvoiceNo] nvarchar(50) NULL,
+                    [OwnerId] int NULL CONSTRAINT [FK_PurchaseOrders_Users_OwnerId] REFERENCES [dbo].[Users] ([Id]),
+                    [Notes] nvarchar(1000) NULL,
+                    [RejectReason] nvarchar(500) NULL,
+                    [CreatedAt] datetime2 NOT NULL,
+                    [OrderedAt] datetime2 NULL,
+                    [ClosedAt] datetime2 NULL
+                );
+                CREATE UNIQUE INDEX [IX_PurchaseOrders_Number] ON [dbo].[PurchaseOrders] ([Number]);
+                CREATE INDEX [IX_PurchaseOrders_SupplierId] ON [dbo].[PurchaseOrders] ([SupplierId]);
+                CREATE INDEX [IX_PurchaseOrders_WarehouseId] ON [dbo].[PurchaseOrders] ([WarehouseId]);
+                CREATE INDEX [IX_PurchaseOrders_OwnerId] ON [dbo].[PurchaseOrders] ([OwnerId]);
+                CREATE INDEX [IX_PurchaseOrders_Status] ON [dbo].[PurchaseOrders] ([Status]);
+            END
+            IF OBJECT_ID(N'[dbo].[PurchaseOrderLines]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[PurchaseOrderLines] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_PurchaseOrderLines] PRIMARY KEY,
+                    [PurchaseOrderId] int NOT NULL CONSTRAINT [FK_PurchaseOrderLines_PurchaseOrders_PurchaseOrderId] REFERENCES [dbo].[PurchaseOrders] ([Id]),
+                    [ProductId] int NOT NULL CONSTRAINT [FK_PurchaseOrderLines_Products_ProductId] REFERENCES [dbo].[Products] ([Id]),
+                    [Description] nvarchar(300) NOT NULL,
+                    [Unit] nvarchar(30) NULL,
+                    [Quantity] decimal(18,2) NOT NULL,
+                    [UnitPrice] decimal(18,0) NOT NULL,
+                    [LineTotal] decimal(18,0) NOT NULL,
+                    [ReceivedQty] decimal(18,2) NOT NULL,
+                    [SortOrder] int NOT NULL
+                );
+                CREATE INDEX [IX_PurchaseOrderLines_PurchaseOrderId] ON [dbo].[PurchaseOrderLines] ([PurchaseOrderId]);
+                CREATE INDEX [IX_PurchaseOrderLines_ProductId] ON [dbo].[PurchaseOrderLines] ([ProductId]);
+            END
+            IF OBJECT_ID(N'[dbo].[SupplierPayments]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[SupplierPayments] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_SupplierPayments] PRIMARY KEY,
+                    [Number] nvarchar(30) NOT NULL,
+                    [SupplierId] int NOT NULL CONSTRAINT [FK_SupplierPayments_Suppliers_SupplierId] REFERENCES [dbo].[Suppliers] ([Id]),
+                    [PurchaseOrderId] int NULL,
+                    [PaymentDate] datetime2 NOT NULL,
+                    [Amount] decimal(18,0) NOT NULL,
+                    [Method] nvarchar(100) NULL,
+                    [Reference] nvarchar(100) NULL,
+                    [Notes] nvarchar(500) NULL,
+                    [CreatedById] int NULL,
+                    [CreatedAt] datetime2 NOT NULL
+                );
+                CREATE UNIQUE INDEX [IX_SupplierPayments_Number] ON [dbo].[SupplierPayments] ([Number]);
+                CREATE INDEX [IX_SupplierPayments_SupplierId] ON [dbo].[SupplierPayments] ([SupplierId]);
+                CREATE INDEX [IX_SupplierPayments_PurchaseOrderId] ON [dbo].[SupplierPayments] ([PurchaseOrderId]);
+            END
+            """;
     }
 
     private static readonly string[] Steps =

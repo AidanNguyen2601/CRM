@@ -18,6 +18,8 @@
         @if (Model.ToWarehouse != null) { <tr><td>@T("Kho nhận")</td><td>@Model.ToWarehouse.Name</td></tr> }
         @if (!string.IsNullOrEmpty(Model.Partner)) { <tr><td>@T("Nhà cung cấp / người nhận")</td><td>@Model.Partner</td></tr> }
         @if (!string.IsNullOrEmpty(Model.Notes)) { <tr><td>@T("Ghi chú")</td><td>@Model.Notes</td></tr> }
+        @if (Model.PurchaseOrderId.HasValue) { <tr class="no-print"><td>@T("Đơn mua hàng")</td><td><a asp-controller="Purchases" asp-action="Details" asp-route-id="@Model.PurchaseOrderId">@T("Xem đơn mua")</a></td></tr> }
+        @if (Model.ComplaintId.HasValue) { <tr class="no-print"><td>@T("Khiếu nại")</td><td><a asp-controller="Complaints" asp-action="Details" asp-route-id="@Model.ComplaintId">@T("Xem khiếu nại")</a></td></tr> }
         <tr><td>@T("Người lập")</td><td>@ViewBag.CreatedBy · @Model.CreatedAt.ToDateTime()</td></tr>
     </table>
     <table class="table table-bordered table-sm">

@@ -16,7 +16,8 @@
         ("Contract", T("Duyệt ký hợp đồng"), T("Số tiền xét = giá trị hợp đồng. Hợp đồng đạt ngưỡng của cấp thấp nhất phải được duyệt đủ các cấp có ngưỡng ≤ giá trị mới ký được."), Model.Contract, "contractEnabled"),
         ("Credit", T("Duyệt vượt hạn mức tín dụng"), T("Số tiền xét = phần công nợ vượt hạn mức (quá hạn mà chưa vượt hạn mức tính là 0)."), Model.Credit, "creditEnabled"),
         ("Refund", T("Duyệt hoàn tiền khiếu nại"), T("Số tiền xét = số tiền hoàn cho khách. Không có cấp nào phù hợp thì phiếu chi được duyệt ngay."), Model.Refund, "refundEnabled"),
-        ("Expense", T("Duyệt chi phí bán hàng"), T("Số tiền xét = số tiền của phiếu chi phí. Không có cấp nào phù hợp thì phiếu được duyệt ngay."), Model.Expense, "expenseEnabled")
+        ("Expense", T("Duyệt chi phí bán hàng"), T("Số tiền xét = số tiền của phiếu chi phí. Không có cấp nào phù hợp thì phiếu được duyệt ngay."), Model.Expense, "expenseEnabled"),
+        ("Purchase", T("Duyệt đơn mua hàng"), T("Số tiền xét = tổng giá trị đơn mua (gồm VAT). Không có cấp nào phù hợp thì đơn được đặt hàng ngay."), Model.Purchase, "purchaseEnabled")
     })
     {
         <div class="col-xl-6"><div class="card h-100"><div class="card-header">@title</div><div class="card-body">

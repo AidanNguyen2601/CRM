@@ -1,0 +1,20 @@
+@model Supplier
+@{ ViewData["Title"] = Model.Id == 0 ? T("Thêm nhà cung cấp") : T("Sửa nhà cung cấp {0}", Model.Name); }
+<form asp-action="Save" method="post" style="max-width:1000px">
+    <input type="hidden" asp-for="Id" />
+    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+    <div class="card"><div class="card-body row g-3">
+        <div class="col-md-2"><label asp-for="Code" class="form-label"></label><input asp-for="Code" class="form-control text-uppercase" /><span asp-validation-for="Code" class="text-danger small"></span></div>
+        <div class="col-md-6"><label asp-for="Name" class="form-label"></label><input asp-for="Name" class="form-control" /><span asp-validation-for="Name" class="text-danger small"></span></div>
+        <div class="col-md-2"><label asp-for="TaxCode" class="form-label"></label><input asp-for="TaxCode" class="form-control" /></div>
+        <div class="col-md-2"><label asp-for="PaymentTermDays" class="form-label"></label><input asp-for="PaymentTermDays" class="form-control" /></div>
+        <div class="col-md-4"><label asp-for="ContactName" class="form-label"></label><input asp-for="ContactName" class="form-control" /></div>
+        <div class="col-md-3"><label asp-for="Phone" class="form-label"></label><input asp-for="Phone" class="form-control" /></div>
+        <div class="col-md-5"><label asp-for="Email" class="form-label"></label><input asp-for="Email" class="form-control" /><span asp-validation-for="Email" class="text-danger small"></span></div>
+        <div class="col-md-7"><label asp-for="Address" class="form-label"></label><input asp-for="Address" class="form-control" /></div>
+        <div class="col-md-5"><label asp-for="BankAccount" class="form-label"></label><input asp-for="BankAccount" class="form-control" placeholder="@T("Số tài khoản – ngân hàng")" /></div>
+        <div class="col-md-10"><label asp-for="Notes" class="form-label"></label><textarea asp-for="Notes" rows="2" class="form-control"></textarea></div>
+        <div class="col-md-2 d-flex align-items-end"><div class="form-check"><input asp-for="IsActive" class="form-check-input" /><label asp-for="IsActive" class="form-check-label"></label></div></div>
+    </div></div>
+    <div class="mt-3 d-flex gap-2"><button class="btn btn-primary">@T("Lưu")</button><a class="btn btn-outline-secondary" asp-action="@(Model.Id == 0 ? "Index" : "Details")" asp-route-id="@(Model.Id == 0 ? null : Model.Id)">@T("Hủy")</a></div>
+</form>

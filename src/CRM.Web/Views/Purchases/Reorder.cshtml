@@ -1,0 +1,37 @@
+@model List<ReorderRow>
+@{
+    ViewData["Title"] = T("Gợi ý đặt hàng");
+    var suppliers = (List<KeyValuePair<int, string>>)ViewBag.Suppliers;
+    var warehouses = (List<KeyValuePair<int, string>>)ViewBag.Warehouses;
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+}
+<div class="toolbar"><a asp-action="Index" class="small">← @T("Đơn mua hàng")</a></div>
+<form asp-action="FromReorder" method="post">
+    <div class="card"><div class="card-body p-0 table-responsive">
+    <table class="table table-hover mb-0 align-middle">
+        <thead><tr><th style="width:36px"></th><th>@T("Hàng hoá")</th><th class="money">@T("Khả dụng")</th><th class="money">@T("Đang về")</th><th class="money">@T("Tồn tối thiểu")</th><th>@T("Lần mua gần nhất")</th><th class="money">@T("Giá mua gần nhất")</th><th style="width:120px">@T("Đặt thêm")</th></tr></thead>
+        <tbody>
+        @foreach (var r in Model)
+        {
+            <tr>
+                <td><input type="checkbox" name="productId" value="@r.ProductId" class="form-check-input" checked /></td>
+                <td>@r.Name <span class="small text-muted">@r.Code · @r.Unit</span></td>
+                <td class="money @(r.Available < 0 ? "text-danger" : "")">@r.Available.ToQty()</td><td class="money">@r.OnOrder.ToQty()</td><td class="money">@r.MinStock.ToQty()</td>
+                <td class="small">@r.LastSupplier</td><td class="money">@r.LastPrice.ToMoney()</td>
+                <td><input type="number" step="0.01" min="0" name="qty[@r.ProductId]" value="@r.Suggested.ToString(inv)" class="form-control form-control-sm" /></td>
+            </tr>
+        }
+        @if (!Model.Any()) { <tr><td colspan="8" class="text-center text-muted p-4">@T("Không có mặt hàng nào dưới tồn tối thiểu (đã tính hàng đang về). Đặt Tồn tối thiểu ở danh mục hàng hoá để dùng gợi ý.")</td></tr> }
+        </tbody>
+    </table>
+    </div></div>
+    @if (Model.Any())
+    {
+        <div class="card mt-3" style="max-width:800px"><div class="card-body row g-2 align-items-end">
+            <div class="col-md-5"><label class="form-label small">@T("Nhà cung cấp")</label><select name="supplierId" class="form-select form-select-sm">@foreach (var (id, name) in suppliers) { <option value="@id" selected="@(Model.FirstOrDefault()?.LastSupplierId == id)">@name</option> }</select></div>
+            <div class="col-md-4"><label class="form-label small">@T("Kho nhận")</label><select name="warehouseId" class="form-select form-select-sm">@foreach (var (id, name) in warehouses) { <option value="@id">@name</option> }</select></div>
+            <div class="col-md-3"><button class="btn btn-sm btn-primary w-100" @(suppliers.Any() && warehouses.Any() ? "" : "disabled")>@T("Lập đơn mua nháp")</button></div>
+        </div></div>
+    }
+</form>
+<div class="small text-muted mt-2">@T("Số đặt thêm gợi ý = tồn tối thiểu − (khả dụng + đang về). Mỗi lần lập một đơn cho một nhà cung cấp; giá lấy theo lần mua gần nhất của nhà cung cấp đó, nếu không có thì theo giá vốn.")</div>

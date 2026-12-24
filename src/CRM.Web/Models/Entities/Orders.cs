@@ -187,7 +187,9 @@ public enum StockDocKind
     [Display(Name = "Nhập kho")] Receipt = 1,
     [Display(Name = "Xuất kho khác")] Issue = 2,
     [Display(Name = "Kiểm kê")] Adjustment = 3,
-    [Display(Name = "Chuyển kho")] Transfer = 4
+    [Display(Name = "Chuyển kho")] Transfer = 4,
+    /// <summary>Hàng khách trả (từ khiếu nại) nhập lại kho</summary>
+    [Display(Name = "Nhập hàng trả")] Return = 5
 }
 
 /// <summary>Phiếu kho (nhập mua, xuất khác, kiểm kê, chuyển kho) – ghi sổ ngay khi lưu, hủy bằng bút toán đảo</summary>
@@ -213,6 +215,9 @@ public class StockDocument
     [StringLength(200)][Display(Name = "Nhà cung cấp / người nhận")] public string? Partner { get; set; }
     [StringLength(500)][Display(Name = "Ghi chú")] public string? Notes { get; set; }
 
+    /// <summary>Chứng từ gốc (tham chiếu, không khoá ngoại): đơn mua hàng (phiếu nhập) / khiếu nại (nhập hàng trả, xuất hàng đổi)</summary>
+    public int? PurchaseOrderId { get; set; }
+    public int? ComplaintId { get; set; }
     public bool IsCancelled { get; set; }
     public DateTime? CancelledAt { get; set; }
     public int? CreatedById { get; set; }
@@ -236,6 +241,9 @@ public class StockDocumentLine
     [Column(TypeName = "decimal(18,2)")] public decimal? CountedQty { get; set; }
     /// <summary>Nhập kho: đơn giá nhập (cập nhật giá vốn bình quân)</summary>
     [Column(TypeName = "decimal(18,0)")] public decimal? UnitCost { get; set; }
+    /// <summary>Dòng đơn mua / dòng hàng trả của khiếu nại (tham chiếu, không khoá ngoại)</summary>
+    public int? PurchaseOrderLineId { get; set; }
+    public int? ComplaintLineId { get; set; }
 }
 
 public enum StockMoveKind
@@ -247,7 +255,8 @@ public enum StockMoveKind
     [Display(Name = "Chuyển đến")] TransferIn = 5,
     [Display(Name = "Xuất giao hàng")] Delivery = 6,
     [Display(Name = "Hủy phiếu giao")] DeliveryReversal = 7,
-    [Display(Name = "Hủy phiếu kho")] Cancellation = 8
+    [Display(Name = "Hủy phiếu kho")] Cancellation = 8,
+    [Display(Name = "Nhập hàng trả")] Return = 9
 }
 
 /// <summary>Sổ biến động tồn kho (thẻ kho): số lượng có dấu (+ nhập, − xuất); tồn = tổng</summary>

@@ -22,7 +22,7 @@ public class InventoryService
     private readonly CrmDbContext _db;
     public InventoryService(CrmDbContext db) => _db = db;
 
-    public static string Prefix(StockDocKind k) => k switch { StockDocKind.Receipt => "NK", StockDocKind.Issue => "XK", StockDocKind.Adjustment => "KK", _ => "CK" };
+    public static string Prefix(StockDocKind k) => k switch { StockDocKind.Receipt => "NK", StockDocKind.Issue => "XK", StockDocKind.Adjustment => "KK", StockDocKind.Return => "TH", _ => "CK" };
 
     public async Task<string> NextDocNumberAsync(StockDocKind kind)
     {
@@ -138,6 +138,7 @@ public class InventoryService
                 StockDocKind.Receipt => (StockMoveKind.Receipt, 1),
                 StockDocKind.Issue => (StockMoveKind.Issue, -1),
                 StockDocKind.Transfer => (StockMoveKind.TransferOut, -1),
+                StockDocKind.Return => (StockMoveKind.Return, 1),
                 _ => (StockMoveKind.Adjustment, 1)
             };
             Move(doc.WarehouseId, l.ProductId, sign * l.Quantity, kind, doc.DocDate, doc.Number, userId, docId: doc.Id);

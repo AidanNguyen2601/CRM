@@ -12,8 +12,51 @@ public class ComplaintService
     private readonly ApprovalService _approvals;
     private readonly VoucherService _vouchers;
     private readonly LoyaltyService _loyalty;
-    public ComplaintService(CrmDbContext db, NotificationService notify, ApprovalService approvals, VoucherService vouchers, LoyaltyService loyalty)
-    { _db = db; _notify = notify; _approvals = approvals; _vouchers = vouchers; _loyalty = loyalty; }
+    private readonly InventoryService _stock;
+    public ComplaintService(CrmDbContext db, NotificationService notify, ApprovalService approvals, VoucherService vouchers, LoyaltyService loyalty, InventoryService stock)
+    { _db = db; _notify = notify; _approvals = approvals; _vouchers = vouchers; _loyalty = loyalty; _stock = stock; }
+
+    /// <summary>Số lượng hàng trả đã nhập lại kho theo từng dòng hàng trả (phiếu nhập hàng trả chưa hủy)</summary>
+    public async Task<Dictionary<int, decimal>> ReturnedAsync(int complaintId) =>
+        await _db.StockDocumentLines.Where(l => l.ComplaintLineId != null && l.StockDocument!.ComplaintId == complaintId && l.StockDocument.Kind == StockDocKind.Return && !l.StockDocument.IsCancelled)
+            .GroupBy(l => l.ComplaintLineId!.Value).Select(g => new { g.Key, Q = g.Sum(l => l.Quantity) }).ToDictionaryAsync(x => x.Key, x => x.Q);
+
+    /// <summary>Nhập lại kho hàng khách trả (chọn kho: hàng tốt bán tiếp / kho hàng lỗi); không vượt số lượng trả còn lại</summary>
+    public async Task<(StockDocument? Doc, string? Error)> ReceiveReturnAsync(Complaint c, int warehouseId, IDictionary<int, decimal> qty, string? note, int userId)
+    {
+        var lines = await _db.ComplaintLines.AsNoTracking().Where(l => l.ComplaintId == c.Id && l.ProductId != null).ToListAsync();
+        var done = await ReturnedAsync(c.Id);
+        var customer = await _db.Customers.IgnoreQueryFilters().Where(x => x.Id == c.CustomerId).Select(x => x.Name).FirstOrDefaultAsync();
+        var doc = new StockDocument
+        {
+            Kind = StockDocKind.Return, WarehouseId = warehouseId, DocDate = DateTime.Today, Partner = customer, ComplaintId = c.Id,
+            Notes = Cut(string.IsNullOrWhiteSpace(note) ? I18n.T("Hàng trả theo khiếu nại {0}", c.Number) : I18n.T("Hàng trả theo khiếu nại {0}", c.Number) + " · " + note.Trim(), 500)
+        };
+        foreach (var l in lines)
+        {
+            var q = Math.Round(qty.TryGetValue(l.Id, out var v) ? v : 0, 2);
+            if (q <= 0) continue;
+            var room = l.Quantity - done.GetValueOrDefault(l.Id);
+            if (q > room) return (null, I18n.T("{0}: chỉ còn {1} chưa nhập kho.", l.Description, Math.Max(0, room).ToQty()));
+            doc.Lines.Add(new StockDocumentLine { ProductId = l.ProductId!.Value, Quantity = q, ComplaintLineId = l.Id });
+        }
+        if (doc.Lines.Count == 0) return (null, I18n.T("Nhập số lượng nhập kho cho ít nhất một dòng hàng trả."));
+        return await _stock.PostAsync(doc, userId) is { } err ? (null, err) : (doc, null);
+    }
+
+    /// <summary>Xuất kho hàng đổi cho khách (phiếu xuất kho khác gắn khiếu nại)</summary>
+    public async Task<(StockDocument? Doc, string? Error)> IssueReplacementAsync(Complaint c, int warehouseId, int productId, decimal qty, string? note, int userId)
+    {
+        if (qty <= 0) return (null, I18n.T("Số lượng phải lớn hơn 0."));
+        var customer = await _db.Customers.IgnoreQueryFilters().Where(x => x.Id == c.CustomerId).Select(x => x.Name).FirstOrDefaultAsync();
+        var doc = new StockDocument
+        {
+            Kind = StockDocKind.Issue, WarehouseId = warehouseId, DocDate = DateTime.Today, Partner = customer, ComplaintId = c.Id,
+            Notes = Cut(string.IsNullOrWhiteSpace(note) ? I18n.T("Xuất hàng đổi theo khiếu nại {0}", c.Number) : I18n.T("Xuất hàng đổi theo khiếu nại {0}", c.Number) + " · " + note.Trim(), 500),
+            Lines = { new StockDocumentLine { ProductId = productId, Quantity = Math.Round(qty, 2) } }
+        };
+        return await _stock.PostAsync(doc, userId) is { } err ? (null, err) : (doc, null);
+    }
 
     private async Task<string> NextAsync(string prefix, IQueryable<string> numbers)
     {

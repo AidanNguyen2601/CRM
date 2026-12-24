@@ -32,6 +32,7 @@ public class PermissionService
         new("Quotes", "Báo giá", new[] { "Quotes" }, new[] { View, Create, Edit, Delete }),
         new("Orders", "Đơn hàng & giao hàng", new[] { "Orders", "Deliveries" }, new[] { View, Create, Edit, Delete }),
         new("Inventory", "Kho & tồn kho", new[] { "Stock" }, new[] { View, Create, Edit, Delete }),
+        new("Purchasing", "Mua hàng & nhà cung cấp", new[] { "Purchases", "Suppliers" }, new[] { View, Create, Edit, Delete }),
         new("Competitors", "Đối thủ cạnh tranh", new[] { "Competitors" }, new[] { View, Create, Edit, Delete }),
         new("BusinessPlans", "Phương án kinh doanh", new[] { "BusinessPlans" }, new[] { View, Create, Edit, Delete }),
         new("Contracts", "Hợp đồng", new[] { "Contracts", "Renewals", "PaymentPlans" }, new[] { View, Create, Edit, Delete }),

@@ -10,7 +10,7 @@
         @foreach (var k in Enum.GetValues<StockDocKind>()) { <a class="btn btn-outline-secondary @(kind == k ? "active" : "")" asp-action="Documents" asp-route-kind="@k">@k.GetDisplayName()</a> }
     </div>
     <div class="dropdown ms-auto"><button class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown">@T("+ Phiếu kho")</button>
-        <ul class="dropdown-menu dropdown-menu-end">@foreach (var k in Enum.GetValues<StockDocKind>()) { <li><a class="dropdown-item" asp-action="Create" asp-route-kind="@k">@k.GetDisplayName()</a></li> }</ul></div>
+        <ul class="dropdown-menu dropdown-menu-end">@foreach (var k in Enum.GetValues<StockDocKind>().Where(k => k != StockDocKind.Return)) { <li><a class="dropdown-item" asp-action="Create" asp-route-kind="@k">@k.GetDisplayName()</a></li> }</ul></div>
 </div>
 <div class="card"><div class="card-body p-0 table-responsive">
 <table class="table table-hover mb-0 align-middle">

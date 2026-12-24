@@ -65,14 +65,16 @@
                             @if (Perms.CanController(User, "BusinessPlans")) { <a class="@Active("BusinessPlans")" asp-controller="BusinessPlans" asp-action="Index">@Icon("plan")<span>@T("Phương án kinh doanh")</span></a> }
                         </div></div>
                     </div>
-                    @if (Perms.CanController(User, "Deliveries") || Perms.CanController(User, "Stock"))
+                    @if (Perms.CanController(User, "Deliveries") || Perms.CanController(User, "Stock") || Perms.CanController(User, "Purchases"))
                     {
                         <div class="nav-block hnav-item" data-nav="ops-stock">
-                            <button type="button" class="nav-group nav-toggle" aria-expanded="true"><span>@T("Kho & giao hàng")</span>@Icon("chevron", "chev")</button>
+                            <button type="button" class="nav-group nav-toggle" aria-expanded="true"><span>@T("Kho, mua hàng & giao hàng")</span>@Icon("chevron", "chev")</button>
                             <div class="nav-items"><div class="nav-inner">
                                 @if (Perms.CanController(User, "Deliveries")) { <a class="@Active("Deliveries")" asp-controller="Deliveries" asp-action="Index">@Icon("truck")<span>@T("Giao hàng")</span></a> }
                                 @if (Perms.CanController(User, "Stock")) { <a class="@(ctrl == "Stock" && act is not ("Documents" or "Document" or "Create") ? "active" : "")" asp-controller="Stock" asp-action="Index">@Icon("box")<span>@T("Tồn kho")</span></a> }
                                 @if (Perms.CanController(User, "Stock")) { <a class="@(ctrl == "Stock" && act is "Documents" or "Document" or "Create" ? "active" : "")" asp-controller="Stock" asp-action="Documents">@Icon("file")<span>@T("Phiếu kho")</span></a> }
+                                @if (Perms.CanController(User, "Purchases")) { <a class="@Active("Purchases")" asp-controller="Purchases" asp-action="Index">@Icon("cart")<span>@T("Đơn mua hàng")</span></a> }
+                                @if (Perms.CanController(User, "Suppliers")) { <a class="@Active("Suppliers")" asp-controller="Suppliers" asp-action="Index">@Icon("branch")<span>@T("Nhà cung cấp")</span></a> }
                             </div></div>
                         </div>
                     }

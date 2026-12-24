@@ -103,6 +103,10 @@ public class CrmDbContext : DbContext
     public DbSet<StockDocument> StockDocuments => Set<StockDocument>();
     public DbSet<StockDocumentLine> StockDocumentLines => Set<StockDocumentLine>();
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
+    public DbSet<Supplier> Suppliers => Set<Supplier>();
+    public DbSet<PurchaseOrder> PurchaseOrders => Set<PurchaseOrder>();
+    public DbSet<PurchaseOrderLine> PurchaseOrderLines => Set<PurchaseOrderLine>();
+    public DbSet<SupplierPayment> SupplierPayments => Set<SupplierPayment>();
     public DbSet<Conversation> Conversations => Set<Conversation>();
     public DbSet<ConversationMessage> ConversationMessages => Set<ConversationMessage>();
     public DbSet<JourneyStep> JourneySteps => Set<JourneyStep>();
@@ -346,6 +350,23 @@ public class CrmDbContext : DbContext
         modelBuilder.Entity<StockMovement>().HasIndex(x => x.StockDocumentId);
         modelBuilder.Entity<Invoice>().HasIndex(x => x.SalesOrderId);
         modelBuilder.Entity<InvoiceLine>().HasIndex(x => x.SalesOrderLineId);
+
+        // Mua hàng, hàng trả
+        modelBuilder.Entity<Supplier>().HasIndex(x => x.Code).IsUnique();
+        modelBuilder.Entity<PurchaseOrder>().HasIndex(x => x.Number).IsUnique();
+        modelBuilder.Entity<PurchaseOrder>().HasOne(x => x.Supplier).WithMany().HasForeignKey(x => x.SupplierId);
+        modelBuilder.Entity<PurchaseOrder>().HasOne(x => x.Warehouse).WithMany().HasForeignKey(x => x.WarehouseId);
+        modelBuilder.Entity<PurchaseOrder>().HasOne(x => x.Owner).WithMany().HasForeignKey(x => x.OwnerId);
+        modelBuilder.Entity<PurchaseOrder>().HasIndex(x => x.Status);
+        modelBuilder.Entity<PurchaseOrderLine>().HasOne(x => x.PurchaseOrder).WithMany(x => x.Lines).HasForeignKey(x => x.PurchaseOrderId);
+        modelBuilder.Entity<PurchaseOrderLine>().HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId);
+        modelBuilder.Entity<SupplierPayment>().HasIndex(x => x.Number).IsUnique();
+        modelBuilder.Entity<SupplierPayment>().HasOne(x => x.Supplier).WithMany().HasForeignKey(x => x.SupplierId);
+        modelBuilder.Entity<SupplierPayment>().HasIndex(x => x.PurchaseOrderId);
+        modelBuilder.Entity<StockDocument>().HasIndex(x => x.PurchaseOrderId);
+        modelBuilder.Entity<StockDocument>().HasIndex(x => x.ComplaintId);
+        modelBuilder.Entity<StockDocumentLine>().HasIndex(x => x.PurchaseOrderLineId);
+        modelBuilder.Entity<StockDocumentLine>().HasIndex(x => x.ComplaintLineId);
 
         // ---- Hộp thư hợp nhất & định danh xuyên kênh ----
         modelBuilder.Entity<ChannelIdentity>().HasIndex(x => new { x.Channel, x.ExternalId }).IsUnique();

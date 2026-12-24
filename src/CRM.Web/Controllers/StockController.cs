@@ -23,6 +23,7 @@ public class StockController : CrmControllerBase
         ViewBag.WarehouseId = warehouseId; ViewBag.Q = q; ViewBag.Low = low;
         var rows = await _svc.RowsAsync(warehouseId, q, false);
         ViewBag.LowCount = rows.Count(r => r.IsLow || r.Available < 0);
+        ViewBag.OnOrder = await HttpContext.RequestServices.GetRequiredService<PurchaseService>().OnOrderAsync();
         return View(low ? rows.Where(r => r.IsLow || r.Available < 0).ToList() : rows);
     }
 
@@ -57,6 +58,7 @@ public class StockController : CrmControllerBase
 
     public async Task<IActionResult> Create(StockDocKind kind = StockDocKind.Receipt, int? warehouseId = null)
     {
+        if (kind == StockDocKind.Return) return BadRequest();
         var whs = await WarehousesAsync();
         if (whs.Count == 0) { TempData["Error"] = I18n.T("Chưa có kho – quản lý thêm kho trước."); return RedirectToAction(nameof(Warehouses)); }
         var w = warehouseId ?? whs[0].Key;
@@ -80,6 +82,8 @@ public class StockController : CrmControllerBase
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(StockDocInput input)
     {
+        // Nhập hàng trả chỉ lập từ khiếu nại
+        if (input.Kind == StockDocKind.Return) return BadRequest();
         var doc = new StockDocument
         {
             Kind = input.Kind, WarehouseId = input.WarehouseId, ToWarehouseId = input.ToWarehouseId, DocDate = input.DocDate, Partner = input.Partner?.Trim(), Notes = input.Notes?.Trim(),
@@ -113,7 +117,12 @@ public class StockController : CrmControllerBase
         var d = await Db.StockDocuments.FirstOrDefaultAsync(x => x.Id == id);
         if (d == null) return NotFound();
         var err = await _svc.CancelAsync(d, CurrentUserId);
-        if (err != null) TempData["Error"] = err; else TempData["Success"] = I18n.T("Đã hủy phiếu {0} (ghi bút toán đảo).", d.Number);
+        if (err != null) TempData["Error"] = err;
+        else
+        {
+            TempData["Success"] = I18n.T("Đã hủy phiếu {0} (ghi bút toán đảo).", d.Number);
+            if (d.PurchaseOrderId.HasValue) await HttpContext.RequestServices.GetRequiredService<PurchaseService>().RefreshAsync(d.PurchaseOrderId.Value);
+        }
         return RedirectToAction(nameof(Document), new { id });
     }
 
@@ -146,7 +155,7 @@ public class StockController : CrmControllerBase
         var w = await Db.Warehouses.FindAsync(id);
         if (w == null) return NotFound();
         if (await Db.StockMovements.AnyAsync(m => m.WarehouseId == id) || await Db.SalesOrders.IgnoreQueryFilters().AnyAsync(o => o.WarehouseId == id)
-            || await Db.Deliveries.AnyAsync(d => d.WarehouseId == id) || await Db.StockDocuments.AnyAsync(d => d.WarehouseId == id || d.ToWarehouseId == id))
+            || await Db.Deliveries.AnyAsync(d => d.WarehouseId == id) || await Db.PurchaseOrders.AnyAsync(p => p.WarehouseId == id) || await Db.StockDocuments.AnyAsync(d => d.WarehouseId == id || d.ToWarehouseId == id))
             TempData["Error"] = I18n.T("Kho đã có chứng từ – bỏ chọn Đang dùng thay vì xoá.");
         else { Db.Warehouses.Remove(w); await Db.SaveChangesAsync(); TempData["Success"] = I18n.T("Đã xoá kho {0}.", w.Name); }
         return RedirectToAction(nameof(Warehouses));
