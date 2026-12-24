@@ -1,0 +1,138 @@
+@model CashForecast
+@{
+    ViewData["Title"] = T("Dự báo dòng tiền");
+    var view = (string)ViewBag.View;
+    var cat = ViewBag.Cat as string;
+    var s = Model.Settings;
+    var n = Model.Periods.Count;
+    var closings = Enumerable.Range(0, n).Select(Model.Closing).ToList();
+    var totalIn = Enumerable.Range(0, n).Sum(Model.In);
+    var totalOut = Enumerable.Range(0, n).Sum(Model.Out);
+    var minIdx = closings.IndexOf(closings.Min());
+    var neg = Model.FirstNegative;
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+    var allCats = CashFlowService.Inflows.Select(c => (c.Key, c.Label, In: true)).Concat(CashFlowService.Outflows.Select(c => (c.Key, c.Label, In: false))).ToList();
+    string Fmt(decimal v) => v == 0 ? "" : v.ToShortMoney();
+}
+@if (s.AsOf == null) { <div class="alert alert-warning">@T("Chưa nhập số dư tiền hiện có – nhập ở phần Cấu hình bên dưới để dự báo có số dư đầu kỳ đúng.")</div> }
+else if (neg >= 0) { <div class="alert alert-danger">@Icon("alert") @T("Dự báo thiếu tiền từ kỳ {0}: số dư {1} đ. Xem các khoản thu có thể đẩy nhanh hoặc khoản chi có thể lùi lại.", Model.Periods[neg].Label, closings[neg].ToMoney())</div> }
+<div class="row g-3 mb-3">
+    <div class="col-md-3"><div class="card stat h-100"><div class="label">@T("Số dư hôm nay")</div><div class="value">@Model.Opening.ToShortMoney()</div>
+        @if (s.AsOf.HasValue) { <div class="small text-muted">@T("Nhập {0} ngày {1}", s.CashBalance.ToShortMoney(), s.AsOf.ToDate())@(Model.RolledIn != 0 || Model.RolledOut != 0 ? " · +" + Model.RolledIn.ToShortMoney() + " / −" + Model.RolledOut.ToShortMoney() : "")</div> }</div></div>
+    <div class="col-md-3"><div class="card stat h-100"><div class="label">@(view == "month" ? T("Thu dự kiến 6 tháng") : T("Thu dự kiến 13 tuần"))</div><div class="value text-success">@totalIn.ToShortMoney()</div></div></div>
+    <div class="col-md-3"><div class="card stat h-100"><div class="label">@(view == "month" ? T("Chi dự kiến 6 tháng") : T("Chi dự kiến 13 tuần"))</div><div class="value text-danger">@totalOut.ToShortMoney()</div></div></div>
+    <div class="col-md-3"><div class="card stat h-100"><div class="label">@T("Số dư thấp nhất")</div><div class="value @(closings[minIdx] < 0 ? "text-danger" : "")">@closings[minIdx].ToShortMoney()</div><div class="small text-muted">@(view == "month" ? T("tháng {0}", Model.Periods[minIdx].Label) : T("tuần {0}", Model.Periods[minIdx].Label))</div></div></div>
+</div>
+<div class="toolbar">
+    <div class="btn-group btn-group-sm">
+        <a class="btn btn-outline-secondary @(view == "week" ? "active" : "")" asp-action="Index" asp-route-view="week">@T("13 tuần")</a>
+        <a class="btn btn-outline-secondary @(view == "month" ? "active" : "")" asp-action="Index" asp-route-view="month">@T("6 tháng")</a>
+    </div>
+    <span class="small text-muted ms-2">@T("Bấm tên dòng để xem từng khoản.")</span>
+</div>
+@{
+    // Biểu đồ cột số dư cuối kỳ (đỏ = âm)
+    const double w = 900, h = 170, padL = 10, padB = 22;
+    var maxAbs = Math.Max(1m, closings.Max(c => Math.Abs(c)));
+    var hasNeg = closings.Any(c => c < 0);
+    var zeroY = hasNeg ? (h - padB) / 2 : h - padB;
+    var scale = (double)(hasNeg ? (decimal)((h - padB) / 2 - 8) : (decimal)(h - padB - 8)) / (double)maxAbs;
+    var bw = (w - padL * 2) / n;
+}
+<div class="card mb-3"><div class="card-body">
+    <svg viewBox="0 0 @w @h" class="w-100" style="max-height:200px" role="img" aria-label="@T("Số dư cuối kỳ")">
+        <line x1="@padL" x2="@(w - padL)" y1="@zeroY.ToString(inv)" y2="@zeroY.ToString(inv)" stroke="#adb5bd" />
+        @for (var i = 0; i < n; i++)
+        {
+            var v = (double)closings[i]; var bh = Math.Abs(v) * scale; var x = padL + i * bw + bw * 0.15;
+            var y = v >= 0 ? zeroY - bh : zeroY;
+            <rect x="@x.ToString("0.#", inv)" y="@y.ToString("0.#", inv)" width="@((bw * 0.7).ToString("0.#", inv))" height="@Math.Max(1, bh).ToString("0.#", inv)" fill="@(v < 0 ? "#dc3545" : "#0d6efd")" opacity=".8"><title>@Model.Periods[i].Label: @closings[i].ToMoney()</title></rect>
+            var lx = (padL + i * bw + bw / 2).ToString("0.#", inv);
+            @Html.Raw($"<text x=\"{lx}\" y=\"{h - 6}\" font-size=\"11\" text-anchor=\"middle\" fill=\"#6c757d\">{System.Net.WebUtility.HtmlEncode(Model.Periods[i].Label)}</text>")
+        }
+    </svg>
+</div></div>
+<div class="card mb-3"><div class="card-body p-0 table-responsive">
+<table class="table table-sm table-hover mb-0 align-middle small cashflow">
+    <thead><tr><th style="min-width:230px">@(view == "month" ? T("Tháng") : T("Tuần bắt đầu"))</th>@foreach (var p in Model.Periods) { <th class="money">@p.Label</th> }<th class="money">@T("Cộng")</th></tr></thead>
+    <tbody>
+        <tr class="table-light"><td class="fw-semibold">@T("Số dư đầu kỳ")</td>@for (var i = 0; i < n; i++) { <td class="money">@((i == 0 ? Model.Opening : closings[i - 1]).ToShortMoney())</td> }<td></td></tr>
+        @foreach (var grp in new[] { (T("Tiền vào"), true), (T("Tiền ra"), false) })
+        {
+            <tr><td colspan="@(n + 2)" class="fw-semibold @(grp.Item2 ? "text-success" : "text-danger")">@grp.Item1</td></tr>
+            @foreach (var c in allCats.Where(c => c.In == grp.Item2))
+            {
+                var row = Enumerable.Range(0, n).Select(i => Model.Sum(c.Key, i)).ToList();
+                if (row.All(v => v == 0)) { continue; }
+                <tr class="@(cat == c.Key ? "table-info" : "")"><td class="ps-3"><a asp-action="Index" asp-route-view="@view" asp-route-cat="@c.Key">@T(c.Label)</a></td>
+                    @foreach (var v in row) { <td class="money">@Fmt(v)</td> }<td class="money fw-semibold">@row.Sum().ToShortMoney()</td></tr>
+            }
+            <tr class="fw-semibold"><td class="ps-3">@(grp.Item2 ? T("Tổng thu") : T("Tổng chi"))</td>@for (var i = 0; i < n; i++) { <td class="money">@((grp.Item2 ? Model.In(i) : Model.Out(i)).ToShortMoney())</td> }<td class="money">@((grp.Item2 ? totalIn : totalOut).ToShortMoney())</td></tr>
+        }
+        <tr><td class="fw-semibold">@T("Dòng tiền thuần")</td>@for (var i = 0; i < n; i++) { var net = Model.In(i) - Model.Out(i); <td class="money @(net < 0 ? "text-danger" : "text-success")">@net.ToShortMoney()</td> }<td class="money fw-semibold">@((totalIn - totalOut).ToShortMoney())</td></tr>
+        <tr class="table-light fw-bold"><td>@T("Số dư cuối kỳ")</td>@for (var i = 0; i < n; i++) { <td class="money @(closings[i] < 0 ? "text-danger" : "")">@closings[i].ToShortMoney()</td> }<td></td></tr>
+    </tbody>
+</table>
+</div></div>
+@if (cat != null && allCats.Any(c => c.Key == cat))
+{
+    var label = allCats.First(c => c.Key == cat).Label;
+    var items = Model.Items.Where(x => x.Category == cat).OrderBy(x => x.Date).ToList();
+    <div class="card mb-3"><div class="card-header d-flex">@T(label) · @T("{0} khoản", items.Count)<a class="ms-auto small" asp-action="Index" asp-route-view="@view">@T("Đóng")</a></div>
+        <div class="card-body p-0 table-responsive"><table class="table table-sm mb-0">
+            <thead><tr><th>@T("Ngày dự kiến")</th><th>@T("Kỳ")</th><th>@T("Nội dung")</th><th>@T("Khách hàng / nhà cung cấp")</th><th class="money">@T("Số tiền")</th></tr></thead>
+            <tbody>
+            @foreach (var x in items.Take(300))
+            {
+                <tr><td class="small">@x.Date.ToDate()</td><td class="small">@Model.Periods[Model.PeriodOf(x.Date)].Label</td>
+                    <td>@if (x.Url != null) { <a href="@x.Url">@x.Label</a> } else { @x.Label }</td><td class="small">@x.Party</td><td class="money">@x.Amount.ToMoney()</td></tr>
+            }
+            </tbody>
+            <tfoot><tr class="fw-semibold"><td colspan="4">@T("Cộng")</td><td class="money">@items.Sum(x => x.Amount).ToMoney()</td></tr></tfoot>
+        </table></div>
+    </div>
+}
+<details class="card" @(s.AsOf == null ? "open" : "")><summary class="card-header">@Icon("key") @T("Cấu hình: số dư, chi cố định, khoản thu / chi khác")</summary><div class="card-body">
+    <form asp-action="SaveSettings" method="post">
+        <input type="hidden" name="view" value="@view" />
+        <div class="row g-3 mb-3">
+            <div class="col-md-3"><label class="form-label small">@T("Số dư tiền (tiền mặt + ngân hàng)")</label><input name="cashBalance" type="number" step="1000" value="@s.CashBalance.ToString("0", inv)" class="form-control form-control-sm" /></div>
+            <div class="col-md-2"><label class="form-label small">@T("Tại ngày")</label><input name="asOf" type="date" value="@((s.AsOf ?? DateTime.Today).ToString("yyyy-MM-dd"))" class="form-control form-control-sm" /></div>
+            <div class="col-md-2"><label class="form-label small">@T("Ước thu nợ quá hạn (%)")</label><input name="overdueCollectPct" type="number" min="0" max="100" value="@s.OverdueCollectPct" class="form-control form-control-sm" /></div>
+            <div class="col-md-5 d-flex flex-column justify-content-end small">
+                <div class="form-check"><input class="form-check-input" type="checkbox" name="includeOrders" value="true" checked="@s.IncludeOrders" id="io" /><input type="hidden" name="includeOrders" value="false" /><label class="form-check-label" for="io">@T("Tính đơn hàng chưa lập hoá đơn (thu sau ngày giao 30 ngày)")</label></div>
+                <div class="form-check"><input class="form-check-input" type="checkbox" name="includePipeline" value="true" checked="@s.IncludePipeline" id="ip" /><input type="hidden" name="includePipeline" value="false" /><label class="form-check-label" for="ip">@T("Tính cơ hội đang mở theo xác suất (thu sau ngày dự kiến chốt 30 ngày)")</label></div>
+                <div class="d-flex gap-2 align-items-center"><div class="form-check"><input class="form-check-input" type="checkbox" name="alertEnabled" value="true" checked="@s.AlertEnabled" id="ia" /><input type="hidden" name="alertEnabled" value="false" /><label class="form-check-label" for="ia">@T("Báo quản lý khi dự báo âm trong")</label></div>
+                    <input name="alertWeeks" type="number" min="1" max="13" value="@s.AlertWeeks" class="form-control form-control-sm" style="width:70px" /> @T("tuần tới")</div>
+            </div>
+        </div>
+        <div class="row g-3">
+            <div class="col-lg-5">
+                <div class="fw-semibold small mb-1">@T("Chi cố định hàng tháng")</div>
+                <table class="table table-sm mb-1"><thead><tr><th>@T("Khoản chi")</th><th style="width:130px">@T("Số tiền")</th><th style="width:80px">@T("Ngày")</th></tr></thead>
+                    @foreach (var fc in s.FixedCosts.Append(new CashFixedCost { Amount = 0 }).Append(new CashFixedCost { Amount = 0 }))
+                    {
+                        <tr><td><input name="fixedName" value="@fc.Name" maxlength="100" class="form-control form-control-sm" placeholder="@T("vd. Lương, thuê văn phòng")" /></td>
+                            <td><input name="fixedAmount" type="number" min="0" step="1000" value="@(fc.Amount > 0 ? fc.Amount.ToString("0", inv) : "")" class="form-control form-control-sm" /></td>
+                            <td><input name="fixedDay" type="number" min="1" max="28" value="@fc.Day" class="form-control form-control-sm" /></td></tr>
+                    }
+                </table>
+                <div class="small text-muted">@T("Để trống số tiền để xoá dòng. Lưu xong có thêm dòng trống để nhập tiếp.")</div>
+            </div>
+            <div class="col-lg-7">
+                <div class="fw-semibold small mb-1">@T("Khoản thu / chi khác (vay, trả nợ vay, nộp thuế, góp vốn…)")</div>
+                <table class="table table-sm mb-1"><thead><tr><th>@T("Nội dung")</th><th style="width:110px">@T("Thu / chi")</th><th style="width:130px">@T("Số tiền")</th><th style="width:150px">@T("Ngày")</th></tr></thead>
+                    @foreach (var m in s.Manual.Append(new CashManualItem { Amount = 0, Date = DateTime.Today.AddDays(7) }).Append(new CashManualItem { Amount = 0, Date = DateTime.Today.AddDays(30) }))
+                    {
+                        <tr><td><input name="manualName" value="@m.Name" maxlength="100" class="form-control form-control-sm" /></td>
+                            <td><select name="manualDir" class="form-select form-select-sm"><option value="out" selected="@(!m.IsInflow)">@T("Chi")</option><option value="in" selected="@m.IsInflow">@T("Thu")</option></select></td>
+                            <td><input name="manualAmount" type="number" min="0" step="1000" value="@(m.Amount > 0 ? m.Amount.ToString("0", inv) : "")" class="form-control form-control-sm" /></td>
+                            <td><input name="manualDate" type="date" value="@m.Date.ToString("yyyy-MM-dd")" class="form-control form-control-sm" /></td></tr>
+                    }
+                </table>
+            </div>
+        </div>
+        <button class="btn btn-primary btn-sm mt-2">@T("Lưu")</button>
+    </form>
+    <div class="small text-muted mt-3">@T("Số dư hôm nay = số dư nhập tại ngày trên + tiền khách trả − trả nhà cung cấp − chi phí / hoàn tiền đã chi − chi cố định / khoản nhập tay từ ngày đó đến hôm nay. Khoản đã quá hạn được dồn vào kỳ đầu; nợ phải thu quá hạn chỉ tính theo tỷ lệ ước thu. Hợp đồng có lịch thu tự động thì dùng lịch thu thay cho các đợt thanh toán.")</div>
+</div></details>
