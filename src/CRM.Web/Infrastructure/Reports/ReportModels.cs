@@ -127,5 +127,6 @@ public class ReportContext
 }
 
 /// <summary>Định nghĩa một báo cáo chuẩn</summary>
+/// <param name="Permission">Quyền chức năng / quyền theo trường cần có để xem (vd. Field.Cost cho báo cáo có giá vốn); null = chỉ cần quyền Báo cáo</param>
 public record ReportDefinition(string Key, string Group, string Title, string Description, string Icon,
-    ReportFilters Filters, Func<ReportContext, Task<ReportResult>> Run);
+    ReportFilters Filters, Func<ReportContext, Task<ReportResult>> Run, string? Permission = null);

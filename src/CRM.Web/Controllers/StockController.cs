@@ -56,7 +56,7 @@ public class StockController : CrmControllerBase
         return View(new PagedList<StockDocument>(rows, total, Math.Max(1, page), size));
     }
 
-    public async Task<IActionResult> Create(StockDocKind kind = StockDocKind.Receipt, int? warehouseId = null)
+    public async Task<IActionResult> Create(StockDocKind kind = StockDocKind.Receipt, int? warehouseId = null, int? supplierId = null, int? purchaseOrderId = null)
     {
         if (kind == StockDocKind.Return) return BadRequest();
         var whs = await WarehousesAsync();
@@ -70,10 +70,37 @@ public class StockController : CrmControllerBase
             ViewBag.Book = rows.ToDictionary(r => r.ProductId, r => r.OnHand);
             input.Lines = rows.Select(r => new StockLineInput { ProductId = r.ProductId, CountedQty = r.OnHand }).ToList();
         }
+        if (kind == StockDocKind.SupplierReturn)
+        {
+            input.SupplierId = supplierId;
+            if (purchaseOrderId.HasValue)
+            {
+                // Theo đơn mua: điền sẵn các mặt hàng đã nhận, giá trả = giá mua, số lượng để 0
+                var po = await Db.PurchaseOrders.Include(p => p.Lines).AsNoTracking().FirstOrDefaultAsync(p => p.Id == purchaseOrderId);
+                if (po == null) return NotFound();
+                var back = await HttpContext.RequestServices.GetRequiredService<PurchaseService>().ReturnedToSupplierAsync(po.Id);
+                input.SupplierId = po.SupplierId; input.PurchaseOrderId = po.Id; input.VatPercent = po.VatPercent; input.WarehouseId = warehouseId ?? po.WarehouseId;
+                input.Lines = po.Lines.Where(l => l.ReceivedQty > back.GetValueOrDefault(l.Id)).OrderBy(l => l.SortOrder).Select(l => new StockLineInput { ProductId = l.ProductId, Quantity = 0, UnitCost = l.UnitPrice }).ToList();
+                await LoadPoReturnInfoAsync(po.Id);
+            }
+            await LoadSuppliersAsync();
+        }
         await LoadFormAsync();
         ViewBag.Warehouses = whs;
         return View("DocumentForm", input);
     }
+
+    /// <summary>Trả hàng theo đơn mua: số còn được trả từng mặt hàng (đã nhận − đã trả)</summary>
+    private async Task LoadPoReturnInfoAsync(int purchaseOrderId)
+    {
+        var po = await Db.PurchaseOrders.Include(p => p.Lines).AsNoTracking().FirstAsync(p => p.Id == purchaseOrderId);
+        var back = await HttpContext.RequestServices.GetRequiredService<PurchaseService>().ReturnedToSupplierAsync(po.Id);
+        ViewBag.PoRoom = po.Lines.GroupBy(l => l.ProductId).ToDictionary(g => g.Key, g => g.Sum(l => l.ReceivedQty - back.GetValueOrDefault(l.Id)));
+        ViewBag.PoInfo = I18n.T("Theo đơn mua {0} · VAT {1}%", po.Number, po.VatPercent.ToString("0.##"));
+    }
+
+    private async Task LoadSuppliersAsync() =>
+        ViewBag.Suppliers = await Db.Suppliers.AsNoTracking().OrderBy(s => s.Name).Select(s => new KeyValuePair<int, string>(s.Id, s.Code + " – " + s.Name)).ToListAsync();
 
     private async Task LoadFormAsync() =>
         ViewBag.Products = await Db.Products.AsNoTracking().Where(p => p.Type == ProductType.Goods && p.IsActive).OrderBy(p => p.Code)
@@ -89,11 +116,21 @@ public class StockController : CrmControllerBase
             Kind = input.Kind, WarehouseId = input.WarehouseId, ToWarehouseId = input.ToWarehouseId, DocDate = input.DocDate, Partner = input.Partner?.Trim(), Notes = input.Notes?.Trim(),
             Lines = input.Lines.Select(l => new StockDocumentLine { ProductId = l.ProductId, Quantity = Math.Round(l.Quantity, 2), CountedQty = l.CountedQty.HasValue ? Math.Round(l.CountedQty.Value, 2) : null, UnitCost = l.UnitCost.HasValue ? Math.Round(l.UnitCost.Value, 0) : null }).ToList()
         };
-        var err = await _svc.PostAsync(doc, CurrentUserId);
+        string? err;
+        if (input.Kind == StockDocKind.SupplierReturn)
+        {
+            var (srDoc, srErr) = await HttpContext.RequestServices.GetRequiredService<PurchaseService>().SupplierReturnAsync(input.SupplierId ?? 0, input.PurchaseOrderId, input.WarehouseId, input.DocDate,
+                input.VatPercent, input.Lines.Select(l => new SupplierReturnLine(l.ProductId, l.Quantity, l.UnitCost)), input.Notes, CurrentUserId);
+            err = srErr;
+            if (srDoc != null) doc = srDoc;
+        }
+        else err = await _svc.PostAsync(doc, CurrentUserId);
         if (err != null)
         {
             ModelState.AddModelError(string.Empty, err);
             await LoadFormAsync();
+            if (input.Kind == StockDocKind.SupplierReturn) await LoadSuppliersAsync();
+            if (input.Kind == StockDocKind.SupplierReturn && input.PurchaseOrderId.HasValue && await Db.PurchaseOrders.AnyAsync(p => p.Id == input.PurchaseOrderId)) await LoadPoReturnInfoAsync(input.PurchaseOrderId.Value);
             ViewBag.Warehouses = await WarehousesAsync();
             if (input.Kind == StockDocKind.Adjustment) ViewBag.Book = (await _svc.RowsAsync(input.WarehouseId, null, false)).ToDictionary(r => r.ProductId, r => r.OnHand);
             return View("DocumentForm", input);

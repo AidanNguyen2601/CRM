@@ -33,6 +33,7 @@ public class SuppliersController : CrmControllerBase
         ViewBag.Orders = await Db.PurchaseOrders.AsNoTracking().Include(p => p.Lines).Where(p => p.SupplierId == id).OrderByDescending(p => p.OrderDate).ThenByDescending(p => p.Id).Take(100).ToListAsync();
         ViewBag.Payments = await Db.SupplierPayments.AsNoTracking().Where(p => p.SupplierId == id).OrderByDescending(p => p.PaymentDate).ThenByDescending(p => p.Id).Take(100).ToListAsync();
         ViewBag.Payable = (await _svc.PayablesAsync()).FirstOrDefault(p => p.SupplierId == id);
+        ViewBag.Returns = await Db.StockDocuments.AsNoTracking().Include(d => d.Lines).Where(d => d.SupplierId == id && d.Kind == StockDocKind.SupplierReturn).OrderByDescending(d => d.Id).Take(100).ToListAsync();
         return View(s);
     }
 
@@ -84,6 +85,16 @@ public class SuppliersController : CrmControllerBase
         var (p, err) = await _svc.PayAsync(id, purchaseOrderId, amount, paymentDate ?? DateTime.Today, method, reference, notes, CurrentUserId);
         if (err != null) TempData["Error"] = err; else TempData["Success"] = I18n.T("Đã ghi phiếu chi {0}: {1} đ.", p!.Number, p.Amount.ToMoney());
         return Url.IsLocalUrl(returnUrl) ? Redirect(returnUrl) : RedirectToAction(nameof(Details), new { id });
+    }
+
+    /// <summary>Nhà cung cấp hoàn tiền (phiếu chi âm) – chỉ quản lý</summary>
+    [Authorize(Roles = AppRoles.ManagerGroup)]
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Refund(int id, decimal amount, DateTime? paymentDate, string? method, string? reference, string? notes)
+    {
+        var (p, err) = await _svc.SupplierRefundAsync(id, amount, paymentDate ?? DateTime.Today, method, reference, notes, CurrentUserId);
+        if (err != null) TempData["Error"] = err; else TempData["Success"] = I18n.T("Đã ghi nhà cung cấp hoàn tiền {0}: {1} đ.", p!.Number, (-p.Amount).ToMoney());
+        return RedirectToAction(nameof(Details), new { id });
     }
 
     [Authorize(Roles = AppRoles.ManagerGroup)]

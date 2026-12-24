@@ -51,6 +51,9 @@ public class ReportAccessService
         var moduleExport = _perms.RoleCan(s.Role, "Reports.Export");
         if (s.Role == AppRoles.Admin) return new(true, true, ReportDataScope.All, Array.Empty<int>(), T("Quản trị hệ thống"));
         if (!moduleView) return new(false, false, ReportDataScope.Own, Array.Empty<int>(), T("Phân quyền chức năng"), T("Vai trò không có quyền xem chức năng Báo cáo."));
+        // Báo cáo chuẩn có số liệu nhạy cảm (giá vốn, lãi gộp) cần thêm quyền tương ứng
+        if (reportKey.StartsWith("std:") && StandardReports.Find(reportKey[4..])?.Permission is { } need && !_perms.RoleCan(s.Role, need))
+            return new(false, false, ReportDataScope.Own, Array.Empty<int>(), T("Phân quyền chức năng"), T("Báo cáo có giá vốn / lãi gộp – vai trò chưa được quyền xem giá vốn."));
 
         var rules = await RulesAsync();
         var uid = s.UserId.ToString();

@@ -17,6 +17,8 @@
         <tr><td style="width:180px">@(Model.Kind == StockDocKind.Transfer ? T("Kho chuyển") : T("Kho"))</td><td>@Model.Warehouse?.Name</td></tr>
         @if (Model.ToWarehouse != null) { <tr><td>@T("Kho nhận")</td><td>@Model.ToWarehouse.Name</td></tr> }
         @if (!string.IsNullOrEmpty(Model.Partner)) { <tr><td>@T("Nhà cung cấp / người nhận")</td><td>@Model.Partner</td></tr> }
+        @if (Model.SupplierId.HasValue) { <tr class="no-print"><td>@T("Nhà cung cấp")</td><td><a asp-controller="Suppliers" asp-action="Details" asp-route-id="@Model.SupplierId">@T("Xem nhà cung cấp")</a></td></tr> }
+        @if (Model.ReturnValue.HasValue) { <tr><td>@T("Giá trị hàng trả (gồm VAT)")</td><td class="fw-semibold">@Model.ReturnValue.Value.ToMoney() đ · @T("giảm công nợ phải trả")</td></tr> }
         @if (!string.IsNullOrEmpty(Model.Notes)) { <tr><td>@T("Ghi chú")</td><td>@Model.Notes</td></tr> }
         @if (Model.PurchaseOrderId.HasValue) { <tr class="no-print"><td>@T("Đơn mua hàng")</td><td><a asp-controller="Purchases" asp-action="Details" asp-route-id="@Model.PurchaseOrderId">@T("Xem đơn mua")</a></td></tr> }
         @if (Model.ComplaintId.HasValue) { <tr class="no-print"><td>@T("Khiếu nại")</td><td><a asp-controller="Complaints" asp-action="Details" asp-route-id="@Model.ComplaintId">@T("Xem khiếu nại")</a></td></tr> }
@@ -25,14 +27,14 @@
     <table class="table table-bordered table-sm">
         <thead><tr><th class="text-center">STT</th><th>@T("Mã hàng")</th><th>@T("Tên hàng")</th><th>@T("ĐVT")</th>
             @if (Model.Kind == StockDocKind.Adjustment) { <th class="money">@T("Thực tế")</th><th class="money">@T("Chênh lệch")</th> } else { <th class="money">@T("Số lượng")</th> }
-            @if (Model.Kind == StockDocKind.Receipt) { <th class="money">@T("Đơn giá nhập")</th><th class="money">@T("Thành tiền")</th> }</tr></thead>
+            @if (Model.Kind is StockDocKind.Receipt or StockDocKind.SupplierReturn) { <th class="money">@(Model.Kind == StockDocKind.SupplierReturn ? T("Đơn giá trả") : T("Đơn giá nhập"))</th><th class="money">@T("Thành tiền")</th> }</tr></thead>
         <tbody>
         @{ var n = 1; }
         @foreach (var l in Model.Lines)
         {
             <tr><td class="text-center">@(n++)</td><td>@l.Product?.Code</td><td><a class="no-print-link" asp-action="Card" asp-route-productId="@l.ProductId">@l.Product?.Name</a></td><td>@l.Product?.Unit</td>
                 @if (Model.Kind == StockDocKind.Adjustment) { <td class="money">@l.CountedQty?.ToQty()</td><td class="money @(l.Quantity < 0 ? "text-danger" : "text-success")">@(l.Quantity > 0 ? "+" : "")@l.Quantity.ToQty()</td> } else { <td class="money">@l.Quantity.ToQty()</td> }
-                @if (Model.Kind == StockDocKind.Receipt) { <td class="money">@l.UnitCost?.ToMoney()</td><td class="money">@(l.UnitCost.HasValue ? Math.Round(l.UnitCost.Value * l.Quantity, 0).ToMoney() : "")</td> }</tr>
+                @if (Model.Kind is StockDocKind.Receipt or StockDocKind.SupplierReturn) { <td class="money">@l.UnitCost?.ToMoney()</td><td class="money">@(l.UnitCost.HasValue ? Math.Round(l.UnitCost.Value * l.Quantity, 0).ToMoney() : "")</td> }</tr>
         }
         </tbody>
     </table>

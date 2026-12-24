@@ -5,10 +5,14 @@ using Microsoft.EntityFrameworkCore;
 namespace CRM.Web.Infrastructure;
 
 /// <summary>Công nợ phải trả một nhà cung cấp: giá trị hàng đã nhận (gồm VAT) − đã trả; quá hạn theo hạn thanh toán của nhà cung cấp</summary>
-public record PayableRow(int SupplierId, string Code, string Name, int TermDays, decimal Received, decimal Paid, decimal Overdue, DateTime? OldestDue)
+public record PayableRow(int SupplierId, string Code, string Name, int TermDays, decimal Received, decimal Paid, decimal Overdue, DateTime? OldestDue, decimal Returned = 0)
 {
-    public decimal Balance => Received - Paid;
+    /// <summary>Còn phải trả = hàng đã nhận − hàng đã trả lại nhà cung cấp − đã trả tiền (nhà cung cấp hoàn tiền là phiếu chi âm)</summary>
+    public decimal Balance => Received - Returned - Paid;
 }
+
+/// <summary>Dòng hàng trả nhà cung cấp nhập từ form</summary>
+public record SupplierReturnLine(int ProductId, decimal Quantity, decimal? UnitCost);
 
 /// <summary>Gợi ý đặt hàng: hàng có tồn tối thiểu mà (khả dụng + đang về) thấp hơn mức đó</summary>
 public record ReorderRow(int ProductId, string Code, string Name, string Unit, decimal Available, decimal OnOrder, decimal MinStock, decimal Suggested, int? LastSupplierId, string? LastSupplier, decimal LastPrice);
@@ -170,8 +174,12 @@ public class PurchaseService
         var poIds = pos.Select(p => p.Id).ToList();
         var lastReceipt = await _db.StockDocuments.Where(d => d.PurchaseOrderId != null && poIds.Contains(d.PurchaseOrderId.Value) && !d.IsCancelled)
             .GroupBy(d => d.PurchaseOrderId!.Value).Select(g => new { g.Key, D = g.Max(d => d.DocDate) }).ToDictionaryAsync(x => x.Key, x => x.D);
+        var returns = await _db.StockDocuments.AsNoTracking().Where(d => d.Kind == StockDocKind.SupplierReturn && !d.IsCancelled && d.SupplierId != null)
+            .Select(d => new { SupplierId = d.SupplierId!.Value, d.PurchaseOrderId, V = d.ReturnValue ?? 0 }).ToListAsync();
+        var returnedByPo = returns.Where(r => r.PurchaseOrderId != null).GroupBy(r => r.PurchaseOrderId!.Value).ToDictionary(g => g.Key, g => g.Sum(r => r.V));
+        var returnedBySupplier = returns.GroupBy(r => r.SupplierId).ToDictionary(g => g.Key, g => g.Sum(r => r.V));
         var suppliers = await _db.Suppliers.AsNoTracking().ToDictionaryAsync(s => s.Id);
-        var ids = pos.Select(p => p.SupplierId).Concat(paidBySupplier.Keys).Distinct();
+        var ids = pos.Select(p => p.SupplierId).Concat(paidBySupplier.Keys).Concat(returnedBySupplier.Keys).Distinct();
         var today = DateTime.Today;
         return ids.Where(suppliers.ContainsKey).Select(sid =>
         {
@@ -179,14 +187,83 @@ public class PurchaseService
             decimal overdue = 0; DateTime? oldest = null;
             foreach (var po in pos.Where(p => p.SupplierId == sid))
             {
-                var open = po.ReceivedValue - paidByPo.GetValueOrDefault(po.Id);
+                var open = po.ReceivedValue - paidByPo.GetValueOrDefault(po.Id) - returnedByPo.GetValueOrDefault(po.Id);
                 if (open <= 0 || !lastReceipt.TryGetValue(po.Id, out var d)) continue;
                 var due = d.AddDays(s.PaymentTermDays);
                 if (oldest == null || due < oldest) oldest = due;
                 if (due < today) overdue += open;
             }
-            return new PayableRow(sid, s.Code, s.Name, s.PaymentTermDays, pos.Where(p => p.SupplierId == sid).Sum(p => p.ReceivedValue), paidBySupplier.GetValueOrDefault(sid), overdue, oldest);
-        }).Where(r => r.Received != 0 || r.Paid != 0).OrderByDescending(r => r.Overdue).ThenByDescending(r => r.Balance).ToList();
+            return new PayableRow(sid, s.Code, s.Name, s.PaymentTermDays, pos.Where(p => p.SupplierId == sid).Sum(p => p.ReceivedValue), paidBySupplier.GetValueOrDefault(sid), overdue, oldest,
+                returnedBySupplier.GetValueOrDefault(sid));
+        }).Where(r => r.Received != 0 || r.Paid != 0 || r.Returned != 0).OrderByDescending(r => r.Overdue).ThenByDescending(r => r.Balance).ToList();
+    }
+
+    /// <summary>Đã trả lại nhà cung cấp theo dòng đơn mua (phiếu trả chưa hủy)</summary>
+    public async Task<Dictionary<int, decimal>> ReturnedToSupplierAsync(int purchaseOrderId) =>
+        await _db.StockDocumentLines.Where(l => l.PurchaseOrderLineId != null && l.StockDocument!.PurchaseOrderId == purchaseOrderId && l.StockDocument.Kind == StockDocKind.SupplierReturn && !l.StockDocument.IsCancelled)
+            .GroupBy(l => l.PurchaseOrderLineId!.Value).Select(g => new { g.Key, Q = g.Sum(l => l.Quantity) }).ToDictionaryAsync(x => x.Key, x => x.Q);
+
+    /// <summary>
+    /// Trả hàng cho nhà cung cấp: phiếu xuất kho loại Trả hàng NCC, giảm công nợ phải trả theo giá trị hàng trả (gồm VAT).
+    /// Theo đơn mua thì giá trả mặc định = giá mua, VAT theo đơn, không trả vượt số đã nhận; không theo đơn thì giá mặc định = giá vốn.
+    /// </summary>
+    public async Task<(StockDocument? Doc, string? Error)> SupplierReturnAsync(int supplierId, int? purchaseOrderId, int warehouseId, DateTime date, decimal vatPercent,
+        IEnumerable<SupplierReturnLine> input, string? notes, int userId)
+    {
+        var supplier = await _db.Suppliers.AsNoTracking().FirstOrDefaultAsync(s => s.Id == supplierId);
+        if (supplier == null) return (null, I18n.T("Chọn nhà cung cấp."));
+        var lines = input.Where(l => l.ProductId > 0 && l.Quantity > 0).ToList();
+        if (lines.Count == 0) return (null, I18n.T("Phiếu kho cần ít nhất một dòng hàng."));
+        PurchaseOrder? po = null;
+        Dictionary<int, decimal> already = new();
+        if (purchaseOrderId.HasValue)
+        {
+            po = await _db.PurchaseOrders.Include(p => p.Lines).AsNoTracking().FirstOrDefaultAsync(p => p.Id == purchaseOrderId);
+            if (po == null || po.SupplierId != supplierId) return (null, I18n.T("Đơn mua không thuộc nhà cung cấp đã chọn."));
+            already = await ReturnedToSupplierAsync(po.Id);
+            vatPercent = po.VatPercent;
+        }
+        var costs = await _db.Products.Where(p => lines.Select(l => l.ProductId).Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.CostPrice);
+        var doc = new StockDocument
+        {
+            Kind = StockDocKind.SupplierReturn, WarehouseId = warehouseId, DocDate = date, Partner = supplier.Name, SupplierId = supplierId, PurchaseOrderId = po?.Id,
+            Notes = Clip(string.Join(" · ", new[] { po != null ? I18n.T("Trả hàng theo đơn mua {0}", po.Number) : I18n.T("Trả hàng nhà cung cấp"), notes?.Trim() }.Where(x => !string.IsNullOrEmpty(x))), 500)
+        };
+        decimal value = 0;
+        foreach (var g in lines.GroupBy(l => l.ProductId))
+        {
+            var qty = Math.Round(g.Sum(l => l.Quantity), 2);
+            var price = g.First().UnitCost;
+            int? poLineId = null;
+            if (po != null)
+            {
+                var pl = po.Lines.FirstOrDefault(l => l.ProductId == g.Key);
+                if (pl == null) return (null, I18n.T("Mặt hàng không có trong đơn mua {0}.", po.Number));
+                var room = pl.ReceivedQty - already.GetValueOrDefault(pl.Id);
+                if (qty > room) return (null, I18n.T("{0}: chỉ còn {1} đã nhận chưa trả lại.", pl.Description, Math.Max(0, room).ToQty()));
+                poLineId = pl.Id; price ??= pl.UnitPrice;
+            }
+            price = Math.Round(price ?? costs.GetValueOrDefault(g.Key), 0);
+            if (price < 0) return (null, I18n.T("Số lượng / đơn giá không hợp lệ."));
+            doc.Lines.Add(new StockDocumentLine { ProductId = g.Key, Quantity = qty, UnitCost = price, PurchaseOrderLineId = poLineId });
+            value += qty * price.Value;
+        }
+        doc.ReturnValue = Math.Round(value * (1 + Math.Clamp(vatPercent, 0, 100) / 100m), 0);
+        return await _stock.PostAsync(doc, userId) is { } err ? (null, err) : (doc, null);
+    }
+
+    /// <summary>Nhà cung cấp hoàn tiền (sau khi trả hàng / trả thừa): ghi phiếu chi âm</summary>
+    public async Task<(SupplierPayment? Payment, string? Error)> SupplierRefundAsync(int supplierId, decimal amount, DateTime date, string? method, string? reference, string? notes, int userId)
+    {
+        amount = Math.Round(amount, 0);
+        if (amount <= 0) return (null, I18n.T("Số tiền phải lớn hơn 0."));
+        if (date.Date > DateTime.Today) return (null, I18n.T("Ngày chi không được ở tương lai."));
+        if (!await _db.Suppliers.AnyAsync(s => s.Id == supplierId)) return (null, I18n.T("Không tìm thấy nhà cung cấp."));
+        var p = new SupplierPayment { Number = await NextPaymentNumberAsync(), SupplierId = supplierId, PaymentDate = date.Date, Amount = -amount, Method = Clip(method, 100), Reference = Clip(reference, 100),
+            Notes = Clip(string.IsNullOrWhiteSpace(notes) ? I18n.T("Nhà cung cấp hoàn tiền") : I18n.T("Nhà cung cấp hoàn tiền") + " · " + notes.Trim(), 500), CreatedById = userId, CreatedAt = DateTime.Now };
+        _db.SupplierPayments.Add(p);
+        await _db.SaveChangesAsync();
+        return (p, null);
     }
 
     /// <summary>Hàng đang về: phần chưa nhận của đơn mua đã đặt, theo sản phẩm</summary>

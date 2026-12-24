@@ -18,7 +18,7 @@ public static partial class StandardReports
     public static string GroupSupport => T("Chăm sóc khách hàng");
     public static string GroupBranch => T("Chuỗi công ty / chi nhánh");
 
-    public static IReadOnlyList<ReportDefinition> All => Base.Concat(Extra).ToList();
+    public static IReadOnlyList<ReportDefinition> All => Base.Concat(Extra).Concat(InventoryReports).ToList();
 
     private static IReadOnlyList<ReportDefinition> Base => new ReportDefinition[]
     {

@@ -72,7 +72,7 @@ public class ExpenseService
             && i.Status != InvoiceStatus.Draft && i.Status != InvoiceStatus.Cancelled && i.InvoiceDate >= from.Date && i.InvoiceDate < end);
         var revenue = await invoices.GroupBy(i => i.CustomerId!.Value).Select(g => new { g.Key, R = g.Sum(i => i.SubTotal - i.VoucherDiscount) }).ToDictionaryAsync(x => x.Key, x => x.R);
         var cost = await _db.InvoiceLines.Where(l => l.ProductId != null && invoices.Select(i => i.Id).Contains(l.InvoiceId))
-            .Join(_db.Products, l => l.ProductId, p => p.Id, (l, p) => new { l.Invoice!.CustomerId, C = l.Quantity * p.CostPrice })
+            .Join(_db.Products, l => l.ProductId, p => p.Id, (l, p) => new { l.Invoice!.CustomerId, C = l.Quantity * (l.UnitCost ?? p.CostPrice) })
             .GroupBy(x => x.CustomerId!.Value).Select(g => new { g.Key, C = g.Sum(x => x.C) }).ToDictionaryAsync(x => x.Key, x => x.C);
         var expense = await _db.Expenses.Where(e => e.CustomerId != null && ids.Contains(e.CustomerId.Value) && (e.Status == ExpenseStatus.Approved || e.Status == ExpenseStatus.Paid)
                 && e.ExpenseDate >= from.Date && e.ExpenseDate < end)

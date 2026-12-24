@@ -1855,6 +1855,17 @@ public static class SchemaUpgrader
                 CREATE INDEX [IX_SupplierPayments_PurchaseOrderId] ON [dbo].[SupplierPayments] ([PurchaseOrderId]);
             END
             """;
+
+        // ---------- Trả hàng nhà cung cấp, giá vốn chốt trên hoá đơn ----------
+        yield return """
+            IF COL_LENGTH(N'dbo.StockDocuments', N'SupplierId') IS NULL
+            BEGIN
+                ALTER TABLE [dbo].[StockDocuments] ADD [SupplierId] int NULL, [ReturnValue] decimal(18,0) NULL;
+                EXEC(N'CREATE INDEX [IX_StockDocuments_SupplierId] ON [dbo].[StockDocuments] ([SupplierId])');
+            END
+            IF COL_LENGTH(N'dbo.InvoiceLines', N'UnitCost') IS NULL
+                ALTER TABLE [dbo].[InvoiceLines] ADD [UnitCost] decimal(18,0) NULL;
+            """;
     }
 
     private static readonly string[] Steps =

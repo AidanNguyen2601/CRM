@@ -53,6 +53,10 @@ public class StockDocInput
     public int WarehouseId { get; set; }
     public int? ToWarehouseId { get; set; }
     public DateTime DocDate { get; set; } = DateTime.Today;
+    /// <summary>Trả hàng nhà cung cấp</summary>
+    public int? SupplierId { get; set; }
+    public int? PurchaseOrderId { get; set; }
+    public decimal VatPercent { get; set; } = 10;
     [StringLength(200)] public string? Partner { get; set; }
     [StringLength(500)] public string? Notes { get; set; }
     public List<StockLineInput> Lines { get; set; } = new();

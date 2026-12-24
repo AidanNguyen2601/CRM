@@ -189,7 +189,9 @@ public enum StockDocKind
     [Display(Name = "Kiểm kê")] Adjustment = 3,
     [Display(Name = "Chuyển kho")] Transfer = 4,
     /// <summary>Hàng khách trả (từ khiếu nại) nhập lại kho</summary>
-    [Display(Name = "Nhập hàng trả")] Return = 5
+    [Display(Name = "Nhập hàng trả")] Return = 5,
+    /// <summary>Trả hàng cho nhà cung cấp (giảm công nợ phải trả)</summary>
+    [Display(Name = "Trả hàng nhà cung cấp")] SupplierReturn = 6
 }
 
 /// <summary>Phiếu kho (nhập mua, xuất khác, kiểm kê, chuyển kho) – ghi sổ ngay khi lưu, hủy bằng bút toán đảo</summary>
@@ -218,6 +220,9 @@ public class StockDocument
     /// <summary>Chứng từ gốc (tham chiếu, không khoá ngoại): đơn mua hàng (phiếu nhập) / khiếu nại (nhập hàng trả, xuất hàng đổi)</summary>
     public int? PurchaseOrderId { get; set; }
     public int? ComplaintId { get; set; }
+    /// <summary>Trả hàng nhà cung cấp: nhà cung cấp (tham chiếu) và giá trị hàng trả gồm VAT (giảm công nợ phải trả)</summary>
+    public int? SupplierId { get; set; }
+    [Column(TypeName = "decimal(18,0)")] public decimal? ReturnValue { get; set; }
     public bool IsCancelled { get; set; }
     public DateTime? CancelledAt { get; set; }
     public int? CreatedById { get; set; }
@@ -256,7 +261,8 @@ public enum StockMoveKind
     [Display(Name = "Xuất giao hàng")] Delivery = 6,
     [Display(Name = "Hủy phiếu giao")] DeliveryReversal = 7,
     [Display(Name = "Hủy phiếu kho")] Cancellation = 8,
-    [Display(Name = "Nhập hàng trả")] Return = 9
+    [Display(Name = "Nhập hàng trả")] Return = 9,
+    [Display(Name = "Trả hàng nhà cung cấp")] SupplierReturn = 10
 }
 
 /// <summary>Sổ biến động tồn kho (thẻ kho): số lượng có dấu (+ nhập, − xuất); tồn = tổng</summary>

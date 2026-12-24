@@ -250,6 +250,10 @@ public class InvoicesController : CrmControllerBase
         var (allowed, warning) = await HttpContext.RequestServices.GetRequiredService<CreditService>().GateAsync(inv.CustomerId, inv.Total, nameof(Invoice), inv.Id, false);
         if (!allowed) { TempData["Error"] = warning; return RedirectToAction(nameof(Details), new { id }); }
         if (warning != null) TempData["Error"] = warning;
+        // Chốt giá vốn hiện tại vào từng dòng hàng (báo cáo lãi gộp không đổi khi giá vốn bình quân thay đổi sau này)
+        var pids = inv.Lines.Where(l => l.ProductId.HasValue).Select(l => l.ProductId!.Value).Distinct().ToList();
+        var costs = await Db.Products.Where(p => pids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.CostPrice);
+        foreach (var l in inv.Lines.Where(l => l.ProductId.HasValue)) l.UnitCost = costs.GetValueOrDefault(l.ProductId!.Value);
         inv.Status = InvoiceStatus.Issued;
         inv.IssuedAt = DateTime.Now;
         await HttpContext.RequestServices.GetRequiredService<VoucherService>().MarkUsedAsync(invoiceId: inv.Id);

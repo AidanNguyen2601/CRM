@@ -8,19 +8,19 @@
 </div>
 <div class="card"><div class="card-body p-0 table-responsive">
 <table class="table table-hover mb-0 align-middle">
-    <thead><tr><th>@T("Nhà cung cấp")</th><th class="text-center">@T("Hạn TT (ngày)")</th><th class="money">@T("Hàng đã nhận (gồm VAT)")</th><th class="money">@T("Đã trả")</th><th class="money">@T("Còn phải trả")</th><th class="money">@T("Quá hạn")</th><th>@T("Hạn sớm nhất")</th></tr></thead>
+    <thead><tr><th>@T("Nhà cung cấp")</th><th class="text-center">@T("Hạn TT (ngày)")</th><th class="money">@T("Hàng đã nhận (gồm VAT)")</th><th class="money">@T("Hàng trả lại")</th><th class="money">@T("Đã trả")</th><th class="money">@T("Còn phải trả")</th><th class="money">@T("Quá hạn")</th><th>@T("Hạn sớm nhất")</th></tr></thead>
     <tbody>
     @foreach (var r in Model)
     {
         <tr>
             <td><a asp-action="Details" asp-route-id="@r.SupplierId" class="fw-semibold">@r.Name</a> <span class="small text-muted">@r.Code</span></td>
-            <td class="text-center">@r.TermDays</td><td class="money">@r.Received.ToMoney()</td><td class="money">@r.Paid.ToMoney()</td>
+            <td class="text-center">@r.TermDays</td><td class="money">@r.Received.ToMoney()</td><td class="money">@(r.Returned != 0 ? r.Returned.ToMoney() : "")</td><td class="money">@r.Paid.ToMoney()</td>
             <td class="money fw-semibold @(r.Balance < 0 ? "text-success" : "")">@r.Balance.ToMoney()</td>
             <td class="money text-danger">@(r.Overdue > 0 ? r.Overdue.ToMoney() : "")</td>
             <td class="small @(r.OldestDue < DateTime.Today ? "text-danger" : "")">@r.OldestDue.ToDate()</td>
         </tr>
     }
-    @if (!Model.Any()) { <tr><td colspan="7" class="text-center text-muted p-4">@T("Chưa phát sinh công nợ với nhà cung cấp.")</td></tr> }
+    @if (!Model.Any()) { <tr><td colspan="8" class="text-center text-muted p-4">@T("Chưa phát sinh công nợ với nhà cung cấp.")</td></tr> }
     </tbody>
 </table>
 </div></div>

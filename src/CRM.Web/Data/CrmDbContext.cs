@@ -365,6 +365,7 @@ public class CrmDbContext : DbContext
         modelBuilder.Entity<SupplierPayment>().HasIndex(x => x.PurchaseOrderId);
         modelBuilder.Entity<StockDocument>().HasIndex(x => x.PurchaseOrderId);
         modelBuilder.Entity<StockDocument>().HasIndex(x => x.ComplaintId);
+        modelBuilder.Entity<StockDocument>().HasIndex(x => x.SupplierId);
         modelBuilder.Entity<StockDocumentLine>().HasIndex(x => x.PurchaseOrderLineId);
         modelBuilder.Entity<StockDocumentLine>().HasIndex(x => x.ComplaintLineId);
 
