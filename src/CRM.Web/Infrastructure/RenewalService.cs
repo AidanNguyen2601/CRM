@@ -122,7 +122,41 @@ public class RenewalService
         c.Recalculate();
         _db.Contracts.Add(c);
         await _db.SaveChangesAsync();
+        await CopyScheduleAsync(src, c, actorId);
         return c;
+    }
+
+    /// <summary>
+    /// Gia hạn giữ nguyên cách thu tiền của hợp đồng cũ: chép các đợt thanh toán theo % (dời hạn theo ngày bắt đầu mới, tính lại số tiền theo giá trị mới)
+    /// và lịch thanh toán tự động (cùng chu kỳ, cách lập hoá đơn / nhắc / thu; kỳ 1 bắt đầu từ ngày bắt đầu của hợp đồng mới).
+    /// Lịch chỉ chạy khi hợp đồng gia hạn được ký.
+    /// </summary>
+    private async Task CopyScheduleAsync(Contract src, Contract c, int actorId)
+    {
+        var shift = src.StartDate.HasValue && c.StartDate.HasValue ? c.StartDate.Value - src.StartDate.Value : TimeSpan.Zero;
+        var milestones = await _db.ContractMilestones.AsNoTracking().Where(m => m.ContractId == src.Id).OrderBy(m => m.SortOrder).ToListAsync();
+        foreach (var m in milestones)
+            _db.ContractMilestones.Add(new ContractMilestone
+            {
+                ContractId = c.Id, Name = m.Name, Percent = m.Percent, Condition = m.Condition, SortOrder = m.SortOrder,
+                Amount = m.Percent > 0 ? Math.Round(c.SubTotal * m.Percent / 100m, 0) : m.Amount, DueDate = m.DueDate?.Add(shift)
+            });
+        var plan = await _db.ContractPaymentPlans.AsNoTracking().Where(p => p.ContractId == src.Id).OrderByDescending(p => p.Id).FirstOrDefaultAsync();
+        if (plan != null && c.StartDate.HasValue)
+        {
+            var np = new ContractPaymentPlan
+            {
+                ContractId = c.Id, IsActive = plan.IsActive, CycleMonths = plan.CycleMonths, FirstBillingDate = c.StartDate.Value.Date,
+                InvoiceLeadDays = plan.InvoiceLeadDays, DueDays = plan.DueDays, InvoiceMode = plan.InvoiceMode, SendRequest = plan.SendRequest,
+                RemindBeforeDays = plan.RemindBeforeDays, RemindOverdue = plan.RemindOverdue, ReceiptMode = plan.ReceiptMode, AutoReceiptMethod = plan.AutoReceiptMethod,
+                SendReceipt = plan.SendReceipt, CreatedById = actorId, CreatedAt = DateTime.Now
+            };
+            // Hợp đồng gia hạn giữ nguyên thời hạn của hợp đồng cũ → giữ nguyên số kỳ
+            np.Periods = Math.Clamp(plan.Periods, 1, 120);
+            foreach (var i in PaymentPlanService.BuildItems(c, np)) np.Items.Add(i);
+            _db.ContractPaymentPlans.Add(np);
+        }
+        if (milestones.Count > 0 || plan != null) await _db.SaveChangesAsync();
     }
 
     public async Task<RecurringStats> StatsAsync(IQueryable<Contract> visible)

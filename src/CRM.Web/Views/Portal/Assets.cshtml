@@ -1,0 +1,21 @@
+@model List<CustomerAsset>
+@{ ViewData["Title"] = T("Thiết bị & bảo hành"); var today = DateTime.Today; }
+<h4 class="mb-3">@T("Thiết bị & bảo hành")</h4>
+<div class="card"><div class="card-body p-0 table-responsive">
+<table class="table mb-0" data-no-grid>
+    <thead><tr><th>@T("Thiết bị")</th><th>@T("Ngày bàn giao")</th><th>@T("Bảo hành")</th><th>@T("Bảo trì kế tiếp")</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var a in Model)
+    {
+        <tr>
+            <td class="fw-semibold">@a.Name@if (!string.IsNullOrEmpty(a.SerialNumber)) { <div class="small text-muted font-monospace">@a.SerialNumber</div> }@if (!string.IsNullOrEmpty(a.Location)) { <div class="small text-muted">@a.Location</div> }</td>
+            <td>@a.InstalledAt.ToDate()</td>
+            <td>@if (a.WarrantyEnd.HasValue) { <span class="@(a.UnderWarranty ? "text-success" : "text-muted")">@(a.UnderWarranty ? T("còn đến {0}", a.WarrantyEnd.Value.ToDate()) : T("hết hạn {0}", a.WarrantyEnd.Value.ToDate()))</span> } else { <span>—</span> }</td>
+            <td>@(a.NextMaintenanceDate?.ToDate() ?? "—")</td>
+            <td><a class="btn btn-sm btn-outline-primary" asp-action="NewTicket" asp-route-subject="@((a.UnderWarranty ? T("Yêu cầu bảo hành: {0}", a.Name) : T("Yêu cầu sửa chữa: {0}", a.Name)) + (string.IsNullOrEmpty(a.SerialNumber) ? "" : " (" + a.SerialNumber + ")"))">@(a.UnderWarranty ? T("Yêu cầu bảo hành") : T("Yêu cầu sửa chữa"))</a></td>
+        </tr>
+    }
+    @if (!Model.Any()) { <tr><td colspan="5" class="text-center text-muted p-4">@T("Chưa có thiết bị được theo dõi.")</td></tr> }
+    </tbody>
+</table>
+</div></div>

@@ -1,0 +1,65 @@
+@model List<CRM.Web.Controllers.ReferralsController.ReferralRow>
+@{
+    ViewData["Title"] = T("Chương trình giới thiệu");
+    var s = (ReferralSettings)ViewBag.Settings;
+    var promos = (Dictionary<int, string>)ViewBag.Promotions;
+    var top = (List<(int ReferrerId, string ReferrerName, int Count, int Paying, decimal Revenue)>)ViewBag.Top;
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+}
+<div class="row g-3 mb-3">
+    <div class="col-md-3"><div class="card stat h-100"><div class="label">@T("Khách được giới thiệu")</div><div class="value">@Model.Count</div></div></div>
+    <div class="col-md-3"><div class="card stat h-100"><div class="label">@T("Đã thanh toán")</div><div class="value">@Model.Count(r => r.Paid > 0)</div></div></div>
+    <div class="col-md-3"><div class="card stat h-100"><div class="label">@T("Doanh thu từ giới thiệu")</div><div class="value">@Model.Sum(r => r.Paid).ToMoney()</div></div></div>
+    <div class="col-md-3"><div class="card stat h-100"><div class="label">@T("Đã trao thưởng")</div><div class="value">@Model.Count(r => r.Reward != null)</div></div></div>
+</div>
+<div class="row g-3">
+    <div class="col-xl-8">
+        <div class="card"><div class="card-header">@T("Khách hàng được giới thiệu")</div><div class="card-body p-0 table-responsive">
+            <table class="table table-hover mb-0 align-middle">
+                <thead><tr><th>@T("Khách hàng")</th><th>@T("Người giới thiệu")</th><th>@T("Ngày tạo")</th><th class="money">@T("Đã thanh toán")</th><th>@T("Thưởng")</th></tr></thead>
+                <tbody>
+                @foreach (var r in Model)
+                {
+                    <tr>
+                        <td><a asp-controller="Customers" asp-action="Details" asp-route-id="@r.ReferredId">@r.ReferredName</a><div class="small text-muted">@r.ReferredCode</div></td>
+                        <td><a asp-controller="Customers" asp-action="Details" asp-route-id="@r.ReferrerId">@r.ReferrerName</a></td>
+                        <td class="small">@r.CreatedAt.ToDate()</td>
+                        <td class="money">@r.Paid.ToMoney()</td>
+                        <td class="small">@if (r.Reward != null) { <span class="badge bg-success">@T("Đã thưởng")</span> <span>@r.Reward.Note</span> } else if (r.Paid > 0 && r.Paid < s.MinPayment) { <span class="text-muted">@T("Chưa đạt mức thanh toán tối thiểu")</span> } else { <span class="text-muted">@T("Chờ thanh toán lần đầu")</span> }</td>
+                    </tr>
+                }
+                @if (!Model.Any()) { <tr><td colspan="5" class="text-center text-muted p-4">@T("Chưa có khách hàng được giới thiệu. Nhập mã giới thiệu (mã khách hàng của người giới thiệu) khi tạo lead / khách hàng.")</td></tr> }
+                </tbody>
+            </table>
+        </div></div>
+    </div>
+    <div class="col-xl-4">
+        <div class="card mb-3"><div class="card-header">@Icon("trophy") @T("Người giới thiệu nhiều nhất")</div>
+            <ul class="list-group list-group-flush small">
+                @foreach (var t in top)
+                {
+                    <li class="list-group-item d-flex gap-2"><a asp-controller="Customers" asp-action="Details" asp-route-id="@t.ReferrerId" class="flex-grow-1">@t.ReferrerName</a>
+                        <span class="text-muted">@T("{0} khách ({1} đã mua)", t.Count, t.Paying)</span><span class="fw-semibold">@t.Revenue.ToMoney()</span></li>
+                }
+                @if (!top.Any()) { <li class="list-group-item text-muted">—</li> }
+            </ul>
+        </div>
+        <div class="card"><div class="card-header">@Icon("key") @T("Cấu hình thưởng")</div><div class="card-body">
+            <form asp-action="SaveSettings" method="post">
+                <fieldset disabled="@(!User.SeesAll())">
+                <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" name="Enabled" value="true" checked="@s.Enabled" id="re" /><input type="hidden" name="Enabled" value="false" /><label class="form-check-label" for="re">@T("Bật chương trình giới thiệu")</label></div>
+                <label class="form-label small">@T("Điểm thưởng cho người giới thiệu")</label>
+                <input name="RewardPoints" type="number" min="0" class="form-control form-control-sm mb-2" value="@s.RewardPoints" />
+                <label class="form-label small">@T("Voucher cho người giới thiệu")</label>
+                <select name="RewardPromotionId" class="form-select form-select-sm mb-2"><option value="">@T("(không tặng)")</option>@foreach (var (id, name) in promos) { <option value="@id" selected="@(s.RewardPromotionId == id)">@name</option> }</select>
+                <label class="form-label small">@T("Voucher chào mừng cho khách được giới thiệu")</label>
+                <select name="WelcomePromotionId" class="form-select form-select-sm mb-2"><option value="">@T("(không tặng)")</option>@foreach (var (id, name) in promos) { <option value="@id" selected="@(s.WelcomePromotionId == id)">@name</option> }</select>
+                <label class="form-label small">@T("Khách được giới thiệu thanh toán tối thiểu (đ)")</label>
+                <input name="MinPayment" type="number" min="0" step="100000" class="form-control form-control-sm mb-2" value="@s.MinPayment.ToString("0", inv)" />
+                @if (User.SeesAll()) { <button class="btn btn-sm btn-primary">@T("Lưu")</button> }
+                </fieldset>
+            </form>
+            <div class="form-text">@T("Mã giới thiệu là mã khách hàng. Người giới thiệu được thưởng một lần khi khách mới có phiếu thu đầu tiên đạt mức tối thiểu; voucher chào mừng phát ngay khi ghi nhận người giới thiệu.")</div>
+        </div></div>
+    </div>
+</div>

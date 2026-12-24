@@ -283,7 +283,7 @@ public class PdfService
         var legal = _scope.Snapshot.LegalEntityOf(inv.BranchId);
         var pay = new List<string>();
         if (!string.IsNullOrWhiteSpace(legal?.BankAccount)) pay.Add(T("Tài khoản nhận: {0}", legal!.BankAccount!));
-        pay.Add(T("Nội dung: {0}", $"{inv.Number} {inv.Customer?.Code}".Trim()));
+        pay.Add(T("Nội dung: {0}", InvoiceUi.TransferNote(inv)));
         if (!string.IsNullOrWhiteSpace(s.PaymentNote)) pay.Add(s.PaymentNote!);
         b.TextBlock(T("Thông tin thanh toán:"), string.Join("\n", pay));
         b.TextBlock(T("Ghi chú:"), inv.Notes);

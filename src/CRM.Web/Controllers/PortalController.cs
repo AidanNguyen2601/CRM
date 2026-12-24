@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace CRM.Web.Controllers;
 
@@ -167,6 +168,7 @@ public class PortalController : Controller
         ViewBag.Outstanding = await _db.Invoices.IgnoreQueryFilters().Where(i => i.CustomerId == cid && (i.Status == InvoiceStatus.Issued || i.Status == InvoiceStatus.PartiallyPaid))
             .SumAsync(i => (decimal?)(i.Total - i.PaidAmount)) ?? 0;
         ViewBag.ActiveContracts = await _db.Contracts.IgnoreQueryFilters().CountAsync(x => x.CustomerId == cid && x.Status == ContractStatus.Active);
+        ViewBag.WaitingQuotes = await _db.Quotes.IgnoreQueryFilters().CountAsync(q => q.CustomerId == cid && q.Status == QuoteStatus.Sent && q.ValidUntil >= DateTime.Today);
         if (ViewBag.PortalRewards == true)
         {
             ViewBag.Points = c.Customer!.LoyaltyPoints;
@@ -194,10 +196,11 @@ public class PortalController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> NewTicket()
+    public async Task<IActionResult> NewTicket(string? subject)
     {
         var c = await CurrentAsync();
         if (c == null) return ToLogin();
+        ViewBag.Subject = subject?.Length > 200 ? subject[..200] : subject;
         return View();
     }
 
@@ -267,6 +270,147 @@ public class PortalController : Controller
         return RedirectToAction(nameof(Ticket), new { id });
     }
 
+    // ======================= Thiết bị & bảo hành =======================
+
+    public async Task<IActionResult> Assets()
+    {
+        var c = await CurrentAsync();
+        if (c == null) return ToLogin();
+        return View(await _db.CustomerAssets.AsNoTracking().Where(a => a.CustomerId == c.CustomerId && !a.IsRetired).OrderBy(a => a.Name).ToListAsync());
+    }
+
+    // ======================= Báo giá: xem, chấp nhận (ký), từ chối =======================
+
+    private static string OtpKey(int contactId, int quoteId) => $"portal-otp:{contactId}:{quoteId}";
+    private sealed class OtpState { public string Hash = ""; public DateTime Expires; public int Attempts; }
+
+    public async Task<IActionResult> Quotes()
+    {
+        var c = await CurrentAsync();
+        if (c == null) return ToLogin();
+        return View(await _db.Quotes.IgnoreQueryFilters().AsNoTracking().Where(q => q.CustomerId == c.CustomerId && q.Status != QuoteStatus.Draft)
+            .OrderByDescending(q => q.QuoteDate).ThenByDescending(q => q.Id).Take(100).ToListAsync());
+    }
+
+    public async Task<IActionResult> Quote(int id)
+    {
+        var c = await CurrentAsync();
+        if (c == null) return ToLogin();
+        var q = await _db.Quotes.IgnoreQueryFilters().Include(x => x.Lines).Include(x => x.Owner).AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == id && x.CustomerId == c.CustomerId && x.Status != QuoteStatus.Draft);
+        if (q == null) return NotFound();
+        ViewBag.Response = await _db.QuoteResponses.AsNoTracking().Where(r => r.QuoteId == id).OrderByDescending(r => r.Id).FirstOrDefaultAsync();
+        ViewBag.OtpRequired = await HttpContext.RequestServices.GetRequiredService<EmailService>().IsReadyAsync();
+        ViewBag.OtpSent = HttpContext.RequestServices.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>().TryGetValue(OtpKey(c.Id, id), out OtpState? st) && st!.Expires > DateTime.Now;
+        return View(q);
+    }
+
+    private async Task<Quote?> OpenQuoteAsync(Contact c, int id) =>
+        await _db.Quotes.IgnoreQueryFilters().Include(x => x.Lines).FirstOrDefaultAsync(x => x.Id == id && x.CustomerId == c.CustomerId && x.Status == QuoteStatus.Sent);
+
+    /// <summary>Gửi mã xác nhận 6 số tới email người liên hệ (hiệu lực 10 phút) trước khi ký chấp nhận báo giá</summary>
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> QuoteOtp(int id)
+    {
+        var c = await CurrentAsync();
+        if (c == null) return ToLogin();
+        var q = await OpenQuoteAsync(c, id);
+        if (q == null) return NotFound();
+        if (string.IsNullOrWhiteSpace(c.Email)) { TempData["Error"] = I18n.T("Tài khoản chưa có email để nhận mã xác nhận."); return RedirectToAction(nameof(Quote), new { id }); }
+        var code = System.Security.Cryptography.RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("000000");
+        HttpContext.RequestServices.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>()
+            .Set(OtpKey(c.Id, id), new OtpState { Hash = SecurityText.Hash(code), Expires = DateTime.Now.AddMinutes(10) }, TimeSpan.FromMinutes(10));
+        var mail = HttpContext.RequestServices.GetRequiredService<EmailService>();
+        mail.Queue(c.Email!, I18n.T("Mã xác nhận chấp nhận báo giá {0}", q.Number),
+            EmailService.ToHtml(I18n.T("Kính gửi {0},", c.FullName) + "\n\n" + I18n.T("Mã xác nhận chấp nhận báo giá {0} (tổng thanh toán {1} đ) là: {2}", q.Number, q.Total.ToMoney(), code)
+                + "\n" + I18n.T("Mã có hiệu lực 10 phút. Nếu không phải Quý khách thực hiện, vui lòng bỏ qua email này.")),
+            "Quote", q.Id, q.CustomerId, null);
+        await _db.SaveChangesAsync();
+        TempData["Success"] = I18n.T("Đã gửi mã xác nhận tới {0}.", c.Email);
+        return RedirectToAction(nameof(Quote), new { id });
+    }
+
+    /// <summary>Khách ký chấp nhận báo giá: gõ họ tên, (tuỳ chọn) chữ ký tay, mã OTP email khi máy chủ gửi thư đã cấu hình</summary>
+    [HttpPost, ValidateAntiForgeryToken]
+    [RequestSizeLimit(1_000_000)]
+    public async Task<IActionResult> AcceptQuote(int id, string? signerName, string? signerTitle, string? otp, string? signature, bool agree)
+    {
+        var c = await CurrentAsync();
+        if (c == null) return ToLogin();
+        var q = await OpenQuoteAsync(c, id);
+        if (q == null) { TempData["Error"] = I18n.T("Báo giá không còn chờ Quý khách phản hồi."); return RedirectToAction(nameof(Quote), new { id }); }
+        if (q.ValidUntil.Date < DateTime.Today) { TempData["Error"] = I18n.T("Báo giá đã hết hiệu lực – vui lòng liên hệ nhân viên phụ trách để được báo giá lại."); return RedirectToAction(nameof(Quote), new { id }); }
+        if (!agree || string.IsNullOrWhiteSpace(signerName)) { TempData["Error"] = I18n.T("Vui lòng nhập họ tên người ký và xác nhận đồng ý."); return RedirectToAction(nameof(Quote), new { id }); }
+        var otpVerified = false;
+        if (await HttpContext.RequestServices.GetRequiredService<EmailService>().IsReadyAsync())
+        {
+            var cache = HttpContext.RequestServices.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>();
+            if (!cache.TryGetValue(OtpKey(c.Id, id), out OtpState? st) || st!.Expires < DateTime.Now) { TempData["Error"] = I18n.T("Mã xác nhận đã hết hạn – vui lòng gửi lại mã."); return RedirectToAction(nameof(Quote), new { id }); }
+            if (++st.Attempts > 5) { cache.Remove(OtpKey(c.Id, id)); TempData["Error"] = I18n.T("Nhập sai mã quá nhiều lần – vui lòng gửi lại mã."); return RedirectToAction(nameof(Quote), new { id }); }
+            if (string.IsNullOrWhiteSpace(otp) || SecurityText.Hash(otp.Trim()) != st.Hash) { TempData["Error"] = I18n.T("Mã xác nhận không đúng."); return RedirectToAction(nameof(Quote), new { id }); }
+            cache.Remove(OtpKey(c.Id, id));
+            otpVerified = true;
+        }
+        var r = await HttpContext.RequestServices.GetRequiredService<QuoteWorkflow>().SetStatusAsync(q, QuoteStatus.Accepted, null);
+        var notify = HttpContext.RequestServices.GetRequiredService<NotificationService>();
+        if (!r.Ok)
+        {
+            notify.Add(q.OwnerId, "quote", I18n.T("{0} muốn chấp nhận báo giá {1} trên cổng nhưng chưa chốt được: {2}", c.FullName, q.Number, r.Error ?? ""), $"/Quotes/Details/{q.Id}");
+            await _db.SaveChangesAsync();
+            TempData["Error"] = I18n.T("Chưa chốt được báo giá trực tuyến. Nhân viên phụ trách đã được báo và sẽ liên hệ Quý khách.");
+            return RedirectToAction(nameof(Quote), new { id });
+        }
+        var resp = new QuoteResponse
+        {
+            QuoteId = q.Id, ContactId = c.Id, Accepted = true, SignerName = Clip(signerName.Trim(), 150), SignerTitle = Clip(signerTitle?.Trim(), 150), OtpVerified = otpVerified, Total = q.Total,
+            IpAddress = Clip(HttpContext.Connection.RemoteIpAddress?.ToString(), 64), UserAgent = Clip(Request.Headers.UserAgent.ToString(), 300)
+        };
+        // Chữ ký tay: ảnh PNG từ khung ký (data:image/png;base64,...)
+        if (!string.IsNullOrEmpty(signature) && signature.StartsWith("data:image/png;base64,"))
+        {
+            try
+            {
+                var bytes = Convert.FromBase64String(signature["data:image/png;base64,".Length..]);
+                if (bytes.Length is > 100 and < 500_000 && bytes[0] == 0x89 && bytes[1] == 0x50)
+                {
+                    var uid = q.OwnerId ?? await _db.Users.Where(u => u.Role == AppRoles.Admin).Select(u => u.Id).FirstAsync();
+                    var att = await HttpContext.RequestServices.GetRequiredService<AttachmentService>()
+                        .SaveBytesAsync(AttachmentTarget.Quote, q.Id, $"chu-ky-{q.Number}-{DateTime.Now:yyyyMMddHHmm}.png", bytes, I18n.T("Chữ ký của {0} khi chấp nhận báo giá trên cổng khách hàng", resp.SignerName), uid);
+                    resp.SignatureAttachmentId = att.Id;
+                }
+            }
+            catch (FormatException) { }
+        }
+        _db.QuoteResponses.Add(resp);
+        notify.Add(q.OwnerId, "quote", I18n.T("{0} đã ký chấp nhận báo giá {1} trên cổng khách hàng", c.FullName, q.Number), $"/Quotes/Details/{q.Id}", null, r.Warning);
+        await _db.SaveChangesAsync();
+        TempData["Success"] = I18n.T("Cảm ơn Quý khách đã chấp nhận báo giá {0}. Nhân viên phụ trách sẽ liên hệ để làm hợp đồng.", q.Number);
+        return RedirectToAction(nameof(Quote), new { id });
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> RejectQuote(int id, string? reason)
+    {
+        var c = await CurrentAsync();
+        if (c == null) return ToLogin();
+        var q = await OpenQuoteAsync(c, id);
+        if (q == null) return RedirectToAction(nameof(Quote), new { id });
+        if (string.IsNullOrWhiteSpace(reason)) { TempData["Error"] = I18n.T("Vui lòng cho biết lý do để chúng tôi điều chỉnh báo giá phù hợp hơn."); return RedirectToAction(nameof(Quote), new { id }); }
+        var r = await HttpContext.RequestServices.GetRequiredService<QuoteWorkflow>().SetStatusAsync(q, QuoteStatus.Rejected, null);
+        if (!r.Ok) { TempData["Error"] = r.Error; return RedirectToAction(nameof(Quote), new { id }); }
+        _db.QuoteResponses.Add(new QuoteResponse
+        {
+            QuoteId = q.Id, ContactId = c.Id, Accepted = false, SignerName = Clip(c.FullName, 150), Reason = Clip(reason.Trim(), 1000), Total = q.Total,
+            IpAddress = Clip(HttpContext.Connection.RemoteIpAddress?.ToString(), 64), UserAgent = Clip(Request.Headers.UserAgent.ToString(), 300)
+        });
+        HttpContext.RequestServices.GetRequiredService<NotificationService>().Add(q.OwnerId, "quote", I18n.T("{0} từ chối báo giá {1} trên cổng khách hàng", c.FullName, q.Number), $"/Quotes/Details/{q.Id}", null, reason.Trim());
+        await _db.SaveChangesAsync();
+        TempData["Success"] = I18n.T("Đã ghi nhận ý kiến của Quý khách về báo giá {0}.", q.Number);
+        return RedirectToAction(nameof(Quote), new { id });
+    }
+
+    private static string? Clip(string? s, int n) => s == null ? null : s.Length <= n ? s : s[..n];
+
     // ======================= Điểm thưởng & voucher =======================
 
     /// <summary>Điểm thưởng, hạng thành viên, voucher của công ty khách và danh sách ưu đãi đổi được bằng điểm</summary>
@@ -288,6 +432,10 @@ public class PortalController : Controller
         ViewBag.Ledger = await _db.LoyaltyTransactions.AsNoTracking().Where(t => t.CustomerId == cid).OrderByDescending(t => t.CreatedAt).ThenByDescending(t => t.Id).Take(30).ToListAsync();
         var soon = DateTime.Today.AddDays(30);
         ViewBag.ExpiringSoon = await _db.LoyaltyTransactions.Where(t => t.CustomerId == cid && t.Remaining > 0 && t.ExpiresAt != null && t.ExpiresAt <= soon).SumAsync(t => (int?)t.Remaining) ?? 0;
+        var rs = await HttpContext.RequestServices.GetRequiredService<ReferralService>().SettingsAsync();
+        ViewBag.Referral = rs.Enabled ? rs : null;
+        ViewBag.ReferredCount = await _db.Customers.IgnoreQueryFilters().CountAsync(x => x.ReferredById == cid);
+        ViewBag.ReferralRewards = await _db.ReferralRewards.CountAsync(r => r.ReferrerId == cid);
         return View(cust);
     }
 

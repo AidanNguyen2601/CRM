@@ -30,11 +30,12 @@ public class PaymentPlanService
     private readonly DocumentDataService _docData;
     private readonly WordPdfConverter _word;
     private readonly AttachmentService _files;
+    private readonly IServiceProvider _services;
 
     public PaymentPlanService(CrmDbContext db, NotificationService notify, EmailService mail, BranchDirectory dir, IConfiguration config,
-        PdfService pdf, DocumentDataService docData, WordPdfConverter word, AttachmentService files)
+        PdfService pdf, DocumentDataService docData, WordPdfConverter word, AttachmentService files, IServiceProvider services)
     {
-        _db = db; _notify = notify; _mail = mail; _dir = dir; _config = config; _pdf = pdf; _docData = docData; _word = word; _files = files;
+        _db = db; _notify = notify; _mail = mail; _dir = dir; _config = config; _pdf = pdf; _docData = docData; _word = word; _files = files; _services = services;
     }
 
     // ================== Lập lịch ==================
@@ -141,6 +142,7 @@ public class PaymentPlanService
                     if (item.DueDate.Date <= today && plan.ReceiptMode == PlanReceiptMode.Auto && invoice.Status is InvoiceStatus.Issued or InvoiceStatus.PartiallyPaid)
                     {
                         var pay = await CreateAutoPaymentAsync(plan, c, item, invoice, ct);
+                        await _services.GetRequiredService<ReferralService>().OnPaymentAsync(pay);
                         await AfterPaymentAsync(pay, ct);
                         rec++;
                         continue;
@@ -204,10 +206,7 @@ public class PaymentPlanService
 
     private async Task<Payment> CreateAutoPaymentAsync(ContractPaymentPlan plan, Contract c, PaymentScheduleItem item, Invoice inv, CancellationToken ct)
     {
-        var prefix = $"PT-{DateTime.Today:yyyy}-";
-        var n = await _db.Payments.IgnoreQueryFilters().CountAsync(x => x.Number.StartsWith(prefix), ct) + 1;
-        string no;
-        do no = $"{prefix}{n++:0000}"; while (await _db.Payments.IgnoreQueryFilters().AnyAsync(x => x.Number == no, ct));
+        var no = await PaymentNumbers.NextAsync(_db, ct);
         var pay = new Payment
         {
             Number = no, PaymentDate = item.DueDate.Date <= DateTime.Today ? item.DueDate.Date : DateTime.Today, CustomerId = c.CustomerId, ContractId = c.Id, InvoiceId = inv.Id, Amount = inv.Outstanding,

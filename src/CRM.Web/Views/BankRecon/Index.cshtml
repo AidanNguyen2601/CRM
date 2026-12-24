@@ -1,0 +1,155 @@
+@model PagedList<BankTransaction>
+@{
+    ViewData["Title"] = T("Đối soát ngân hàng");
+    var counts = (Dictionary<BankTxStatus, (int N, decimal A)>)ViewBag.Counts;
+    var invoices = (Dictionary<int, (string Label, decimal Outstanding)>)ViewBag.Invoices;
+    var customers = (Dictionary<int, string>)ViewBag.Customers;
+    var payments = (Dictionary<int, string>)ViewBag.Payments;
+    var statements = (List<CRM.Web.Controllers.BankReconController.StatementRow>)ViewBag.Statements;
+    var status = (BankTxStatus?)ViewBag.Status;
+    var statementId = (int?)ViewBag.StatementId;
+    var back = Context.Request.Path + Context.Request.QueryString;
+    (int N, decimal A) C(BankTxStatus s) => counts.TryGetValue(s, out var v) ? v : (0, 0);
+    (string Label, decimal Outstanding)? Inv(int? id) => id.HasValue && invoices.TryGetValue(id.Value, out var v) ? v : null;
+}
+<div class="row g-3 mb-3">
+    <div class="col-lg-5"><div class="card h-100"><div class="card-header">@Icon("upload") @T("Nhập sao kê")</div><div class="card-body">
+        <form asp-action="Upload" method="post" enctype="multipart/form-data">
+            <input type="file" name="file" accept=".xlsx,.csv" class="form-control mb-2" required />
+            <input name="account" class="form-control mb-2" maxlength="100" placeholder="@T("Tài khoản ngân hàng (tuỳ chọn), vd. VCB 0071001234567")" />
+            <button class="btn btn-primary">@T("Đọc file")</button>
+        </form>
+        <div class="form-text">@T("Tải file sao kê Excel / CSV tải từ ngân hàng điện tử. Hệ thống tự nhận cột ngày, số tiền ghi có, nội dung; dòng trùng với lần nhập trước được bỏ qua.")</div>
+    </div></div></div>
+    <div class="col-lg-7"><div class="card h-100"><div class="card-header d-flex align-items-center">@Icon("receivable") @T("Sao kê đã nhập")
+            <form asp-action="Rematch" method="post" class="ms-auto"><input type="hidden" name="returnUrl" value="@back" /><button class="btn btn-sm btn-outline-secondary">@T("Khớp lại giao dịch đang chờ")</button></form></div>
+        <div class="card-body p-0 table-responsive"><table class="table table-sm mb-0 align-middle">
+            <thead><tr><th>@T("File")</th><th>@T("Kỳ")</th><th class="text-end">@T("Tiền vào")</th><th class="text-end">@T("Đã ghi")</th><th class="text-end">@T("Đang chờ")</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var s in statements)
+            {
+                <tr class="@(s.Id == statementId ? "table-active" : "")">
+                    <td class="small"><a asp-action="Index" asp-route-statementId="@s.Id">@s.FileName</a><div class="text-muted">@s.Account @s.ImportedAt.ToString("dd/MM HH:mm")@(s.Duplicates > 0 ? " · " + T("{0} dòng trùng", s.Duplicates) : "")</div></td>
+                    <td class="small text-nowrap">@s.From?.ToDate() – @s.To?.ToDate()</td>
+                    <td class="text-end">@s.Lines</td><td class="text-end">@s.Recorded</td><td class="text-end">@s.Pending</td>
+                    <td class="text-end">@if (s.Recorded == 0) { <form asp-action="DeleteStatement" asp-route-id="@s.Id" method="post" data-confirm="@T("Xóa sao kê {0}?", s.FileName)"><button class="btn btn-sm btn-link text-danger p-0">@T("Xóa")</button></form> }</td>
+                </tr>
+            }
+            @if (!statements.Any()) { <tr><td colspan="6" class="text-muted small p-3">@T("Chưa nhập sao kê nào.")</td></tr> }
+            </tbody>
+        </table></div>
+    </div></div>
+</div>
+
+<div class="toolbar">
+    <div class="btn-group btn-group-sm">
+        <a class="btn btn-outline-secondary @(status == null ? "active" : "")" asp-action="Index" asp-route-statementId="@statementId">@T("Cần xử lý") (@(C(BankTxStatus.Suggested).N + C(BankTxStatus.Unmatched).N))</a>
+        @foreach (var st in new[] { BankTxStatus.Suggested, BankTxStatus.Unmatched, BankTxStatus.Recorded, BankTxStatus.Ignored })
+        {
+            <a class="btn btn-outline-secondary @(status == st ? "active" : "")" asp-action="Index" asp-route-status="@st" asp-route-statementId="@statementId">@st.GetDisplayName() (@C(st).N)</a>
+        }
+    </div>
+    @if (statementId.HasValue) { <a asp-action="Index" asp-route-status="@status" class="small">@T("Bỏ lọc sao kê")</a> }
+    <form method="get" class="ms-auto d-flex gap-2"><input type="hidden" name="status" value="@status" /><input type="hidden" name="statementId" value="@statementId" />
+        <input name="q" value="@ViewBag.Q" class="form-control form-control-sm" placeholder="@T("Tìm nội dung, người chuyển...")" /><button class="btn btn-sm btn-outline-primary">@T("Tìm")</button></form>
+</div>
+
+<form asp-action="RecordSelected" method="post" id="bulk"><input type="hidden" name="returnUrl" value="@back" /></form>
+<div class="card"><div class="card-body p-0 table-responsive">
+<table class="table table-hover mb-0 align-middle">
+    <thead><tr><th style="width:28px"><input type="checkbox" class="form-check-input" id="checkAll" title="@T("Chọn các gợi ý tin cậy cao")" /></th>
+        <th>@T("Ngày")</th><th class="money">@T("Số tiền")</th><th>@T("Người chuyển / nội dung")</th><th>@T("Gợi ý / kết quả")</th><th style="min-width:230px"></th></tr></thead>
+    <tbody>
+    @foreach (var t in Model.Items)
+    {
+        var inv = Inv(t.InvoiceId);
+        var cust = t.CustomerId.HasValue ? customers.GetValueOrDefault(t.CustomerId.Value) : null;
+        var high = t.Status == BankTxStatus.Suggested && t.MatchScore >= BankReconService.HighConfidence;
+        <tr>
+            <td>@if (t.Status == BankTxStatus.Suggested) { <input type="checkbox" class="form-check-input pick" name="ids" value="@t.Id" form="bulk" data-high="@(high ? "1" : "0")" /> }</td>
+            <td class="small text-nowrap">@t.TxDate.ToDate()</td>
+            <td class="money fw-semibold">@t.Amount.ToMoney()</td>
+            <td class="small" style="max-width:380px">@if (!string.IsNullOrEmpty(t.PayerName)) { <div class="fw-semibold">@t.PayerName</div> }<div>@t.Description</div>@if (!string.IsNullOrEmpty(t.Reference)) { <div class="text-muted">@t.Reference</div> }</td>
+            <td class="small">
+                @if (t.Status == BankTxStatus.Recorded && t.PaymentId.HasValue)
+                {
+                    <span class="badge bg-success">@T("Đã ghi")</span> <a asp-controller="Payments" asp-action="Details" asp-route-id="@t.PaymentId">@payments.GetValueOrDefault(t.PaymentId.Value)</a>
+                    @if (inv != null) { <div>@inv.Value.Label</div> }
+                    @if (cust != null) { <div class="text-muted">@cust</div> }
+                }
+                else if (t.Status == BankTxStatus.Ignored) { <span class="badge text-bg-secondary">@T("Bỏ qua")</span> }
+                else if (t.Status == BankTxStatus.Suggested)
+                {
+                    <span class="badge @(high ? "bg-success" : "bg-warning text-dark")">@(high ? T("Tin cậy cao") : T("Cần xem lại")) · @t.MatchScore</span>
+                    @if (inv != null) { <div><a asp-controller="Invoices" asp-action="Details" asp-route-id="@t.InvoiceId">@inv.Value.Label</a> · @T("còn {0}", inv.Value.Outstanding.ToMoney())</div> }
+                    else { <div>@T("Phiếu thu không gắn hoá đơn")</div> }
+                    @if (cust != null) { <div class="text-muted">@cust</div> }
+                    <div class="text-muted fst-italic">@t.MatchNote</div>
+                }
+                else { <span class="text-muted">@T("Chưa tìm được hoá đơn / khách hàng")</span> }
+            </td>
+            <td>
+                @if (t.Status is BankTxStatus.Suggested)
+                {
+                    <form asp-action="Record" asp-route-id="@t.Id" method="post" class="d-inline"><input type="hidden" name="returnUrl" value="@back" /><button class="btn btn-sm btn-primary">@T("Ghi phiếu thu")</button></form>
+                }
+                @if (t.Status is BankTxStatus.Suggested or BankTxStatus.Unmatched)
+                {
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-pick="@t.Id">@T("Chọn…")</button>
+                    <form asp-action="Ignore" asp-route-id="@t.Id" method="post" class="d-inline"><input type="hidden" name="returnUrl" value="@back" /><button class="btn btn-sm btn-link text-muted p-0 ms-1">@T("Bỏ qua")</button></form>
+                    <form asp-action="Record" asp-route-id="@t.Id" method="post" class="mt-1 position-relative d-none" data-picker="@t.Id">
+                        <input type="hidden" name="returnUrl" value="@back" /><input type="hidden" name="invoiceId" /><input type="hidden" name="customerId" />
+                        <input class="form-control form-control-sm" placeholder="@T("Số hoá đơn, tên / mã khách...")" autocomplete="off" />
+                        <div class="list-group position-absolute w-100 shadow-sm small" style="z-index:10"></div>
+                    </form>
+                }
+                @if (t.Status == BankTxStatus.Ignored)
+                {
+                    <form asp-action="Restore" asp-route-id="@t.Id" method="post"><input type="hidden" name="returnUrl" value="@back" /><button class="btn btn-sm btn-outline-secondary">@T("Khôi phục")</button></form>
+                }
+            </td>
+        </tr>
+    }
+    @if (!Model.Items.Any()) { <tr><td colspan="6" class="text-center text-muted p-4">@T("Không có giao dịch.")</td></tr> }
+    </tbody>
+</table>
+</div></div>
+@if (Model.Items.Any(t => t.Status == BankTxStatus.Suggested))
+{
+    <div class="mt-2 d-flex gap-2 align-items-center"><button class="btn btn-primary" form="bulk" data-confirm="@T("Ghi phiếu thu cho các giao dịch đã chọn?")">@T("Ghi phiếu thu cho các giao dịch đã chọn")</button>
+        <span class="small text-muted">@T("Ô chọn ở đầu bảng chọn nhanh các gợi ý tin cậy cao.")</span></div>
+}
+<partial name="_Pager" model="Model" />
+@section Scripts {
+<script>
+(function () {
+    const all = document.getElementById('checkAll');
+    if (all) all.addEventListener('change', () => document.querySelectorAll('.pick').forEach(c => c.checked = all.checked && c.dataset.high === '1'));
+    const fmt = n => Number(n).toLocaleString('vi-VN');
+    document.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => {
+        const f = document.querySelector('[data-picker="' + b.dataset.pick + '"]'); f.classList.toggle('d-none'); f.querySelector('input:not([type=hidden])').focus();
+    }));
+    document.querySelectorAll('[data-picker]').forEach(f => {
+        const box = f.querySelector('input:not([type=hidden])'), out = f.querySelector('.list-group');
+        let timer;
+        box.addEventListener('input', () => {
+            clearTimeout(timer);
+            timer = setTimeout(async () => {
+                out.innerHTML = ''; if (box.value.trim().length < 2) return;
+                const r = await fetch('@Url.Action("Search")?q=' + encodeURIComponent(box.value.trim()));
+                (await r.json()).forEach(x => {
+                    const a = document.createElement('button'); a.type = 'button'; a.className = 'list-group-item list-group-item-action';
+                    a.textContent = (x.kind === 'invoice' ? '🧾 ' + x.name + ' · ' + x.sub + ' · ' + fmt(x.amount) : '👤 ' + x.name + ' (' + x.sub + ')');
+                    a.addEventListener('click', () => {
+                        f.querySelector('[name=invoiceId]').value = x.kind === 'invoice' ? x.id : '';
+                        f.querySelector('[name=customerId]').value = x.kind === 'customer' ? x.id : '';
+                        if (confirm('@T("Ghi phiếu thu cho:")' + ' ' + a.textContent + '?')) f.submit();
+                    });
+                    out.appendChild(a);
+                });
+            }, 250);
+        });
+    });
+})();
+</script>
+}

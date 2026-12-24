@@ -80,6 +80,15 @@ public class CrmDbContext : DbContext
     public DbSet<Promotion> Promotions => Set<Promotion>();
     public DbSet<Voucher> Vouchers => Set<Voucher>();
     public DbSet<VoucherRedemption> VoucherRedemptions => Set<VoucherRedemption>();
+    public DbSet<BankStatement> BankStatements => Set<BankStatement>();
+    public DbSet<BankTransaction> BankTransactions => Set<BankTransaction>();
+    public DbSet<ApprovalRequest> ApprovalRequests => Set<ApprovalRequest>();
+    public DbSet<ApprovalStep> ApprovalSteps => Set<ApprovalStep>();
+    public DbSet<ApprovalDelegation> ApprovalDelegations => Set<ApprovalDelegation>();
+    public DbSet<QuoteResponse> QuoteResponses => Set<QuoteResponse>();
+    public DbSet<ReferralReward> ReferralRewards => Set<ReferralReward>();
+    public DbSet<CustomerAsset> CustomerAssets => Set<CustomerAsset>();
+    public DbSet<AssetVisit> AssetVisits => Set<AssetVisit>();
     public DbSet<Conversation> Conversations => Set<Conversation>();
     public DbSet<ConversationMessage> ConversationMessages => Set<ConversationMessage>();
     public DbSet<JourneyStep> JourneySteps => Set<JourneyStep>();
@@ -252,6 +261,25 @@ public class CrmDbContext : DbContext
         modelBuilder.Entity<VoucherRedemption>().HasIndex(x => x.QuoteId);
         modelBuilder.Entity<VoucherRedemption>().HasIndex(x => x.InvoiceId);
         modelBuilder.Entity<VoucherRedemption>().HasIndex(x => x.CustomerId);
+        modelBuilder.Entity<BankTransaction>().HasOne(x => x.Statement).WithMany(s => s.Transactions).HasForeignKey(x => x.StatementId);
+        modelBuilder.Entity<BankTransaction>().HasIndex(x => x.Fingerprint).IsUnique();
+        modelBuilder.Entity<BankTransaction>().HasIndex(x => x.Status);
+        modelBuilder.Entity<BankTransaction>().HasIndex(x => x.PaymentId);
+        modelBuilder.Entity<ApprovalRequest>().HasIndex(x => new { x.EntityType, x.EntityId });
+        modelBuilder.Entity<ApprovalRequest>().HasIndex(x => x.Status);
+        modelBuilder.Entity<ApprovalRequest>().HasOne(x => x.RequestedBy).WithMany().HasForeignKey(x => x.RequestedById);
+        modelBuilder.Entity<ApprovalStep>().HasOne(x => x.Request).WithMany(r => r.Steps).HasForeignKey(x => x.RequestId);
+        modelBuilder.Entity<ApprovalDelegation>().HasOne(x => x.FromUser).WithMany().HasForeignKey(x => x.FromUserId);
+        modelBuilder.Entity<ApprovalDelegation>().HasOne(x => x.ToUser).WithMany().HasForeignKey(x => x.ToUserId);
+        modelBuilder.Entity<QuoteResponse>().HasOne(x => x.Quote).WithMany().HasForeignKey(x => x.QuoteId);
+        modelBuilder.Entity<ReferralReward>().HasIndex(x => x.ReferredId).IsUnique();
+        modelBuilder.Entity<ReferralReward>().HasIndex(x => x.ReferrerId);
+        modelBuilder.Entity<Customer>().HasIndex(x => x.ReferredById);
+        modelBuilder.Entity<CustomerAsset>().HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId);
+        modelBuilder.Entity<CustomerAsset>().HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId);
+        modelBuilder.Entity<CustomerAsset>().HasIndex(x => x.InvoiceId);
+        modelBuilder.Entity<CustomerAsset>().HasIndex(x => x.NextMaintenanceDate);
+        modelBuilder.Entity<AssetVisit>().HasOne(x => x.Asset).WithMany().HasForeignKey(x => x.AssetId);
 
         // ---- Hộp thư hợp nhất & định danh xuyên kênh ----
         modelBuilder.Entity<ChannelIdentity>().HasIndex(x => new { x.Channel, x.ExternalId }).IsUnique();

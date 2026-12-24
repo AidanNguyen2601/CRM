@@ -27,6 +27,7 @@
         <form asp-action="Delete" asp-route-id="@Model.Id" method="post" data-confirm="@T("Xóa hoá đơn nháp {0}?", Model.FullNumber)"><button class="btn btn-outline-danger">@T("Xóa")</button></form>
     }
 </div>
+@await Component.InvokeAsync("ApprovalBox", new { type = "Invoice", id = Model.Id })
 @if (Model.IsOverdue)
 {
     <div class="alert alert-danger no-print">@Icon("alert") @T("Hoá đơn quá hạn {0} ngày, còn nợ {1}.", (DateTime.Today - Model.DueDate!.Value.Date).Days, Model.Outstanding.ToMoney())</div>
@@ -77,6 +78,7 @@
         </tfoot>
     </table>
     @if (!string.IsNullOrEmpty(Model.Notes)) { <div class="small"><b>@T("Ghi chú:")</b> @Model.Notes</div> }
+    @if (Model.Outstanding > 0) { <div class="small mt-1"><b>@T("Nội dung chuyển khoản:")</b> <span class="font-monospace">@InvoiceUi.TransferNote(Model)</span></div> }
 </div></div>
 
 <div class="card no-print"><div class="card-header">@Icon("wallet") @T("Lịch sử thanh toán")</div>

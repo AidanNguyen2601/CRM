@@ -19,6 +19,8 @@
             {
                 <a class="portal-link @Act("Index")" asp-action="Index">@T("Tổng quan")</a>
                 <a class="portal-link @Act("Tickets")@Act("Ticket")@Act("NewTicket")" asp-action="Tickets">@T("Yêu cầu hỗ trợ")</a>
+                <a class="portal-link @Act("Quotes")@Act("Quote")" asp-action="Quotes">@T("Báo giá")</a>
+                <a class="portal-link @Act("Assets")" asp-action="Assets">@T("Thiết bị & bảo hành")</a>
                 <a class="portal-link @Act("Invoices")" asp-action="Invoices">@T("Hoá đơn & hợp đồng")</a>
                 @if (ViewBag.PortalRewards == true) { <a class="portal-link @Act("Rewards")" asp-action="Rewards">@T("Điểm thưởng & ưu đãi")</a> }
                 <a class="portal-link @Act("Kb")" asp-action="Kb">@T("Hướng dẫn")</a>

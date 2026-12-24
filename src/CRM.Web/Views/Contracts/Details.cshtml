@@ -42,6 +42,7 @@
         <form asp-action="Delete" asp-route-id="@c.Id" method="post" data-confirm="@T("Xóa hợp đồng {0}?", c.Number)"><button class="btn btn-outline-danger">@T("Xóa")</button></form>
     }
 </div>
+@await Component.InvokeAsync("ApprovalBox", new { type = "Contract", id = c.Id })
 
 @if (c.IsSigned)
 {

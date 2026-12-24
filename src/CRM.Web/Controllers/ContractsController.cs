@@ -220,6 +220,12 @@ public class ContractsController : CrmControllerBase
         if (c == null) return NotFound();
         if (!User.CanAccess(c)) return NotAllowed();
         if (c.Status != ContractStatus.Draft || c.Lines.Count == 0) return BadRequest();
+        var approvals = HttpContext.RequestServices.GetRequiredService<ApprovalService>();
+        if ((await approvals.PolicyAsync()).LevelsFor(ApprovalKind.Contract, c.Total).Count > 0 && !await approvals.IsApprovedAsync(ApprovalKind.Contract, nameof(Contract), c.Id, c.Total))
+        {
+            TempData["Error"] = I18n.T("Hợp đồng cần được duyệt đủ các cấp trước khi ký – gửi đề nghị duyệt trên trang hợp đồng.");
+            return RedirectToAction(nameof(Details), new { id });
+        }
         c.Status = ContractStatus.Active;
         c.SignDate = (signDate ?? DateTime.Today).Date;
         c.StartDate ??= c.SignDate;

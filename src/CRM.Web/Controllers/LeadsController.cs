@@ -66,6 +66,7 @@ public class LeadsController : CrmControllerBase
         var l = await Db.Leads.FindAsync(id);
         if (l == null) return NotFound();
         if (!await CanAccessAsync(l)) return NotAllowed();
+        l.ReferrerCode = await HttpContext.RequestServices.GetRequiredService<ReferralService>().CodeOfAsync(l.ReferredById);
         await LoadLookups(l);
         return View("Form", l);
     }
@@ -77,6 +78,8 @@ public class LeadsController : CrmControllerBase
             ModelState.AddModelError(nameof(model.Phone), I18n.T("Cần ít nhất số điện thoại hoặc email"));
         var (cfValues, cfErrors) = await CustomData.ReadAsync(Db, "Lead", Request.Form);
         foreach (var cfErr in cfErrors) ModelState.AddModelError(string.Empty, cfErr);
+        var (referrerId, refErr) = await HttpContext.RequestServices.GetRequiredService<ReferralService>().ResolveAsync(model.ReferrerCode);
+        if (refErr != null) ModelState.AddModelError(nameof(model.ReferrerCode), refErr);
         if (ModelState.IsValid) await DuplicateGuardAsync(nameof(Lead), model.Id, model.FullName, null, model.Phone, model.Email, model.Company);
         if (!ModelState.IsValid)
         {
@@ -95,6 +98,7 @@ public class LeadsController : CrmControllerBase
             if (!autoAssigned) model.OwnerId = ResolveOwner(model.OwnerId is -1 ? null : model.OwnerId);
             model.CreatedAt = DateTime.Now;
             if (model.Status == LeadStatus.Converted) model.Status = LeadStatus.Qualified;
+            model.ReferredById = referrerId;
             Db.Leads.Add(model);
         }
         else
@@ -111,6 +115,7 @@ public class LeadsController : CrmControllerBase
             l.Email = model.Email; l.Phone = model.Phone; l.Source = model.Source; l.Rating = model.Rating;
             l.Status = model.Status == LeadStatus.Converted ? l.Status : model.Status;
             l.EstimatedValue = model.EstimatedValue; l.Description = model.Description; l.CampaignId = model.CampaignId;
+            l.ReferredById = referrerId;
             l.OwnerId = KeepOwner(l.OwnerId, model.OwnerId is -1 ? l.OwnerId : model.OwnerId);
         }
         await Db.SaveChangesAsync();
@@ -176,6 +181,13 @@ public class LeadsController : CrmControllerBase
                 Phone = l.Phone, Email = l.Email, OwnerId = l.OwnerId, Description = l.Description
             };
             Db.Customers.Add(customer);
+            await Db.SaveChangesAsync();
+        }
+        // Lead được giới thiệu → ghi nhận người giới thiệu cho khách hàng (chưa có) và tặng voucher chào mừng
+        if (l.ReferredById.HasValue && customer.ReferredById == null && customer.Id != l.ReferredById)
+        {
+            customer.ReferredById = l.ReferredById;
+            await HttpContext.RequestServices.GetRequiredService<ReferralService>().WelcomeAsync(customer.Id, CurrentUserId);
             await Db.SaveChangesAsync();
         }
 

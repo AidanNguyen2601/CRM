@@ -155,6 +155,43 @@
                         <span class="fs-4 fw-semibold">@(((int)ViewBag.LoyaltyPoints).ToString("N0"))</span> <span class="text-muted small">@T("điểm")</span></div>
                         <div class="small text-muted">@T("Tích lũy {0} điểm", ((int)ViewBag.LoyaltyLifetime).ToString("N0"))@(lyNext != null ? " · " + T("còn {0} điểm lên {1}", lyNext.MinPoints - (int)ViewBag.LoyaltyLifetime, lyNext.Label) : "")</div></div></div>
             }
+            @if (ViewBag.Assets is List<CustomerAsset> assets && assets.Count > 0)
+            {
+                <div class="card mb-3"><div class="card-header d-flex">@Icon("product") @T("Thiết bị & bảo hành")<a asp-controller="Assets" asp-action="Index" asp-route-customerId="@Model.Customer.Id" class="ms-auto small fw-normal">@T("Tất cả →")</a></div>
+                    <ul class="list-group list-group-flush small">
+                        @foreach (var a in assets)
+                        {
+                            <li class="list-group-item"><a asp-controller="Assets" asp-action="Details" asp-route-id="@a.Id">@a.Name</a>
+                                <div class="text-muted">@(a.WarrantyEnd.HasValue ? (a.UnderWarranty ? T("BH đến {0}", a.WarrantyEnd.Value.ToDate()) : T("hết BH")) : "")@(a.NextMaintenanceDate.HasValue ? " · " + T("bảo trì {0}", a.NextMaintenanceDate.Value.ToDate()) : "")</div></li>
+                        }
+                    </ul>
+                </div>
+            }
+            @{ var referredBy = ViewBag.ReferredBy; var referredList = (System.Collections.IList)ViewBag.ReferredCustomers; }
+            @if (referredBy != null || referredList.Count > 0)
+            {
+                <div class="card mb-3"><div class="card-header">@Icon("users") @T("Giới thiệu") <span class="small text-muted ms-1">@T("mã giới thiệu: {0}", Model.Customer.Code)</span></div><div class="card-body small">
+                    @if (referredBy != null) { <div>@T("Được giới thiệu bởi") <a asp-action="Details" asp-route-id="@referredBy.Id">@referredBy.Name</a></div> }
+                    @if (referredList.Count > 0)
+                    {
+                        <div class="mt-1">@T("Đã giới thiệu {0} khách:", referredList.Count)</div>
+                        @foreach (dynamic x in referredList) { <a asp-action="Details" asp-route-id="@x.Id" class="badge text-bg-light border text-decoration-none me-1">@x.Name</a> }
+                    }
+                </div></div>
+            }
+            @if (ViewBag.Credit is CreditCheck cr)
+            {
+                <div class="card mb-3 @(cr.Exceeded ? "border-danger" : "")"><div class="card-header d-flex">@Icon("coins") @T("Hạn mức tín dụng")@if (cr.Exceeded) { <span class="badge bg-danger ms-auto">@T("Vượt hạn mức")</span> }</div><div class="card-body small">
+                    @if (cr.Limit.HasValue)
+                    {
+                        var pc = cr.Limit > 0 ? (double)Math.Min(100, cr.Exposure / cr.Limit.Value * 100) : 100;
+                        <div>@T("Công nợ {0} / hạn mức {1} đ", cr.Exposure.ToMoney(), cr.Limit.Value.ToMoney())</div>
+                        <div class="kpi-bar mt-1"><div style="width:@pc.ToString("0", System.Globalization.CultureInfo.InvariantCulture)%; background:@(pc >= 100 ? "#dc3545" : pc >= 80 ? "#fd7e14" : "#198754")"></div></div>
+                        <div class="text-muted">@T("Còn được bán thêm {0} đ", Math.Max(0, cr.Limit.Value - cr.Exposure).ToMoney())</div>
+                    }
+                    @if (cr.CreditDays.HasValue) { <div class="@(cr.OverDays ? "text-danger" : "")">@T("Quá hạn lâu nhất {0} ngày (tối đa {1})", cr.MaxOverdueDays, cr.CreditDays.Value)</div> }
+                </div></div>
+            }
             @if (ViewBag.Vouchers is List<Voucher> vcs && vcs.Count > 0)
             {
                 <div class="card mb-3"><div class="card-header">@Icon("star") @T("Voucher còn dùng được")</div>

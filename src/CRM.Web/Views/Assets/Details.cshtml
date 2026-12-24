@@ -1,0 +1,54 @@
+@model CustomerAsset
+@{
+    ViewData["Title"] = Model.Name;
+    var visits = (List<AssetVisit>)ViewBag.Visits;
+    var users = (Dictionary<int, string>)ViewBag.Users;
+    var today = DateTime.Today;
+}
+<div class="toolbar">
+    <a asp-action="Index" class="small">← @T("Thiết bị & bảo hành")</a>
+    <a class="btn btn-outline-primary ms-auto" asp-action="Edit" asp-route-id="@Model.Id">@T("Sửa")</a>
+    <a class="btn btn-outline-secondary" asp-controller="Tickets" asp-action="Create" asp-route-customerId="@Model.CustomerId">@T("+ Phiếu hỗ trợ")</a>
+    @if (!visits.Any()) { <form asp-action="Delete" asp-route-id="@Model.Id" method="post" data-confirm="@T("Xóa thiết bị {0}?", Model.Name)"><button class="btn btn-outline-danger">@T("Xóa")</button></form> }
+</div>
+<div class="row g-3">
+    <div class="col-lg-5">
+        <div class="card mb-3"><div class="card-body">
+            <h5 class="mb-1">@Model.Name @if (Model.IsRetired) { <span class="badge text-bg-secondary">@T("Ngừng theo dõi")</span> }</h5>
+            <div class="small text-muted mb-2"><a asp-controller="Customers" asp-action="Details" asp-route-id="@Model.CustomerId">@Model.Customer?.Name</a>@(Model.Product != null ? " · " + Model.Product.Code : "")</div>
+            <table class="table table-sm mb-0 small">
+                @if (!string.IsNullOrEmpty(Model.SerialNumber)) { <tr><td>@T("Số serial")</td><td class="font-monospace">@Model.SerialNumber</td></tr> }
+                <tr><td>@T("Số lượng")</td><td>@Model.Quantity.ToString("0.##")</td></tr>
+                @if (!string.IsNullOrEmpty(Model.Location)) { <tr><td>@T("Vị trí lắp đặt")</td><td>@Model.Location</td></tr> }
+                <tr><td>@T("Ngày bàn giao")</td><td>@Model.InstalledAt.ToDate()@if (ViewBag.Invoice is string invNo) { <span> · <a asp-controller="Invoices" asp-action="Details" asp-route-id="@Model.InvoiceId">@invNo</a></span> }</td></tr>
+                <tr><td>@T("Bảo hành")</td><td>@if (Model.WarrantyEnd.HasValue) { <span class="@(Model.UnderWarranty ? "text-success fw-semibold" : "text-muted")">@(Model.UnderWarranty ? T("còn bảo hành đến {0}", Model.WarrantyEnd.Value.ToDate()) : T("hết hạn {0}", Model.WarrantyEnd.Value.ToDate()))</span> } else { <span>—</span> }</td></tr>
+                <tr><td>@T("Bảo trì")</td><td>@if (Model.MaintenanceMonths.HasValue) { @T("mỗi {0} tháng", Model.MaintenanceMonths) } else { <span>—</span> }</td></tr>
+                <tr><td>@T("Bảo trì gần nhất")</td><td>@(Model.LastMaintenanceDate?.ToDate() ?? "—")</td></tr>
+                <tr><td>@T("Bảo trì kế tiếp")</td><td class="@(Model.NextMaintenanceDate < today ? "text-danger fw-semibold" : "")">@(Model.NextMaintenanceDate?.ToDate() ?? "—")</td></tr>
+            </table>
+            @if (!string.IsNullOrEmpty(Model.Notes)) { <div class="small mt-2">@Model.Notes</div> }
+        </div></div>
+        <div class="card"><div class="card-header">@T("Ghi nhận bảo trì / sửa chữa")</div><div class="card-body">
+            <form asp-action="RecordVisit" asp-route-id="@Model.Id" method="post" class="row g-2">
+                <div class="col-6"><label class="form-label small">@T("Ngày thực hiện")</label><input type="date" name="VisitDate" value="@today.ToString("yyyy-MM-dd")" class="form-control form-control-sm" required /></div>
+                <div class="col-6"><label class="form-label small">@T("Loại")</label><select name="Kind" class="form-select form-select-sm" asp-items="Html.GetEnumSelectList<AssetVisitKind>()"></select></div>
+                <div class="col-12"><textarea name="Notes" rows="2" maxlength="1000" class="form-control form-control-sm" placeholder="@T("Nội dung / kết quả, linh kiện thay thế...")"></textarea></div>
+                <div class="col-6"><input name="Cost" type="number" min="0" step="1000" class="form-control form-control-sm" placeholder="@T("Chi phí (đ)")" /></div>
+                <div class="col-6"><button class="btn btn-sm btn-primary w-100">@T("Ghi nhận")</button></div>
+            </form>
+            <div class="form-text">@T("Bảo trì định kỳ: hệ thống tính ngày bảo trì kế tiếp và giao việc cho người phụ trách trước {0} ngày.", AssetCareService.MaintenanceLeadDays)</div>
+        </div></div>
+    </div>
+    <div class="col-lg-7"><div class="card"><div class="card-header">@T("Lịch sử bảo trì / sửa chữa")</div>
+        <div class="card-body p-0 table-responsive"><table class="table table-sm mb-0">
+            <thead><tr><th>@T("Ngày")</th><th>@T("Loại")</th><th>@T("Nội dung")</th><th class="money">@T("Chi phí")</th><th>@T("Người ghi")</th></tr></thead>
+            <tbody>
+            @foreach (var v in visits)
+            {
+                <tr><td class="small text-nowrap">@v.VisitDate.ToDate()</td><td class="small">@v.Kind.GetDisplayName()</td><td class="small">@v.Notes</td><td class="money small">@(v.Cost > 0 ? v.Cost.ToMoney() : "")</td><td class="small">@(v.CreatedById.HasValue ? users.GetValueOrDefault(v.CreatedById.Value, "") : "")</td></tr>
+            }
+            @if (!visits.Any()) { <tr><td colspan="5" class="text-muted p-3">@T("Chưa có lần bảo trì nào.")</td></tr> }
+            </tbody>
+        </table></div>
+    </div></div>
+</div>

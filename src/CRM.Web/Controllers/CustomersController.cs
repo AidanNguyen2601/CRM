@@ -62,6 +62,10 @@ public class CustomersController : CrmControllerBase
         ViewBag.Nps = await Db.NpsResponses.Where(r => r.CustomerId == id && r.Score != null).OrderByDescending(r => r.RespondedAt).Select(r => r.Score).FirstOrDefaultAsync();
         if (c.LoyaltyTierId != null || c.LoyaltyPoints > 0) { var ls = await loyalty.SettingsAsync(); ViewBag.Loyalty = ls; ViewBag.LoyaltyTier = ls.TierById(c.LoyaltyTierId); ViewBag.LoyaltyNext = ls.NextTier(c.LoyaltyLifetime); }
         ViewBag.LoyaltyPoints = c.LoyaltyPoints; ViewBag.LoyaltyLifetime = c.LoyaltyLifetime;
+        ViewBag.Assets = await Db.CustomerAssets.AsNoTracking().Where(a => a.CustomerId == id && !a.IsRetired).OrderBy(a => a.NextMaintenanceDate ?? a.WarrantyEnd).Take(10).ToListAsync();
+        ViewBag.ReferredBy = c.ReferredById.HasValue ? await Db.Customers.IgnoreQueryFilters().AsNoTracking().Where(x => x.Id == c.ReferredById).Select(x => new { x.Id, x.Name }).FirstOrDefaultAsync() : null;
+        ViewBag.ReferredCustomers = await Db.Customers.IgnoreQueryFilters().AsNoTracking().Where(x => x.ReferredById == id).OrderByDescending(x => x.CreatedAt).Take(20).Select(x => new { x.Id, x.Name }).ToListAsync();
+        if (c.CreditLimit.HasValue || c.CreditDays.HasValue) ViewBag.Credit = await HttpContext.RequestServices.GetRequiredService<CreditService>().CheckAsync(c.Id, 0);
         // Voucher cá nhân còn dùng được (chưa thu hồi, chưa hết hạn, chưa có lượt dùng) để nhân viên áp vào báo giá / hoá đơn
         var today = DateTime.Today;
         ViewBag.Vouchers = await Db.Vouchers.AsNoTracking().Include(v => v.Promotion)
@@ -86,6 +90,7 @@ public class CustomersController : CrmControllerBase
         var c = await Db.Customers.FindAsync(id);
         if (c == null) return NotFound();
         if (!await CanAccessAsync(c)) return NotAllowed();
+        c.ReferrerCode = await HttpContext.RequestServices.GetRequiredService<ReferralService>().CodeOfAsync(c.ReferredById);
         await LoadOwnersAsync(c.OwnerId); await LoadPriceListsAsync(c.PriceListId); await LoadSlaPoliciesAsync(c.SlaPolicyId);
         return View("Form", c);
     }
@@ -109,6 +114,10 @@ public class CustomersController : CrmControllerBase
         if (ModelState.IsValid) await DuplicateGuardAsync(nameof(Customer), model.Id, model.Name, model.TaxCode, model.Phone, model.Email);
         var (cfValues, cfErrors) = await CustomData.ReadAsync(Db, "Customer", Request.Form);
         foreach (var cfErr in cfErrors) ModelState.AddModelError(string.Empty, cfErr);
+        var referrals = HttpContext.RequestServices.GetRequiredService<ReferralService>();
+        var (referrerId, refErr) = await referrals.ResolveAsync(model.ReferrerCode, model.Id == 0 ? null : model.Id);
+        if (refErr != null) ModelState.AddModelError(nameof(model.ReferrerCode), refErr);
+        var newReferral = false;
         if (!ModelState.IsValid)
         {
             await LoadOwnersAsync(model.OwnerId); await LoadPriceListsAsync(model.PriceListId); await LoadSlaPoliciesAsync(model.SlaPolicyId);
@@ -119,7 +128,8 @@ public class CustomersController : CrmControllerBase
         {
             model.OwnerId = ResolveOwner(model.OwnerId);
             model.CreatedAt = DateTime.Now;
-            if (!User.SeesAll()) { model.PriceListId = null; model.SlaPolicyId = null; }
+            model.ReferredById = referrerId; newReferral = referrerId.HasValue;
+            if (!User.SeesAll()) { model.PriceListId = null; model.SlaPolicyId = null; model.CreditLimit = null; model.CreditDays = null; }
             Db.Customers.Add(model);
         }
         else
@@ -131,11 +141,20 @@ public class CustomersController : CrmControllerBase
             c.Phone = model.Phone; c.Email = model.Email; c.Website = model.Website; c.Address = model.Address; c.City = model.City;
             c.EmployeeCount = model.EmployeeCount; c.Description = model.Description;
             c.Kind = model.Kind; c.Gender = model.Gender; c.BirthDate = model.BirthDate; c.IdNumber = model.IdNumber; c.OwnerId = KeepOwner(c.OwnerId, model.OwnerId);
-            if (User.SeesAll()) { c.PriceListId = model.PriceListId; c.SlaPolicyId = model.SlaPolicyId; }   // chỉ quản lý gắn bảng giá, SLA
+            if (User.SeesAll()) { c.PriceListId = model.PriceListId; c.SlaPolicyId = model.SlaPolicyId; c.CreditLimit = model.CreditLimit; c.CreditDays = model.CreditDays; }   // chỉ quản lý gắn bảng giá, SLA
+            // Người giới thiệu: nhân viên ghi nhận khi chưa có; quản lý sửa / xoá được
+            if (referrerId.HasValue && c.ReferredById != referrerId && (c.ReferredById == null || User.SeesAll())) { c.ReferredById = referrerId; newReferral = true; }
+            else if (string.IsNullOrWhiteSpace(model.ReferrerCode) && User.SeesAll()) c.ReferredById = null;
             c.UpdatedAt = DateTime.Now;
         }
         await Db.SaveChangesAsync();
         await CustomData.SaveAsync(Db, model.Id, cfValues);
+        if (newReferral && await referrals.WelcomeAsync(model.Id, CurrentUserId) is { } welcome)
+        {
+            await Db.SaveChangesAsync();
+            TempData["Success"] = I18n.T("Đã lưu khách hàng và tặng voucher chào mừng {0}.", welcome.Code);
+            return RedirectToAction(nameof(Details), new { id = model.Id });
+        }
         TempData["Success"] = I18n.T("Đã lưu khách hàng.");
         return RedirectToAction(nameof(Details), new { id = model.Id });
     }

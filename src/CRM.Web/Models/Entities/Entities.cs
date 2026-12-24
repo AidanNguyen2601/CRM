@@ -183,6 +183,14 @@ public class Customer : IOwned, IBranchScoped
 
     /// <summary>Phân khúc RFM (tự tính hằng giờ từ hoá đơn); điểm R-F-M dạng "545"</summary>
     [Display(Name = "Phân khúc RFM")] public RfmSegment? RfmSegment { get; set; }
+    /// <summary>Hạn mức công nợ (đồng): tổng còn phải thu của hoá đơn đã phát hành + chứng từ mới không vượt quá; null = không giới hạn</summary>
+    [Column(TypeName = "decimal(18,0)")][Range(0, 1_000_000_000_000)][Display(Name = "Hạn mức công nợ")] public decimal? CreditLimit { get; set; }
+    /// <summary>Số ngày quá hạn tối đa của hoá đơn cũ trước khi chặn bán thêm; null = không xét</summary>
+    [Range(0, 3650)][Display(Name = "Số ngày quá hạn tối đa")] public int? CreditDays { get; set; }
+    /// <summary>Khách hàng đã giới thiệu khách này (chương trình giới thiệu; không ràng buộc khóa ngoại)</summary>
+    [Display(Name = "Người giới thiệu")] public int? ReferredById { get; set; }
+    /// <summary>Mã giới thiệu nhập trên form (mã khách hàng của người giới thiệu) – không lưu</summary>
+    [NotMapped][StringLength(30)][Display(Name = "Mã giới thiệu")] public string? ReferrerCode { get; set; }
     [StringLength(3)] public string? RfmScore { get; set; }
     public DateTime? RfmUpdatedAt { get; set; }
 
@@ -286,6 +294,9 @@ public class Lead : IOwned, IBranchScoped
 
     [Display(Name = "Nguồn")]
     public LeadSource Source { get; set; } = LeadSource.Website;
+    /// <summary>Khách hàng đã giới thiệu lead này (chuyển đổi lead thì chuyển sang khách hàng mới)</summary>
+    public int? ReferredById { get; set; }
+    [NotMapped][StringLength(30)][Display(Name = "Mã giới thiệu")] public string? ReferrerCode { get; set; }
 
     [Display(Name = "Trạng thái")]
     public LeadStatus Status { get; set; } = LeadStatus.New;
@@ -517,6 +528,11 @@ public class Product
     [StringLength(100)]
     [Display(Name = "Xuất xứ")]
     public string? Origin { get; set; }
+
+
+    /// <summary>Chu kỳ bảo trì định kỳ (tháng)</summary>
+    [Range(1, 120)][Display(Name = "Bảo trì mỗi (tháng)")]
+    public int? MaintenanceMonths { get; set; }
 
     [Range(0, 600)]
     [Display(Name = "Bảo hành (tháng)")]

@@ -1,0 +1,87 @@
+@{
+    ViewData["Title"] = T("Duyệt");
+    var tab = (string)ViewBag.Tab;
+    var list = (List<ApprovalRequest>)ViewBag.List;
+    var discounts = ViewBag.Discounts as List<Quote> ?? new();
+    var delegations = (List<ApprovalDelegation>)ViewBag.Delegations;
+    var users = ViewBag.Users as SelectList;
+    var me = User.GetUserId();
+    string Badge(ApprovalStatus s) => s switch { ApprovalStatus.Approved => "bg-success", ApprovalStatus.Rejected => "bg-danger", ApprovalStatus.Cancelled => "text-bg-secondary", _ => "bg-warning text-dark" };
+}
+<div class="toolbar">
+    <div class="btn-group btn-group-sm">
+        <a class="btn btn-outline-secondary @(tab == "mine" ? "active" : "")" asp-action="Index">@T("Chờ tôi duyệt")</a>
+        <a class="btn btn-outline-secondary @(tab == "sent" ? "active" : "")" asp-action="Index" asp-route-tab="sent">@T("Tôi đã gửi")</a>
+        @if (User.SeesAll()) { <a class="btn btn-outline-secondary @(tab == "all" ? "active" : "")" asp-action="Index" asp-route-tab="all">@T("Tất cả")</a> }
+    </div>
+    @if (User.SeesAll())
+    {
+        <a class="btn btn-sm btn-outline-secondary ms-auto" asp-action="Credit">@Icon("coins") @T("Hạn mức tín dụng")</a>
+        <a class="btn btn-sm btn-outline-secondary" asp-action="Settings">@Icon("key") @T("Cấu hình duyệt")</a>
+    }
+</div>
+<div class="row g-3">
+    <div class="col-lg-8">
+        <div class="card mb-3"><div class="card-body p-0 table-responsive">
+            <table class="table table-hover mb-0 align-middle">
+                <thead><tr><th>@T("Đề nghị")</th><th>@T("Loại")</th><th class="money">@T("Số tiền")</th><th>@T("Người gửi")</th><th>@T("Tiến độ")</th></tr></thead>
+                <tbody>
+                @foreach (var r in list)
+                {
+                    <tr>
+                        <td><a asp-action="Details" asp-route-id="@r.Id" class="fw-semibold">@r.Title</a><div class="small text-muted">@r.RequestedAt.ToString("dd/MM/yyyy HH:mm")</div></td>
+                        <td class="small">@r.Kind.GetDisplayName()</td>
+                        <td class="money">@r.Amount.ToMoney()</td>
+                        <td class="small">@r.RequestedBy?.FullName</td>
+                        <td><span class="badge @Badge(r.Status)">@r.Status.GetDisplayName()</span>
+                            @if (r.Status == ApprovalStatus.Pending) { <span class="small text-muted">@T("cấp {0}/{1}", r.CurrentLevel, r.Steps.Count)</span> }</td>
+                    </tr>
+                }
+                @foreach (var q in discounts)
+                {
+                    <tr>
+                        <td><a asp-controller="Quotes" asp-action="Details" asp-route-id="@q.Id" class="fw-semibold">@T("Chiết khấu báo giá {0} – {1}", q.Number, q.Customer?.Name ?? "")</a><div class="small text-muted">@q.CreatedAt.ToString("dd/MM/yyyy")</div></td>
+                        <td class="small">@T("Chiết khấu {0}%", q.EffectiveDiscount.ToString("0.##"))</td>
+                        <td class="money">@q.Total.ToMoney()</td>
+                        <td class="small">@q.Owner?.FullName</td>
+                        <td><span class="badge bg-warning text-dark">@T("Chờ duyệt")</span></td>
+                    </tr>
+                }
+                @if (!list.Any() && !discounts.Any()) { <tr><td colspan="5" class="text-center text-muted p-4">@(tab == "mine" ? T("Không có việc chờ bạn duyệt.") : T("Chưa có đề nghị."))</td></tr> }
+                </tbody>
+            </table>
+        </div></div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card"><div class="card-header">@Icon("users") @T("Uỷ quyền duyệt khi vắng")</div>
+            <ul class="list-group list-group-flush small">
+                @foreach (var d in delegations)
+                {
+                    <li class="list-group-item d-flex gap-2 align-items-center">
+                        <div class="flex-grow-1"><b>@d.FromUser?.FullName</b> → <b>@d.ToUser?.FullName</b><div class="text-muted">@d.FromDate.ToDate() – @d.ToDate.ToDate()@(string.IsNullOrEmpty(d.Note) ? "" : " · " + d.Note)</div></div>
+                        @if (d.FromUserId == me || User.IsInRole(AppRoles.Admin)) { <form asp-action="RemoveDelegation" asp-route-id="@d.Id" method="post"><button class="btn btn-sm btn-link text-danger p-0">@T("Xóa")</button></form> }
+                    </li>
+                }
+                @if (!delegations.Any()) { <li class="list-group-item text-muted">@T("Chưa có uỷ quyền.")</li> }
+            </ul>
+            @if (users != null)
+            {
+                <div class="card-body border-top">
+                    <form asp-action="Delegate" method="post" class="row g-2">
+                        @if (User.IsInRole(AppRoles.Admin))
+                        {
+                            <div class="col-12"><label class="form-label small">@T("Người uỷ quyền")</label>
+                                <select name="fromUserId" class="form-select form-select-sm"><option value="">@T("Tôi")</option>@foreach (var u in users) { <option value="@u.Value">@u.Text</option> }</select></div>
+                        }
+                        <div class="col-12"><label class="form-label small">@T("Người duyệt thay")</label><select name="toUserId" class="form-select form-select-sm" asp-items="users" required><option value="">--</option></select></div>
+                        <div class="col-6"><label class="form-label small">@T("Từ ngày")</label><input type="date" name="fromDate" value="@DateTime.Today.ToString("yyyy-MM-dd")" class="form-control form-control-sm" required /></div>
+                        <div class="col-6"><label class="form-label small">@T("Đến ngày")</label><input type="date" name="toDate" value="@DateTime.Today.AddDays(7).ToString("yyyy-MM-dd")" class="form-control form-control-sm" required /></div>
+                        <div class="col-12"><input name="note" maxlength="300" class="form-control form-control-sm" placeholder="@T("Ghi chú (vd. nghỉ phép)")" /></div>
+                        <div class="col-12"><button class="btn btn-sm btn-outline-primary w-100">@T("Uỷ quyền")</button></div>
+                    </form>
+                    <div class="form-text">@T("Trong thời gian uỷ quyền, người được chọn duyệt thay các đề nghị đang chờ bạn (hợp đồng, vượt hạn mức).")</div>
+                </div>
+            }
+        </div>
+    </div>
+</div>

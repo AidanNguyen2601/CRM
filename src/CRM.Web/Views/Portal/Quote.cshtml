@@ -1,0 +1,92 @@
+@model Quote
+@{
+    ViewData["Title"] = T("Báo giá {0}", Model.Number);
+    var resp = ViewBag.Response as QuoteResponse;
+    var otpRequired = (bool)ViewBag.OtpRequired;
+    var otpSent = (bool)ViewBag.OtpSent;
+    var open = Model.Status == QuoteStatus.Sent && Model.ValidUntil.Date >= DateTime.Today;
+    var pc = ViewBag.PortalContact as Contact;
+}
+<div class="mb-2"><a asp-action="Quotes" class="small">← @T("Báo giá")</a></div>
+<div class="card mb-3"><div class="card-body">
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-2"><h4 class="mb-0">@T("Báo giá {0}", Model.Number)</h4><partial name="_Badge" model="Model.Status" />
+        <span class="ms-auto small text-muted">@T("Ngày {0} · hiệu lực đến {1}", Model.QuoteDate.ToDate(), Model.ValidUntil.ToDate()) · @T("Phụ trách: {0}", Model.Owner?.FullName ?? "")</span></div>
+    <div class="table-responsive"><table class="table table-sm" data-no-grid>
+        <thead><tr><th>#</th><th>@T("Hàng hoá / dịch vụ")</th><th>@T("ĐVT")</th><th class="text-end">@T("SL")</th><th class="money">@T("Đơn giá")</th><th class="text-end">@T("CK %")</th><th class="money">@T("Thành tiền")</th></tr></thead>
+        <tbody>
+        @{ var i = 0; }
+        @foreach (var l in Model.Lines.OrderBy(l => l.SortOrder))
+        {
+            <tr><td>@(++i)</td><td>@l.Description</td><td>@l.Unit</td><td class="text-end">@l.Quantity.ToString("0.##")</td><td class="money">@l.UnitPrice.ToMoney()</td><td class="text-end">@(l.DiscountPercent > 0 ? l.DiscountPercent.ToString("0.##") : "")</td><td class="money">@l.LineTotal.ToMoney()</td></tr>
+        }
+        </tbody>
+        <tfoot>
+            <tr><td colspan="6" class="text-end">@T("Cộng tiền hàng")</td><td class="money">@Model.SubTotal.ToMoney()</td></tr>
+            @if (Model.DiscountAmount > 0) { <tr><td colspan="6" class="text-end">@T("Chiết khấu ({0}%)", Model.DiscountPercent.ToString("0.##"))</td><td class="money">-@Model.DiscountAmount.ToMoney()</td></tr> }
+            @if (Model.VoucherDiscount > 0) { <tr><td colspan="6" class="text-end">@T("Voucher {0}", Model.VoucherCode)</td><td class="money">-@Model.VoucherDiscount.ToMoney()</td></tr> }
+            <tr><td colspan="6" class="text-end">@T("Thuế GTGT ({0}%)", Model.VatPercent.ToString("0.##"))</td><td class="money">@Model.VatAmount.ToMoney()</td></tr>
+            <tr class="fw-bold"><td colspan="6" class="text-end">@T("TỔNG THANH TOÁN")</td><td class="money">@Model.Total.ToMoney()</td></tr>
+        </tfoot>
+    </table></div>
+    @if (!string.IsNullOrEmpty(Model.Terms)) { <div class="small"><b>@T("Điều khoản:")</b> @Model.Terms</div> }
+</div></div>
+
+@if (resp != null)
+{
+    <div class="alert @(resp.Accepted ? "alert-success" : "alert-secondary")">
+        @if (resp.Accepted) { @T("Đã chấp nhận lúc {0} – người ký: {1}{2}", resp.CreatedAt.ToString("dd/MM/yyyy HH:mm"), resp.SignerName ?? "", string.IsNullOrEmpty(resp.SignerTitle) ? "" : " (" + resp.SignerTitle + ")") }
+        else { @T("Đã từ chối lúc {0}: {1}", resp.CreatedAt.ToString("dd/MM/yyyy HH:mm"), resp.Reason ?? "") }
+    </div>
+}
+@if (open)
+{
+    <div class="row g-3">
+        <div class="col-lg-7"><div class="card h-100"><div class="card-header">@T("Chấp nhận báo giá")</div><div class="card-body">
+            @if (otpRequired && !otpSent)
+            {
+                <p class="small">@T("Để ký chấp nhận, Quý khách nhận mã xác nhận gửi tới email {0}.", pc?.Email ?? "")</p>
+                <form asp-action="QuoteOtp" asp-route-id="@Model.Id" method="post"><button class="btn btn-outline-primary">@T("Gửi mã xác nhận")</button></form>
+            }
+            else
+            {
+                <form asp-action="AcceptQuote" asp-route-id="@Model.Id" method="post" id="acceptForm">
+                    <div class="row g-2">
+                        <div class="col-md-6"><label class="form-label small">@T("Họ tên người ký") *</label><input name="signerName" class="form-control" maxlength="150" required value="@pc?.FullName" /></div>
+                        <div class="col-md-6"><label class="form-label small">@T("Chức vụ")</label><input name="signerTitle" class="form-control" maxlength="150" value="@pc?.JobTitle" /></div>
+                    </div>
+                    <label class="form-label small mt-2">@T("Chữ ký (ký bằng chuột / ngón tay)")</label>
+                    <div class="border rounded bg-white" style="touch-action:none"><canvas id="sig" height="140" style="width:100%;height:140px;display:block"></canvas></div>
+                    <button type="button" class="btn btn-sm btn-link px-0" id="sigClear">@T("Ký lại")</button>
+                    <input type="hidden" name="signature" id="sigData" />
+                    @if (otpRequired) { <div class="mt-2"><label class="form-label small">@T("Mã xác nhận (6 số) đã gửi tới email") *</label><input name="otp" class="form-control" style="max-width:160px" inputmode="numeric" maxlength="6" required autocomplete="one-time-code" /></div> }
+                    <div class="form-check mt-2"><input class="form-check-input" type="checkbox" name="agree" value="true" id="agree" required /><label class="form-check-label small" for="agree">@T("Tôi đồng ý với nội dung, đơn giá và điều khoản của báo giá {0}, tổng thanh toán {1} đ.", Model.Number, Model.Total.ToMoney())</label></div>
+                    <button class="btn btn-success mt-2">@T("Ký và chấp nhận")</button>
+                </form>
+                @if (otpRequired) { <form asp-action="QuoteOtp" asp-route-id="@Model.Id" method="post" class="mt-1"><button class="btn btn-sm btn-link px-0">@T("Gửi lại mã")</button></form> }
+            }
+        </div></div></div>
+        <div class="col-lg-5"><div class="card h-100"><div class="card-header">@T("Chưa đồng ý?")</div><div class="card-body">
+            <form asp-action="RejectQuote" asp-route-id="@Model.Id" method="post">
+                <textarea name="reason" class="form-control mb-2" rows="4" maxlength="1000" required placeholder="@T("Lý do (giá, số lượng, thời gian…) để chúng tôi điều chỉnh")"></textarea>
+                <button class="btn btn-outline-danger" onclick="return confirm('@T("Từ chối báo giá này?")')">@T("Từ chối báo giá")</button>
+            </form>
+        </div></div></div>
+    </div>
+}
+else if (Model.Status == QuoteStatus.Sent) { <div class="alert alert-warning">@T("Báo giá đã hết hiệu lực – vui lòng liên hệ nhân viên phụ trách để được báo giá lại.")</div> }
+@section Scripts {
+<script>
+(function () {
+    const c = document.getElementById('sig'); if (!c) return;
+    const ctx = c.getContext('2d'); let drawing = false, dirty = false;
+    function size() { const r = c.getBoundingClientRect(); c.width = r.width; c.height = 140; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.strokeStyle = '#1a237e'; }
+    size(); window.addEventListener('resize', () => { if (!dirty) size(); });
+    const pos = e => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    c.addEventListener('pointerdown', e => { drawing = true; dirty = true; c.setPointerCapture(e.pointerId); ctx.beginPath(); ctx.moveTo(...pos(e)); });
+    c.addEventListener('pointermove', e => { if (!drawing) return; ctx.lineTo(...pos(e)); ctx.stroke(); });
+    c.addEventListener('pointerup', () => drawing = false);
+    document.getElementById('sigClear').addEventListener('click', () => { ctx.clearRect(0, 0, c.width, c.height); dirty = false; });
+    document.getElementById('acceptForm').addEventListener('submit', () => { document.getElementById('sigData').value = dirty ? c.toDataURL('image/png') : ''; });
+})();
+</script>
+}
