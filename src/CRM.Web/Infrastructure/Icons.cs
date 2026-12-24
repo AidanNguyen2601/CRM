@@ -150,6 +150,8 @@ public static class Icons
         "Referrals" => "users",
         "Assets" => "product",
         "Complaints" => "alert",
+        "Care" => "calendar",
+        "Expenses" => "coins",
         "Campaigns" => action == "Segment" ? "target" : "campaign",
         "Account" => "key",
         _ => null

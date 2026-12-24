@@ -1,0 +1,43 @@
+@model Expense
+@{
+    ViewData["Title"] = T("Chi phí {0}", Model.Number);
+    var req = ViewBag.Request as ApprovalRequest;
+    var me = User.GetUserId();
+    var manager = User.IsInRole(AppRoles.Admin) || User.IsInRole(AppRoles.Manager);
+}
+<div class="toolbar">
+    <a asp-action="Index" class="small">← @T("Chi phí bán hàng")</a>
+    @if (Model.IsEditable)
+    {
+        <a class="btn btn-outline-primary ms-auto" asp-action="Edit" asp-route-id="@Model.Id">@T("Sửa")</a>
+        <form asp-action="Submit" asp-route-id="@Model.Id" method="post"><button class="btn btn-primary">@T("Gửi duyệt")</button></form>
+        <form asp-action="Delete" asp-route-id="@Model.Id" method="post" data-confirm="@T("Xoá phiếu chi phí {0}?", Model.Number)"><button class="btn btn-outline-danger">@T("Xoá")</button></form>
+    }
+</div>
+<div class="row g-3">
+    <div class="col-lg-5"><div class="card"><div class="card-body">
+        <div class="d-flex align-items-center gap-2"><h5 class="mb-0">@Model.Number</h5>
+            <span class="badge @(Model.Status switch { ExpenseStatus.Paid => "bg-success", ExpenseStatus.Approved => "bg-info text-dark", ExpenseStatus.Rejected => "bg-danger", ExpenseStatus.Submitted => "bg-warning text-dark", _ => "text-bg-light border" })">@Model.Status.GetDisplayName()</span></div>
+        <div class="fs-4 fw-bold mt-1">@Model.Amount.ToMoney() đ</div>
+        <table class="table table-sm small mt-2 mb-0">
+            <tr><td>@T("Ngày chi")</td><td>@Model.ExpenseDate.ToDate()</td></tr>
+            <tr><td>@T("Loại chi phí")</td><td>@Model.Category.GetDisplayName()</td></tr>
+            <tr><td>@T("Nội dung")</td><td>@Model.Description</td></tr>
+            <tr><td>@T("Người chi")</td><td>@Model.Owner?.FullName</td></tr>
+            @if (Model.Customer != null) { <tr><td>@T("Khách hàng")</td><td><a asp-controller="Customers" asp-action="Details" asp-route-id="@Model.CustomerId">@Model.Customer.Name</a></td></tr> }
+            @if (ViewBag.Opportunity is string opp) { <tr><td>@T("Cơ hội")</td><td><a asp-controller="Opportunities" asp-action="Details" asp-route-id="@Model.OpportunityId">@opp</a></td></tr> }
+            @if (Model.SubmittedAt.HasValue) { <tr><td>@T("Gửi duyệt")</td><td>@Model.SubmittedAt.Value.ToString("dd/MM/yyyy HH:mm")</td></tr> }
+            @if (Model.PaidAt.HasValue) { <tr><td>@T("Thanh toán")</td><td>@Model.PaidAt.Value.ToDate() · @ViewBag.PaidBy</td></tr> }
+        </table>
+        @if (Model.Status == ExpenseStatus.Rejected && !string.IsNullOrEmpty(Model.RejectReason)) { <div class="alert alert-danger small mt-2 mb-0">@T("Lý do từ chối: {0}", Model.RejectReason)</div> }
+        @if (req != null) { <div class="small mt-2"><a asp-controller="Approvals" asp-action="Details" asp-route-id="@req.Id">@T("Đề nghị duyệt: {0}", req.Status == ApprovalStatus.Pending ? T("chờ duyệt cấp {0}/{1}", req.CurrentLevel, req.Steps.Count) : req.Status.GetDisplayName())</a></div> }
+        @if (Model.Status == ExpenseStatus.Approved && manager)
+        {
+            <form asp-action="MarkPaid" asp-route-id="@Model.Id" method="post" class="d-flex gap-2 mt-3">
+                <input type="date" name="paidAt" value="@DateTime.Today.ToString("yyyy-MM-dd")" class="form-control form-control-sm" style="width:160px" />
+                <button class="btn btn-sm btn-success">@T("Đã thanh toán cho người chi")</button>
+            </form>
+        }
+    </div></div></div>
+    <div class="col-lg-7">@await Component.InvokeAsync("Attachments", new { type = AttachmentTarget.Expense, id = Model.Id, hint = T("Ảnh hoá đơn, biên lai, vé…") })</div>
+</div>

@@ -155,6 +155,24 @@
                         <span class="fs-4 fw-semibold">@(((int)ViewBag.LoyaltyPoints).ToString("N0"))</span> <span class="text-muted small">@T("điểm")</span></div>
                         <div class="small text-muted">@T("Tích lũy {0} điểm", ((int)ViewBag.LoyaltyLifetime).ToString("N0"))@(lyNext != null ? " · " + T("còn {0} điểm lên {1}", lyNext.MinPoints - (int)ViewBag.LoyaltyLifetime, lyNext.Label) : "")</div></div></div>
             }
+            @if (ViewBag.Care is CareRow care)
+            {
+                var careLate = care.DaysOverdue(DateTime.Today);
+                <div class="card mb-3 @(careLate > 0 ? "border-warning" : "")"><div class="card-header d-flex">@Icon("calendar") @T("Chăm sóc định kỳ")<a asp-controller="Care" asp-action="Index" class="ms-auto small fw-normal">@T("Danh sách →")</a></div><div class="card-body small">
+                    <div>@T("Chu kỳ {0} ngày · liên hệ gần nhất: {1}", care.Interval, care.LastContact.HasValue ? care.LastContact.Value.ToDate() + " (" + care.LastType?.GetDisplayName() + ")" : T("chưa có"))</div>
+                    <div class="@(careLate > 0 ? "text-danger fw-semibold" : "")">@T("Hạn chăm sóc: {0}", care.Due.ToDate())@(careLate > 0 ? " · " + T("quá {0} ngày", careLate) : "")</div>
+                    <form asp-controller="Care" asp-action="LogContact" method="post" class="d-flex gap-1 mt-2">
+                        <input type="hidden" name="customerId" value="@Model.Customer.Id" /><input type="hidden" name="returnUrl" value="@(Context.Request.Path + Context.Request.QueryString)" />
+                        <select name="type" class="form-select form-select-sm" style="width:auto"><option value="Call">@T("Cuộc gọi")</option><option value="Meeting">@T("Cuộc họp")</option><option value="Email">@T("Email")</option></select>
+                        <input name="note" class="form-control form-control-sm" maxlength="2000" placeholder="@T("Kết quả (tuỳ chọn)")" />
+                        <button class="btn btn-sm btn-outline-success text-nowrap">@T("Đã liên hệ")</button>
+                    </form>
+                </div></div>
+            }
+            @if ((decimal)ViewBag.Expense12m > 0)
+            {
+                <div class="card mb-3"><div class="card-body small d-flex">@Icon("coins")<span class="ms-1">@T("Chi phí bán hàng 12 tháng: {0} đ", ((decimal)ViewBag.Expense12m).ToMoney())</span><a asp-controller="Expenses" asp-action="Index" asp-route-customerId="@Model.Customer.Id" class="ms-auto">@T("Xem")</a></div></div>
+            }
             @if (ViewBag.Complaints is List<Complaint> cps && cps.Count > 0)
             {
                 <div class="card mb-3 @(cps.Any(x => x.IsOpen) ? "border-danger" : "")"><div class="card-header">@Icon("alert") @T("Khiếu nại")</div>

@@ -120,6 +120,8 @@ builder.Services.AddScoped<QuoteWorkflow>();
 builder.Services.AddScoped<ReferralService>();
 builder.Services.AddScoped<AssetCareService>();
 builder.Services.AddScoped<ComplaintService>();
+builder.Services.AddScoped<CareService>();
+builder.Services.AddScoped<ExpenseService>();
 builder.Services.AddScoped<LoyaltyService>();
 builder.Services.AddScoped<ScenarioService>();
 builder.Services.AddHttpClient("taxlookup", c => { c.Timeout = TimeSpan.FromSeconds(8); c.DefaultRequestHeaders.UserAgent.ParseAdd("CRM-TaxLookup/1.0"); });

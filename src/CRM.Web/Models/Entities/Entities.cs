@@ -189,6 +189,10 @@ public class Customer : IOwned, IBranchScoped
     [Range(0, 3650)][Display(Name = "Số ngày quá hạn tối đa")] public int? CreditDays { get; set; }
     /// <summary>Khách hàng đã giới thiệu khách này (chương trình giới thiệu; không ràng buộc khóa ngoại)</summary>
     [Display(Name = "Người giới thiệu")] public int? ReferredById { get; set; }
+    /// <summary>Chu kỳ chăm sóc riêng của khách (ngày); null = theo quy tắc chung</summary>
+    [Range(1, 365)][Display(Name = "Chu kỳ chăm sóc (ngày)")] public int? CareIntervalDays { get; set; }
+    /// <summary>Hạn chăm sóc đã được giao việc (chặn giao trùng; cập nhật bởi tác vụ tự động)</summary>
+    public DateTime? CareTaskDue { get; set; }
     /// <summary>Mã giới thiệu nhập trên form (mã khách hàng của người giới thiệu) – không lưu</summary>
     [NotMapped][StringLength(30)][Display(Name = "Mã giới thiệu")] public string? ReferrerCode { get; set; }
     [StringLength(3)] public string? RfmScore { get; set; }

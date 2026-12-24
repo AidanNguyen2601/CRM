@@ -1,0 +1,80 @@
+@model List<CareRow>
+@{
+    ViewData["Title"] = T("Chăm sóc định kỳ");
+    var counts = (Dictionary<string, int>)ViewBag.Counts;
+    var filter = (string)ViewBag.Filter;
+    var s = (CareSettings)ViewBag.Settings;
+    var tiers = (List<LoyaltyTierDef>)ViewBag.Tiers;
+    var today = DateTime.Today;
+    var back = Context.Request.Path + Context.Request.QueryString;
+}
+@if (!s.Enabled) { <div class="alert alert-warning">@T("Lịch chăm sóc định kỳ đang tắt – bật trong phần cấu hình bên dưới.")</div> }
+<div class="toolbar">
+    <div class="btn-group btn-group-sm">
+        <a class="btn btn-outline-secondary @(filter == "overdue" ? "active" : "")" asp-action="Index" asp-route-filter="overdue" asp-route-ownerId="@ViewBag.OwnerId">@T("Quá hạn chăm sóc") (@counts["overdue"])</a>
+        <a class="btn btn-outline-secondary @(filter == "soon" ? "active" : "")" asp-action="Index" asp-route-filter="soon" asp-route-ownerId="@ViewBag.OwnerId">@T("Đến hạn trong 7 ngày") (@counts["soon"])</a>
+        <a class="btn btn-outline-secondary @(filter == "all" ? "active" : "")" asp-action="Index" asp-route-filter="all" asp-route-ownerId="@ViewBag.OwnerId">@T("Tất cả khách theo dõi") (@counts["all"])</a>
+    </div>
+    <form method="get" class="d-flex gap-2 ms-auto"><input type="hidden" name="filter" value="@filter" />
+        @if (ViewBag.Owners is SelectList owners) { <select name="ownerId" class="form-select form-select-sm" asp-items="owners" onchange="this.form.submit()"><option value="">@T("Tất cả nhân viên")</option></select> }
+        <input name="q" value="@ViewBag.Q" class="form-control form-control-sm" placeholder="@T("Tên / mã khách...")" /><button class="btn btn-sm btn-outline-primary">@T("Tìm")</button></form>
+</div>
+<div class="card mb-3"><div class="card-body p-0 table-responsive">
+<table class="table table-hover mb-0 align-middle">
+    <thead><tr><th>@T("Khách hàng")</th><th>@T("Phụ trách")</th><th class="text-end">@T("Chu kỳ")</th><th>@T("Liên hệ gần nhất")</th><th>@T("Hạn chăm sóc")</th><th style="min-width:260px"></th></tr></thead>
+    <tbody>
+    @foreach (var r in Model)
+    {
+        var late = r.DaysOverdue(today);
+        <tr>
+            <td><a asp-controller="Customers" asp-action="Details" asp-route-id="@r.CustomerId" class="fw-semibold">@r.Name</a><div class="small text-muted">@r.Code</div></td>
+            <td class="small">@r.OwnerName</td>
+            <td class="text-end small">@T("{0} ngày", r.Interval)</td>
+            <td class="small">@if (r.LastContact.HasValue) { <span>@r.LastContact.Value.ToDate()</span> <span class="text-muted">@r.LastType?.GetDisplayName()</span> } else { <span class="text-muted">@T("Chưa có")</span> }</td>
+            <td class="small @(late > 0 ? "text-danger fw-semibold" : "")">@r.Due.ToDate()@(late > 0 ? " · " + T("quá {0} ngày", late) : "")</td>
+            <td>
+                <form asp-action="LogContact" method="post" class="d-flex gap-1">
+                    <input type="hidden" name="customerId" value="@r.CustomerId" /><input type="hidden" name="returnUrl" value="@back" />
+                    <select name="type" class="form-select form-select-sm" style="width:auto"><option value="Call">@T("Cuộc gọi")</option><option value="Meeting">@T("Cuộc họp")</option><option value="Email">@T("Email")</option></select>
+                    <input name="note" class="form-control form-control-sm" maxlength="2000" placeholder="@T("Kết quả (tuỳ chọn)")" />
+                    <button class="btn btn-sm btn-outline-success text-nowrap">@T("Đã liên hệ")</button>
+                </form>
+            </td>
+        </tr>
+    }
+    @if (!Model.Any()) { <tr><td colspan="6" class="text-center text-muted p-4">@T("Không có khách hàng nào trong danh sách này.")</td></tr> }
+    </tbody>
+</table>
+</div></div>
+<div class="small text-muted mb-3">@T("Liên hệ gần nhất = hoạt động đã hoàn thành gần nhất với khách (cuộc gọi, cuộc họp, email, công việc). Hệ thống tự giao việc chăm sóc cho người phụ trách trước hạn {0} ngày.", s.LeadDays)</div>
+
+@if (User.SeesAll())
+{
+    <div class="card" style="max-width:900px"><div class="card-header">@Icon("key") @T("Cấu hình chu kỳ chăm sóc")</div><div class="card-body">
+        <form asp-action="SaveSettings" method="post">
+            <div class="row g-3 align-items-end mb-3">
+                <div class="col-md-3"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="enabled" value="true" checked="@s.Enabled" id="ce" /><input type="hidden" name="enabled" value="false" /><label class="form-check-label" for="ce">@T("Bật")</label></div></div>
+                <div class="col-md-3"><label class="form-label small">@T("Chu kỳ mặc định (ngày)")</label><input name="defaultDays" type="number" min="0" max="365" class="form-control form-control-sm" value="@s.DefaultDays" /><div class="form-text">@T("Áp cho khách đang mua hàng / đối tác; 0 = chỉ theo quy tắc")</div></div>
+                <div class="col-md-3"><div class="form-check"><input class="form-check-input" type="checkbox" name="autoTask" value="true" checked="@s.AutoTask" id="ca" /><input type="hidden" name="autoTask" value="false" /><label class="form-check-label" for="ca">@T("Tự giao việc chăm sóc")</label></div></div>
+                <div class="col-md-3"><label class="form-label small">@T("Giao việc trước hạn (ngày)")</label><input name="leadDays" type="number" min="0" max="30" class="form-control form-control-sm" value="@s.LeadDays" /></div>
+                <div class="col-md-3"><label class="form-label small">@T("Tối đa việc đang mở / người")</label><input name="maxOpen" type="number" min="0" max="200" class="form-control form-control-sm" value="@s.MaxOpenPerOwner" /><div class="form-text">@T("0 = không giới hạn")</div></div>
+            </div>
+            <table class="table table-sm align-middle">
+                <thead><tr><th>@T("Tên quy tắc")</th><th>@T("Hạng thành viên")</th><th>@T("Nhóm RFM")</th><th>@T("Chu kỳ (ngày)")</th></tr></thead>
+                <tbody>
+                @foreach (var r in s.Rules.Append(new CareRule { Days = 0 }))
+                {
+                    <tr>
+                        <td><input name="ruleName" class="form-control form-control-sm" maxlength="100" value="@r.Name" placeholder="@T("vd. Khách VIP")" /></td>
+                        <td><select name="ruleTier" class="form-select form-select-sm"><option value="">@T("(bất kỳ)")</option>@foreach (var t in tiers) { <option value="@t.Id" selected="@(r.TierId == t.Id)">@t.Label</option> }</select></td>
+                        <td><select name="ruleRfm" class="form-select form-select-sm"><option value="">@T("(bất kỳ)")</option>@foreach (var g in Enum.GetValues<RfmSegment>()) { <option value="@g" selected="@(r.Rfm == g)">@g.GetDisplayName()</option> }</select></td>
+                        <td><input name="ruleDays" type="number" min="0" max="365" class="form-control form-control-sm" value="@(r.Days > 0 ? r.Days : "")" placeholder="@T("thêm quy tắc")" /></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+            <div class="form-text mb-2">@T("Khách khớp nhiều quy tắc lấy chu kỳ ngắn nhất (và không dài hơn chu kỳ mặc định). Chu kỳ riêng từng khách đặt ở hồ sơ khách hàng (Sửa → Chu kỳ chăm sóc). Xoá quy tắc: để trống số ngày.")</div>
+            <button class="btn btn-primary">@T("Lưu")</button>
+        </form>
+    </div></div>
+}

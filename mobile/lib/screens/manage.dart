@@ -175,6 +175,12 @@ class UrgentScreen extends StatelessWidget {
     if (await run(context, () => api.post('mobile/v1/assets/${a['id']}/visits', {'kind': 'Maintenance', 'notes': note}), 'Đã ghi nhận bảo trì.')) reload();
   }
 
+  Future<void> logContact(BuildContext context, Map<String, dynamic> c, VoidCallback reload) async {
+    final note = await askText(context, 'Đã liên hệ ${c['name']} – nội dung trao đổi');
+    if (note == null || !context.mounted) return;
+    if (await run(context, () => api.post('mobile/v1/care/${c['customerId']}/contact', {'type': 'Call', 'note': note}), 'Đã ghi nhận liên hệ.')) reload();
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Việc gấp')),
@@ -184,8 +190,9 @@ class UrgentScreen extends StatelessWidget {
             final complaints = (d['complaints'] as List).cast<Map<String, dynamic>>();
             final maintenance = (d['maintenance'] as List).cast<Map<String, dynamic>>();
             final refunds = (d['refunds'] as List).cast<Map<String, dynamic>>();
+            final care = ((d['care'] as List?) ?? const []).cast<Map<String, dynamic>>();
             return [
-              if (complaints.isEmpty && maintenance.isEmpty && refunds.isEmpty) const Empty('Không có việc gấp.', icon: Icons.check_circle_outline),
+              if (complaints.isEmpty && maintenance.isEmpty && refunds.isEmpty && care.isEmpty) const Empty('Không có việc gấp.', icon: Icons.check_circle_outline),
               if (complaints.isNotEmpty) const Section('Khiếu nại cần xử lý'),
               for (final c in complaints)
                 ListTile(
@@ -207,6 +214,14 @@ class UrgentScreen extends StatelessWidget {
                   leading: const Icon(Icons.payments, color: green),
                   title: Text('${r['number']} · ${money(r['amount'])}'),
                   subtitle: Text('${r['customer'] ?? ''} · ghi đã chi trên web sau khi chuyển khoản'),
+                ),
+              if (care.isNotEmpty) const Section('Khách quá hạn chăm sóc'),
+              for (final c in care)
+                ListTile(
+                  leading: const Icon(Icons.support_agent, color: red),
+                  title: Text('${c['name']}'),
+                  subtitle: Text('Quá hạn ${c['daysOverdue']} ngày · liên hệ gần nhất ${c['lastContact'] != null ? date(c['lastContact']) : 'chưa có'} · chu kỳ ${c['interval']} ngày'),
+                  trailing: TextButton(onPressed: () => logContact(context, c, reload), child: const Text('Đã liên hệ')),
                 ),
             ];
           },

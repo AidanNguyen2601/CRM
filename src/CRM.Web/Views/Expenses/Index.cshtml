@@ -1,0 +1,44 @@
+@model PagedList<Expense>
+@{
+    ViewData["Title"] = T("Chi phí bán hàng");
+    var counts = (Dictionary<ExpenseStatus, (int N, decimal A)>)ViewBag.Counts;
+    var byCat = (Dictionary<ExpenseCategory, decimal>)ViewBag.ByCategory;
+    var status = (ExpenseStatus?)ViewBag.Status;
+    (int N, decimal A) C(ExpenseStatus s) => counts.TryGetValue(s, out var v) ? v : (0, 0);
+    string Badge(ExpenseStatus s) => s switch { ExpenseStatus.Paid => "bg-success", ExpenseStatus.Approved => "bg-info text-dark", ExpenseStatus.Rejected => "bg-danger", ExpenseStatus.Submitted => "bg-warning text-dark", _ => "text-bg-light border" };
+}
+<div class="row g-3 mb-3">
+    <div class="col-md-3"><div class="card stat h-100"><div class="label">@T("Chờ duyệt")</div><div class="value">@C(ExpenseStatus.Submitted).A.ToMoney()</div></div></div>
+    <div class="col-md-3"><div class="card stat h-100"><div class="label">@T("Đã duyệt – chờ thanh toán")</div><div class="value">@C(ExpenseStatus.Approved).A.ToMoney()</div></div></div>
+    <div class="col-md-3"><div class="card stat h-100"><div class="label">@T("Đã thanh toán")</div><div class="value">@C(ExpenseStatus.Paid).A.ToMoney()</div></div></div>
+    <div class="col-md-3"><div class="card stat h-100"><div class="label">@T("Theo loại (đã duyệt)")</div><div class="small">@foreach (var (cat, a) in byCat.OrderByDescending(x => x.Value).Take(3)) { <div class="d-flex"><span class="flex-grow-1">@cat.GetDisplayName()</span><b>@a.ToMoney()</b></div> }</div></div></div>
+</div>
+<div class="toolbar">
+    <div class="btn-group btn-group-sm">
+        <a class="btn btn-outline-secondary @(status == null ? "active" : "")" asp-action="Index" asp-route-ownerId="@ViewBag.OwnerId" asp-route-month="@ViewBag.Month">@T("Tất cả")</a>
+        @foreach (var s in Enum.GetValues<ExpenseStatus>()) { <a class="btn btn-outline-secondary @(status == s ? "active" : "")" asp-action="Index" asp-route-status="@s" asp-route-ownerId="@ViewBag.OwnerId" asp-route-month="@ViewBag.Month">@s.GetDisplayName() (@C(s).N)</a> }
+    </div>
+    <form method="get" class="d-flex gap-2 ms-auto"><input type="hidden" name="status" value="@status" />
+        @if (ViewBag.Owners is SelectList owners) { <select name="ownerId" class="form-select form-select-sm" asp-items="owners"><option value="">@T("Tất cả nhân viên")</option></select> }
+        <input type="month" name="month" value="@ViewBag.Month" class="form-control form-control-sm" /><button class="btn btn-sm btn-outline-primary">@T("Lọc")</button></form>
+    <a class="btn btn-sm btn-outline-secondary" asp-action="Profit">@Icon("trending") @T("Lợi nhuận theo khách")</a>
+    <a class="btn btn-sm btn-primary" asp-action="Create">@T("+ Chi phí")</a>
+</div>
+<div class="card"><div class="card-body p-0 table-responsive">
+<table class="table table-hover mb-0 align-middle">
+    <thead><tr><th>@T("Số phiếu")</th><th>@T("Ngày chi")</th><th>@T("Loại chi phí")</th><th>@T("Nội dung")</th><th>@T("Khách hàng")</th><th>@T("Người chi")</th><th class="money">@T("Số tiền")</th><th>@T("Trạng thái")</th></tr></thead>
+    <tbody>
+    @foreach (var e in Model.Items)
+    {
+        <tr>
+            <td><a asp-action="Details" asp-route-id="@e.Id" class="fw-semibold">@e.Number</a></td>
+            <td class="small">@e.ExpenseDate.ToDate()</td><td class="small">@e.Category.GetDisplayName()</td><td class="small">@e.Description</td>
+            <td class="small">@e.Customer?.Name</td><td class="small">@e.Owner?.FullName</td>
+            <td class="money">@e.Amount.ToMoney()</td><td><span class="badge @Badge(e.Status)">@e.Status.GetDisplayName()</span></td>
+        </tr>
+    }
+    @if (!Model.Items.Any()) { <tr><td colspan="8" class="text-center text-muted p-4">@T("Chưa có phiếu chi phí.")</td></tr> }
+    </tbody>
+</table>
+</div></div>
+<partial name="_Pager" model="Model" />

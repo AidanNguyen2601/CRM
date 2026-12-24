@@ -239,3 +239,99 @@ public class ComplaintRefundTests
         Assert.Equal(3, await t.Get<LoyaltyService>().ReverseForRefundAsync(TestDb.CustomerId, 10, 22_000_000, "PC-1", null));
     }
 }
+
+public class CareTests
+{
+    [Fact]
+    public async Task Due_counts_from_last_completed_activity_and_log_contact_closes_care_task()
+    {
+        using var t = new TestDb();
+        var c = await t.Db.Customers.FindAsync(TestDb.CustomerId);
+        c!.CreatedAt = DateTime.Today.AddDays(-200); c.CareIntervalDays = 30;
+        t.Db.Activities.AddRange(
+            new Activity { Subject = "Gọi", CustomerId = TestDb.CustomerId, OwnerId = TestDb.Sales1, Status = ActivityStatus.Completed, DueDate = DateTime.Today.AddDays(-50), CompletedAt = DateTime.Today.AddDays(-40), BranchId = 1 },
+            new Activity { Subject = "Chăm sóc định kỳ: Công ty", CustomerId = TestDb.CustomerId, OwnerId = TestDb.Sales1, Status = ActivityStatus.Planned, DueDate = DateTime.Today, BranchId = 1 });
+        await t.Db.SaveChangesAsync();
+        var svc = t.Get<CareService>();
+        var row = Assert.Single(await svc.ComputeAsync(t.Db.Customers));
+        Assert.Equal(DateTime.Today.AddDays(-10), row.Due);
+        Assert.Equal(10, row.DaysOverdue(DateTime.Today));
+
+        await svc.LogContactAsync(TestDb.CustomerId, ActivityType.Meeting, "Hỏi thăm", TestDb.Sales1);
+        row = Assert.Single(await svc.ComputeAsync(t.Db.Customers));
+        Assert.Equal(DateTime.Today.AddDays(30), row.Due);
+        Assert.Equal(ActivityType.Meeting, row.LastType);
+        Assert.False(await t.Db.Activities.AnyAsync(a => a.Status == ActivityStatus.Planned));
+    }
+
+    [Fact]
+    public async Task Prospects_and_inactive_are_not_tracked()
+    {
+        using var t = new TestDb();
+        (await t.Db.Customers.FindAsync(TestDb.CustomerId))!.Type = CustomerType.Prospect;
+        await t.Db.SaveChangesAsync();
+        Assert.Empty(await t.Get<CareService>().ComputeAsync(t.Db.Customers));
+    }
+}
+
+public class ExpenseTests
+{
+    private static async Task<(TestDb, Expense)> SetupAsync(decimal amount)
+    {
+        var t = new TestDb();
+        var e = new Expense { Number = "CP-1", OwnerId = TestDb.Sales1, ExpenseDate = DateTime.Today, Category = ExpenseCategory.Entertainment, Amount = amount, Description = "Tiếp khách", CustomerId = TestDb.CustomerId };
+        t.Db.Expenses.Add(e);
+        await t.Db.SaveChangesAsync();
+        return (t, e);
+    }
+
+    [Fact]
+    public async Task Approve_reject_and_cancel_update_expense_status()
+    {
+        var (t, e) = await SetupAsync(5_000_000);
+        using var _ = t;
+        var svc = t.Get<ExpenseService>();
+        var approvals = t.Get<ApprovalService>();
+        var mgr = TestDb.User(TestDb.Manager, AppRoles.Manager);
+
+        Assert.Null(await svc.SubmitAsync(e, TestDb.Sales1));
+        Assert.Equal(ExpenseStatus.Submitted, e.Status);
+        Assert.NotNull(await svc.SubmitAsync(e, TestDb.Sales1)); // không gửi lại khi đang chờ
+        var req = await t.Db.ApprovalRequests.SingleAsync(r => r.Kind == ApprovalKind.Expense);
+        Assert.Null(await approvals.DecideAsync(req.Id, false, "Thiếu hoá đơn", mgr, TestDb.Manager));
+        Assert.Equal(ExpenseStatus.Rejected, e.Status);
+        Assert.Equal("Thiếu hoá đơn", e.RejectReason);
+
+        Assert.Null(await svc.SubmitAsync(e, TestDb.Sales1));
+        req = await t.Db.ApprovalRequests.OrderBy(r => r.Id).LastAsync();
+        Assert.Null(await approvals.CancelAsync(req.Id, TestDb.User(TestDb.Sales1, AppRoles.Sales), TestDb.Sales1));
+        Assert.Equal(ExpenseStatus.Draft, e.Status);
+
+        Assert.Null(await svc.SubmitAsync(e, TestDb.Sales1));
+        Assert.NotNull(await svc.MarkPaidAsync(e, null, TestDb.Manager)); // chưa duyệt
+        req = await t.Db.ApprovalRequests.OrderBy(r => r.Id).LastAsync();
+        Assert.Null(await approvals.DecideAsync(req.Id, true, null, mgr, TestDb.Manager));
+        Assert.Equal(ExpenseStatus.Approved, e.Status);
+        Assert.Null(await svc.MarkPaidAsync(e, null, TestDb.Manager));
+        Assert.Equal(ExpenseStatus.Paid, e.Status);
+    }
+
+    [Fact]
+    public async Task Profit_subtracts_cost_and_approved_expenses_only()
+    {
+        var (t, e) = await SetupAsync(2_000_000);
+        using var _ = t;
+        t.Db.Products.Add(new Product { Id = 1, Code = "SP1", Name = "Máy", CostPrice = 6_000_000 });
+        var inv = new Invoice { Id = 1, Symbol = "1C26TCR", Number = "1", CustomerId = TestDb.CustomerId, Status = InvoiceStatus.Issued, InvoiceDate = DateTime.Today, SubTotal = 20_000_000, VoucherDiscount = 1_000_000, Total = 20_520_000, BranchId = 1 };
+        inv.Lines.Add(new InvoiceLine { ProductId = 1, Description = "Máy", Quantity = 2, UnitPrice = 10_000_000, LineTotal = 20_000_000 });
+        t.Db.Invoices.Add(inv);
+        t.Db.Expenses.Add(new Expense { Number = "CP-2", OwnerId = TestDb.Sales1, ExpenseDate = DateTime.Today, Amount = 3_000_000, Description = "Nháp", CustomerId = TestDb.CustomerId });
+        e.Status = ExpenseStatus.Approved;
+        await t.Db.SaveChangesAsync();
+        var row = Assert.Single(await t.Get<ExpenseService>().ProfitAsync(t.Db.Customers, DateTime.Today.AddDays(-30), DateTime.Today));
+        Assert.Equal(19_000_000, row.Revenue);
+        Assert.Equal(12_000_000, row.Cost);
+        Assert.Equal(2_000_000, row.Expense);
+        Assert.Equal(5_000_000, row.Profit);
+    }
+}

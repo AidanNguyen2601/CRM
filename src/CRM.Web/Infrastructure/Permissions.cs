@@ -26,7 +26,7 @@ public class PermissionService
 
     public static readonly PermModule[] Modules =
     {
-        new("Customers", "Khách hàng & liên hệ", new[] { "Customers", "Contacts", "Health", "Loyalty", "Rfm" }, new[] { View, Create, Edit, Delete }),
+        new("Customers", "Khách hàng & liên hệ", new[] { "Customers", "Contacts", "Health", "Loyalty", "Rfm", "Care" }, new[] { View, Create, Edit, Delete }),
         new("Leads", "Lead (KH tiềm năng)", new[] { "Leads" }, new[] { View, Create, Edit, Delete }),
         new("Opportunities", "Cơ hội bán hàng & dự báo", new[] { "Opportunities", "Forecast", "Upsell" }, new[] { View, Create, Edit, Delete }),
         new("Quotes", "Báo giá", new[] { "Quotes" }, new[] { View, Create, Edit, Delete }),
@@ -35,6 +35,7 @@ public class PermissionService
         new("Invoices", "Hoá đơn", new[] { "Invoices" }, new[] { View, Create, Edit, Delete }),
         new("Approvals", "Duyệt nhiều cấp & hạn mức tín dụng", new[] { "Approvals" }, new[] { View, Edit }),
         new("Payments", "Thanh toán & đối soát ngân hàng", new[] { "Payments", "BankRecon" }, new[] { View, Create, Edit, Delete }),
+        new("Expenses", "Chi phí bán hàng", new[] { "Expenses" }, new[] { View, Create, Edit, Delete }),
         new("Activities", "Lịch làm việc & công việc", new[] { "Activities", "Tasks" }, new[] { View, Create, Edit, Delete }),
         new("Campaigns", "Chiến dịch tiếp thị & form thu lead", new[] { "Campaigns", "WebForms", "Journeys" }, new[] { View, Create, Edit, Delete, Export }),
         new("Promotions", "Khuyến mãi & voucher", new[] { "Promotions" }, new[] { View, Create, Edit, Delete }),

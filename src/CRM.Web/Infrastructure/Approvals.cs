@@ -45,7 +45,14 @@ public class ApprovalPolicy
         Levels = new() { new() { MinAmount = 0, Role = AppRoles.Manager, Label = "Quản lý" }, new() { MinAmount = 50_000_000, Role = AppRoles.Admin, Label = "Giám đốc" } }
     };
 
-    public ApprovalKindPolicy For(ApprovalKind k) => k switch { ApprovalKind.Contract => Contract, ApprovalKind.Refund => Refund, _ => Credit };
+    /// <summary>Chi phí bán hàng: số tiền xét = số tiền chi</summary>
+    public ApprovalKindPolicy Expense { get; set; } = new()
+    {
+        Enabled = true,
+        Levels = new() { new() { MinAmount = 0, Role = AppRoles.Manager, Label = "Quản lý" }, new() { MinAmount = 20_000_000, Role = AppRoles.Admin, Label = "Giám đốc" } }
+    };
+
+    public ApprovalKindPolicy For(ApprovalKind k) => k switch { ApprovalKind.Contract => Contract, ApprovalKind.Refund => Refund, ApprovalKind.Expense => Expense, _ => Credit };
 
     /// <summary>Các cấp phải duyệt cho số tiền xét (rỗng = không cần duyệt)</summary>
     public List<ApprovalLevelDef> LevelsFor(ApprovalKind k, decimal amount)
@@ -69,7 +76,7 @@ public class ApprovalService
     public static string EntityUrl(string type, int id) => type switch
     {
         nameof(Contract) => $"/Contracts/Details/{id}", nameof(Invoice) => $"/Invoices/Details/{id}", nameof(Quote) => $"/Quotes/Details/{id}",
-        nameof(Refund) => $"/Complaints/RefundOf/{id}", _ => "/Approvals"
+        nameof(Refund) => $"/Complaints/RefundOf/{id}", nameof(Expense) => $"/Expenses/Details/{id}", _ => "/Approvals"
     };
 
     /// <summary>Đề nghị gần nhất của chứng từ</summary>
@@ -173,6 +180,8 @@ public class ApprovalService
         {
             Close(r, ApprovalStatus.Rejected);
             _notify.Add(r.RequestedById, "approval", I18n.T("Đề nghị bị từ chối: {0}", r.Title), url, userId, step.Comment);
+            if (r.Kind == ApprovalKind.Expense && await _db.Expenses.FirstOrDefaultAsync(x => x.Id == r.EntityId && x.Status == ExpenseStatus.Submitted) is { } exp)
+            { exp.Status = ExpenseStatus.Rejected; exp.DecidedAt = DateTime.Now; exp.RejectReason = Cut(step.Comment, 500); }
         }
         else if (r.Steps.FirstOrDefault(s => s.Level == r.CurrentLevel + 1) is { } next)
         {
@@ -187,6 +196,10 @@ public class ApprovalService
             if (r.Kind == ApprovalKind.Refund && r.EntityType == nameof(Refund)
                 && await _db.Refunds.FirstOrDefaultAsync(x => x.Id == r.EntityId && x.Status == RefundStatus.Pending && x.Amount == r.Amount) is { } refund)
                 refund.Status = RefundStatus.Approved;
+            // Phiếu chi phí được duyệt đủ cấp
+            if (r.Kind == ApprovalKind.Expense && r.EntityType == nameof(Expense)
+                && await _db.Expenses.FirstOrDefaultAsync(x => x.Id == r.EntityId && x.Status == ExpenseStatus.Submitted && x.Amount == r.Amount) is { } exp)
+            { exp.Status = ExpenseStatus.Approved; exp.DecidedAt = DateTime.Now; }
             _notify.Add(r.RequestedById, "approval", I18n.T("Đề nghị đã được duyệt: {0}", r.Title), EntityUrl(r.EntityType, r.EntityId), userId, step.Comment);
         }
         await _db.SaveChangesAsync();
@@ -200,6 +213,8 @@ public class ApprovalService
         if (r == null || r.Status != ApprovalStatus.Pending) return I18n.T("Đề nghị không còn chờ duyệt.");
         if (r.RequestedById != userId && !user.IsInRole(AppRoles.Admin) && !user.IsInRole(AppRoles.Manager)) return I18n.T("Chỉ người gửi đề nghị hoặc quản lý mới rút lại được.");
         Close(r, ApprovalStatus.Cancelled);
+        // Rút đề nghị chi phí → phiếu quay về nháp để sửa
+        if (r.Kind == ApprovalKind.Expense && await _db.Expenses.FirstOrDefaultAsync(x => x.Id == r.EntityId && x.Status == ExpenseStatus.Submitted) is { } exp) exp.Status = ExpenseStatus.Draft;
         await _db.SaveChangesAsync();
         return null;
     }

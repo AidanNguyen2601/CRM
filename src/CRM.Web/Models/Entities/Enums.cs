@@ -177,6 +177,8 @@ public enum AttachmentTarget
     Product = 10,
     Campaign = 11,
     Ticket = 12,
+    /// <summary>Ảnh hoá đơn / chứng từ của phiếu chi phí bán hàng</summary>
+    Expense = 13,
     /// <summary>File Excel đính kèm email báo cáo gửi định kỳ (chỉ quản trị tải được)</summary>
     ReportSchedule = 30
 }

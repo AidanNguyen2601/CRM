@@ -20,6 +20,9 @@ public record MobileCommentInput([Required, StringLength(4000)] string Body, boo
 public record MobileTicketActionInput(string Action, string? Resolution);
 public record MobileDecisionInput(bool Approve, string? Note);
 public record MobileAssetVisitInput(string? Kind, [StringLength(1000)] string? Notes, decimal? Cost, DateTime? Date);
+public record MobileContactInput(string? Type, [StringLength(2000)] string? Note);
+public record MobileReceiptInput([StringLength(200)] string FileName, string Base64);
+public record MobileExpenseInput(string? Category, decimal Amount, DateTime? Date, [Required, StringLength(500)] string Description, int? CustomerId, bool Submit, MobileReceiptInput? Receipt);
 public record MobileTicketInput(int CustomerId, [Required, StringLength(200)] string Subject, [StringLength(4000)] string? Description, string? Priority);
 
 /// <summary>Đăng nhập: cùng quy tắc với web (khoá tạm khi sai nhiều lần, xác thực 2 lớp, nhật ký đăng nhập)</summary>
@@ -115,7 +118,7 @@ public class MobileAppController : ApiBase
     [HttpGet("me")]
     public IActionResult Me()
     {
-        var modules = new[] { "Customers", "Leads", "Opportunities", "Quotes", "Invoices", "Activities", "Tickets", "Kpi", "Approvals", "Complaints", "Assets" };
+        var modules = new[] { "Customers", "Leads", "Opportunities", "Quotes", "Invoices", "Activities", "Tickets", "Kpi", "Approvals", "Complaints", "Assets", "Expenses" };
         return Ok(new
         {
             id = UserId, username = User.Identity!.Name, fullName = User.GetFullName(),
@@ -159,7 +162,9 @@ public class MobileAppController : ApiBase
             kpi = myKpi,
             // Việc chờ duyệt (đề nghị nhiều cấp + chiết khấu báo giá) và việc gấp (khiếu nại quá hạn / sắp hạn, bảo trì đến hạn)
             pendingApprovals = await PendingApprovalCountAsync(),
-            urgent = await UrgentCountAsync()
+            urgent = await UrgentCountAsync(),
+            // Khách quá hạn chăm sóc của tôi (app mới cộng vào nút Việc gấp; app cũ không biết trường này)
+            careOverdue = Can("Customers", PermissionService.View) ? (await MyOverdueCareAsync()).Count : 0
         });
     }
 
@@ -247,7 +252,87 @@ public class MobileAppController : ApiBase
             ? await Db.Refunds.AsNoTracking().Where(r => r.Status == RefundStatus.Approved).OrderBy(r => r.Id).Take(50)
                 .Select(r => new { r.Id, r.Number, customer = r.Customer!.Name, r.Amount, r.ComplaintId }).ToListAsync()
             : new();
-        return Ok(new { complaints, maintenance, refunds });
+        var care = Can("Customers", PermissionService.View)
+            ? (await MyOverdueCareAsync()).Take(50).Select(r => new { r.CustomerId, r.Name, due = r.Due, daysOverdue = r.DaysOverdue(today), lastContact = r.LastContact, r.Interval }).ToList<object>()
+            : new List<object>();
+        return Ok(new { complaints, maintenance, refunds, care });
+    }
+
+    /// <summary>Khách của chính người dùng đã quá hạn chăm sóc định kỳ</summary>
+    private async Task<List<CareRow>> MyOverdueCareAsync()
+    {
+        var today = DateTime.Today;
+        var rows = await HttpContext.RequestServices.GetRequiredService<CareService>().ComputeAsync(Db.Customers.VisibleTo(User, Db).Where(c => c.OwnerId == UserId));
+        return rows.Where(r => r.Due < today).OrderBy(r => r.Due).ToList();
+    }
+
+    /// <summary>Ghi nhận đã liên hệ khách (chăm sóc định kỳ)</summary>
+    [HttpPost("care/{customerId:int}/contact")]
+    public async Task<IActionResult> CareContact(int customerId, MobileContactInput m, [FromServices] CareService care)
+    {
+        if (Need("Customers", PermissionService.View) is { } deny) return deny;
+        if (!await Db.Customers.VisibleTo(User, Db).AnyAsync(c => c.Id == customerId)) return NotFoundError();
+        var type = TryEnum<ActivityType>(m.Type, out var t) && t != ActivityType.Task ? t : ActivityType.Call;
+        await care.LogContactAsync(customerId, type, m.Note, UserId);
+        return Ok(new { ok = true });
+    }
+
+    // ---------- Chi phí bán hàng ----------
+
+    [HttpGet("expenses")]
+    public async Task<IActionResult> Expenses()
+    {
+        if (Need("Expenses", PermissionService.View) is { } deny) return deny;
+        return Ok(new
+        {
+            data = await Db.Expenses.AsNoTracking().Where(e => e.OwnerId == UserId).OrderByDescending(e => e.ExpenseDate).ThenByDescending(e => e.Id).Take(50)
+                .Select(e => new { e.Id, e.Number, date = e.ExpenseDate, category = e.Category.ToString(), e.Amount, e.Description, customer = e.Customer!.Name, status = e.Status.ToString(), e.RejectReason })
+                .ToListAsync()
+        });
+    }
+
+    [HttpGet("expense-customers")]
+    public async Task<IActionResult> ExpenseCustomers(string q)
+    {
+        if (Need("Expenses", PermissionService.Create) is { } deny) return deny;
+        q = (q ?? "").Trim();
+        return Ok(new { data = await Db.Customers.VisibleTo(User, Db).Where(c => c.AnonymizedAt == null && (c.Name.Contains(q) || c.Code.Contains(q))).OrderBy(c => c.Name).Take(20).Select(c => new { c.Id, c.Name }).ToListAsync() });
+    }
+
+    /// <summary>Khai chi phí (kèm ảnh hoá đơn base64 JPEG / PNG, tối đa 5 MB), có thể gửi duyệt luôn</summary>
+    [HttpPost("expenses")]
+    [RequestSizeLimit(8_000_000)]
+    public async Task<IActionResult> CreateExpense(MobileExpenseInput m, [FromServices] ExpenseService svc, [FromServices] AttachmentService files)
+    {
+        if (Need("Expenses", PermissionService.Create) is { } deny) return deny;
+        if (m.Amount < 1000) return Error(400, "bad_amount", I18n.T("Số tiền từ 1.000 đ"));
+        var day = (m.Date ?? DateTime.Today).Date;
+        if (day > DateTime.Today) return Error(400, "bad_date", I18n.T("Ngày chi không được ở tương lai."));
+        if (m.CustomerId.HasValue && !await Db.Customers.VisibleTo(User, Db).AnyAsync(c => c.Id == m.CustomerId)) return NotFoundError();
+        byte[]? receipt = null;
+        if (m.Receipt != null)
+        {
+            try { receipt = Convert.FromBase64String(m.Receipt.Base64); } catch (FormatException) { return Error(400, "bad_receipt", I18n.T("Ảnh hoá đơn không hợp lệ.")); }
+            var isJpeg = receipt.Length > 3 && receipt[0] == 0xFF && receipt[1] == 0xD8;
+            var isPng = receipt.Length > 3 && receipt[0] == 0x89 && receipt[1] == 0x50;
+            if (receipt.Length > 5_000_000 || !(isJpeg || isPng)) return Error(400, "bad_receipt", I18n.T("Ảnh hoá đơn phải là JPEG / PNG, tối đa 5 MB."));
+        }
+        var e = new Expense
+        {
+            Number = await svc.NextNumberAsync(), OwnerId = UserId, ExpenseDate = day, Category = TryEnum<ExpenseCategory>(m.Category, out var c) ? c : ExpenseCategory.Other,
+            Amount = Math.Round(m.Amount, 0), Description = m.Description.Trim(), CustomerId = m.CustomerId, CreatedAt = DateTime.Now
+        };
+        Db.Expenses.Add(e);
+        await Db.SaveChangesAsync();
+        if (receipt != null)
+        {
+            var name = Path.GetFileName(m.Receipt!.FileName);
+            await files.SaveBytesAsync(AttachmentTarget.Expense, e.Id, string.IsNullOrWhiteSpace(name) ? $"hoa-don-{e.Number}.jpg" : name, receipt, I18n.T("Ảnh hoá đơn chụp từ ứng dụng"), UserId);
+            await Db.SaveChangesAsync();
+        }
+        string? error = null;
+        if (m.Submit) error = await svc.SubmitAsync(e, UserId);
+        return Ok(new { ok = true, e.Id, e.Number, status = e.Status.ToString(), error });
     }
 
     /// <summary>Ghi nhận đã bảo trì / sửa chữa thiết bị tại chỗ (hệ thống tính ngày bảo trì kế tiếp)</summary>

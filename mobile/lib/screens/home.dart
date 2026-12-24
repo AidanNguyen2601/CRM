@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../api.dart';
 import '../theme.dart';
 import '../ui.dart';
+import 'expenses.dart';
 import 'manage.dart';
 import 'sales.dart';
 import 'tickets.dart';
@@ -140,17 +141,18 @@ class DashboardScreen extends StatelessWidget {
           },
           builder: (context, data, reload) {
             final d = data.$1;
+            final urgent = (d['urgent'] as num? ?? 0) + (d['careOverdue'] as num? ?? 0);
             final actions = <Widget>[
               if (api.can('Leads.Create')) action('Thêm lead', Icons.person_add_alt_1, brand, () => push(context, const LeadForm(), reload)),
               if (api.can('Tickets.Create')) action('Tạo phiếu', Icons.confirmation_number, violet, () => push(context, const TicketForm(), reload)),
               if (api.isManager && api.can('Kpi.View')) action('KPI đội', Icons.leaderboard, green, () => push(context, const TeamKpiScreen())),
               if (api.can('Invoices.View')) action('Công nợ', Icons.account_balance_wallet, amber, () => push(context, const ReceivablesScreen())),
+              if (api.can('Expenses.View')) action('Chi phí', Icons.receipt_long, violet, () => push(context, const ExpensesScreen(), reload)),
               if (api.can('Approvals.View') || (api.isManager && api.can('Quotes.View')))
                 action((d['pendingApprovals'] as num? ?? 0) > 0 ? 'Duyệt (${d['pendingApprovals']})' : 'Duyệt', Icons.fact_check,
                     (d['pendingApprovals'] as num? ?? 0) > 0 ? red : sky, () => push(context, const ApprovalsScreen(), reload)),
-              if (api.can('Complaints.View') || api.can('Assets.View'))
-                action((d['urgent'] as num? ?? 0) > 0 ? 'Việc gấp (${d['urgent']})' : 'Việc gấp', Icons.priority_high,
-                    (d['urgent'] as num? ?? 0) > 0 ? red : amber, () => push(context, const UrgentScreen(), reload)),
+              if (api.can('Complaints.View') || api.can('Assets.View') || api.can('Customers.View'))
+                action(urgent > 0 ? 'Việc gấp ($urgent)' : 'Việc gấp', Icons.priority_high, urgent > 0 ? red : amber, () => push(context, const UrgentScreen(), reload)),
             ];
             return [
               header(context, d, reload),

@@ -62,6 +62,9 @@ public class CustomersController : CrmControllerBase
         ViewBag.Nps = await Db.NpsResponses.Where(r => r.CustomerId == id && r.Score != null).OrderByDescending(r => r.RespondedAt).Select(r => r.Score).FirstOrDefaultAsync();
         if (c.LoyaltyTierId != null || c.LoyaltyPoints > 0) { var ls = await loyalty.SettingsAsync(); ViewBag.Loyalty = ls; ViewBag.LoyaltyTier = ls.TierById(c.LoyaltyTierId); ViewBag.LoyaltyNext = ls.NextTier(c.LoyaltyLifetime); }
         ViewBag.LoyaltyPoints = c.LoyaltyPoints; ViewBag.LoyaltyLifetime = c.LoyaltyLifetime;
+        ViewBag.Care = (await HttpContext.RequestServices.GetRequiredService<CareService>().ComputeAsync(Db.Customers.IgnoreQueryFilters().Where(x => x.Id == id))).FirstOrDefault();
+        var since = DateTime.Today.AddMonths(-12);
+        ViewBag.Expense12m = await Db.Expenses.Where(x => x.CustomerId == id && (x.Status == ExpenseStatus.Approved || x.Status == ExpenseStatus.Paid) && x.ExpenseDate >= since).SumAsync(x => (decimal?)x.Amount) ?? 0;
         ViewBag.Complaints = await Db.Complaints.AsNoTracking().Where(x => x.CustomerId == id).OrderByDescending(x => x.Id).Take(5).ToListAsync();
         ViewBag.Assets = await Db.CustomerAssets.AsNoTracking().Where(a => a.CustomerId == id && !a.IsRetired).OrderBy(a => a.NextMaintenanceDate ?? a.WarrantyEnd).Take(10).ToListAsync();
         ViewBag.ReferredBy = c.ReferredById.HasValue ? await Db.Customers.IgnoreQueryFilters().AsNoTracking().Where(x => x.Id == c.ReferredById).Select(x => new { x.Id, x.Name }).FirstOrDefaultAsync() : null;
@@ -130,7 +133,7 @@ public class CustomersController : CrmControllerBase
             model.OwnerId = ResolveOwner(model.OwnerId);
             model.CreatedAt = DateTime.Now;
             model.ReferredById = referrerId; newReferral = referrerId.HasValue;
-            if (!User.SeesAll()) { model.PriceListId = null; model.SlaPolicyId = null; model.CreditLimit = null; model.CreditDays = null; }
+            if (!User.SeesAll()) { model.PriceListId = null; model.SlaPolicyId = null; model.CreditLimit = null; model.CreditDays = null; model.CareIntervalDays = null; }
             Db.Customers.Add(model);
         }
         else
@@ -142,7 +145,7 @@ public class CustomersController : CrmControllerBase
             c.Phone = model.Phone; c.Email = model.Email; c.Website = model.Website; c.Address = model.Address; c.City = model.City;
             c.EmployeeCount = model.EmployeeCount; c.Description = model.Description;
             c.Kind = model.Kind; c.Gender = model.Gender; c.BirthDate = model.BirthDate; c.IdNumber = model.IdNumber; c.OwnerId = KeepOwner(c.OwnerId, model.OwnerId);
-            if (User.SeesAll()) { c.PriceListId = model.PriceListId; c.SlaPolicyId = model.SlaPolicyId; c.CreditLimit = model.CreditLimit; c.CreditDays = model.CreditDays; }   // chỉ quản lý gắn bảng giá, SLA
+            if (User.SeesAll()) { c.PriceListId = model.PriceListId; c.SlaPolicyId = model.SlaPolicyId; c.CreditLimit = model.CreditLimit; c.CreditDays = model.CreditDays; c.CareIntervalDays = model.CareIntervalDays is > 0 ? model.CareIntervalDays : null; }   // chỉ quản lý gắn bảng giá, SLA
             // Người giới thiệu: nhân viên ghi nhận khi chưa có; quản lý sửa / xoá được
             if (referrerId.HasValue && c.ReferredById != referrerId && (c.ReferredById == null || User.SeesAll())) { c.ReferredById = referrerId; newReferral = true; }
             else if (string.IsNullOrWhiteSpace(model.ReferrerCode) && User.SeesAll()) c.ReferredById = null;

@@ -1,0 +1,36 @@
+@model List<CustomerProfitRow>
+@{
+    ViewData["Title"] = T("Lợi nhuận theo khách");
+    var from = (DateTime)ViewBag.From; var to = (DateTime)ViewBag.To;
+}
+<div class="toolbar">
+    <a asp-action="Index" class="small">← @T("Chi phí bán hàng")</a>
+    <form method="get" class="d-flex gap-2 ms-auto align-items-center">
+        <input type="date" name="from" value="@from.ToString("yyyy-MM-dd")" class="form-control form-control-sm" /> – <input type="date" name="to" value="@to.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
+        <button class="btn btn-sm btn-outline-primary">@T("Xem")</button></form>
+</div>
+<div class="row g-3 mb-3">
+    <div class="col-md-3"><div class="card stat h-100"><div class="label">@T("Doanh thu (trước thuế)")</div><div class="value">@Model.Sum(r => r.Revenue).ToMoney()</div></div></div>
+    <div class="col-md-3"><div class="card stat h-100"><div class="label">@T("Giá vốn")</div><div class="value">@Model.Sum(r => r.Cost).ToMoney()</div></div></div>
+    <div class="col-md-3"><div class="card stat h-100"><div class="label">@T("Chi phí bán hàng")</div><div class="value">@Model.Sum(r => r.Expense).ToMoney()</div></div></div>
+    <div class="col-md-3"><div class="card stat h-100"><div class="label">@T("Lợi nhuận sau chi phí bán hàng")</div><div class="value">@Model.Sum(r => r.Profit).ToMoney()</div></div></div>
+</div>
+<div class="card"><div class="card-body p-0 table-responsive">
+<table class="table table-hover mb-0 align-middle">
+    <thead><tr><th>@T("Khách hàng")</th><th>@T("Phụ trách")</th><th class="money">@T("Doanh thu")</th><th class="money">@T("Giá vốn")</th><th class="money">@T("Chi phí bán hàng")</th><th class="text-end">@T("Chi phí / doanh thu")</th><th class="money">@T("Lợi nhuận")</th></tr></thead>
+    <tbody>
+    @foreach (var r in Model)
+    {
+        <tr>
+            <td><a asp-controller="Customers" asp-action="Details" asp-route-id="@r.CustomerId">@r.Name</a></td><td class="small">@r.Owner</td>
+            <td class="money">@r.Revenue.ToMoney()</td><td class="money">@r.Cost.ToMoney()</td>
+            <td class="money"><a asp-action="Index" asp-route-customerId="@r.CustomerId">@r.Expense.ToMoney()</a></td>
+            <td class="text-end @(r.ExpenseRatio > 10 ? "text-danger fw-semibold" : "")">@(r.ExpenseRatio.HasValue ? r.ExpenseRatio.Value.ToString("0.#") + "%" : "—")</td>
+            <td class="money fw-semibold @(r.Profit < 0 ? "text-danger" : "")">@r.Profit.ToMoney()</td>
+        </tr>
+    }
+    @if (!Model.Any()) { <tr><td colspan="7" class="text-center text-muted p-4">@T("Không có doanh thu hay chi phí trong kỳ.")</td></tr> }
+    </tbody>
+</table>
+</div></div>
+<div class="small text-muted mt-2">@T("Doanh thu = tiền hàng trước thuế (sau voucher) của hoá đơn đã phát hành trong kỳ; giá vốn theo giá vốn sản phẩm; chi phí bán hàng = phiếu đã duyệt / đã thanh toán trong kỳ.")</div>

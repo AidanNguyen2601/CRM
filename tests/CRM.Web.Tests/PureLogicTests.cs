@@ -236,3 +236,25 @@ public class PaymentScheduleTests
         Assert.Equal(items[0].BillingDate.AddDays(15), items[0].DueDate);
     }
 }
+
+public class CareIntervalTests
+{
+    [Fact]
+    public void Own_interval_wins_then_shortest_rule_then_default()
+    {
+        var s = new CareSettings { DefaultDays = 60, Rules = new() { new CareRule { Rfm = RfmSegment.Champions, Days = 14 }, new CareRule { TierId = 5, Days = 30 }, new CareRule { TierId = 6, Days = 90 } } };
+        Assert.Equal(7, s.IntervalFor(7, CustomerType.Customer, 5, RfmSegment.Champions));
+        Assert.Equal(14, s.IntervalFor(null, CustomerType.Customer, 5, RfmSegment.Champions));
+        Assert.Equal(30, s.IntervalFor(null, CustomerType.Partner, 5, null));
+        Assert.Equal(60, s.IntervalFor(null, CustomerType.Customer, 6, null)); // quy tắc dài hơn mặc định không áp
+        Assert.Null(s.IntervalFor(null, CustomerType.Prospect, null, null));
+    }
+
+    [Fact]
+    public void Expense_defaults_manager_then_director_from_20m()
+    {
+        var p = new ApprovalPolicy();
+        Assert.Single(p.LevelsFor(ApprovalKind.Expense, 1_000_000));
+        Assert.Equal(2, p.LevelsFor(ApprovalKind.Expense, 20_000_000).Count);
+    }
+}

@@ -1,0 +1,23 @@
+@model Expense
+@{ ViewData["Title"] = Model.Id == 0 ? T("Thêm chi phí bán hàng") : T("Sửa chi phí {0}", Model.Number); }
+<div class="card" style="max-width:860px"><div class="card-body">
+@if (Model.Status == ExpenseStatus.Rejected && !string.IsNullOrEmpty(Model.RejectReason)) { <div class="alert alert-danger small">@T("Lý do từ chối: {0}", Model.RejectReason)</div> }
+<form asp-action="Save" method="post">
+    <input type="hidden" asp-for="Id" />
+    <div asp-validation-summary="All" class="text-danger small mb-2"></div>
+    <div class="row g-3">
+        <div class="col-md-4"><label asp-for="ExpenseDate" class="form-label"></label><input asp-for="ExpenseDate" type="date" class="form-control" max="@DateTime.Today.ToString("yyyy-MM-dd")" /></div>
+        <div class="col-md-4"><label asp-for="Category" class="form-label"></label><select asp-for="Category" class="form-select" asp-items="Html.GetEnumSelectList<ExpenseCategory>()"></select></div>
+        <div class="col-md-4"><label asp-for="Amount" class="form-label"></label><input asp-for="Amount" type="number" min="1000" step="1000" class="form-control" /></div>
+        <div class="col-12"><label asp-for="Description" class="form-label"></label><input asp-for="Description" class="form-control" placeholder="@T("vd. Mời cơm khách bàn hợp đồng gia hạn")" /></div>
+        <div class="col-md-6"><label asp-for="CustomerId" class="form-label"></label><select asp-for="CustomerId" class="form-select" asp-items="ViewBag.Customers"><option value="">@T("-- Không --")</option></select></div>
+        <div class="col-md-6"><label asp-for="OpportunityId" class="form-label"></label><select asp-for="OpportunityId" class="form-select" asp-items="ViewBag.Opportunities"><option value="">@T("-- Không --")</option></select></div>
+    </div>
+    <div class="mt-4 d-flex gap-2">
+        <button class="btn btn-outline-primary">@T("Lưu nháp")</button>
+        <button name="submit" value="true" class="btn btn-primary">@T("Lưu và gửi duyệt")</button>
+        <a asp-action="Index" class="btn btn-light">@T("Hủy")</a>
+    </div>
+    <div class="form-text">@T("Ảnh hoá đơn / chứng từ đính kèm ở trang chi tiết phiếu sau khi lưu.")</div>
+</form>
+</div></div>

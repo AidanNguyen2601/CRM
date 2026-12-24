@@ -92,6 +92,7 @@ public class CrmDbContext : DbContext
     public DbSet<Complaint> Complaints => Set<Complaint>();
     public DbSet<ComplaintLine> ComplaintLines => Set<ComplaintLine>();
     public DbSet<Refund> Refunds => Set<Refund>();
+    public DbSet<Expense> Expenses => Set<Expense>();
     public DbSet<Conversation> Conversations => Set<Conversation>();
     public DbSet<ConversationMessage> ConversationMessages => Set<ConversationMessage>();
     public DbSet<JourneyStep> JourneySteps => Set<JourneyStep>();
@@ -294,6 +295,11 @@ public class CrmDbContext : DbContext
         modelBuilder.Entity<Refund>().HasIndex(x => x.Number).IsUnique();
         modelBuilder.Entity<Refund>().HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId);
         modelBuilder.Entity<Refund>().HasIndex(x => x.ComplaintId);
+        modelBuilder.Entity<Expense>().HasIndex(x => x.Number).IsUnique();
+        modelBuilder.Entity<Expense>().HasOne(x => x.Owner).WithMany().HasForeignKey(x => x.OwnerId);
+        modelBuilder.Entity<Expense>().HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId);
+        modelBuilder.Entity<Expense>().HasIndex(x => x.OpportunityId);
+        modelBuilder.Entity<Expense>().HasIndex(x => x.Status);
 
         // ---- Hộp thư hợp nhất & định danh xuyên kênh ----
         modelBuilder.Entity<ChannelIdentity>().HasIndex(x => new { x.Channel, x.ExternalId }).IsUnique();
