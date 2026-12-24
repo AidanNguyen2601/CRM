@@ -145,7 +145,12 @@ class DashboardScreen extends StatelessWidget {
               if (api.can('Tickets.Create')) action('Tạo phiếu', Icons.confirmation_number, violet, () => push(context, const TicketForm(), reload)),
               if (api.isManager && api.can('Kpi.View')) action('KPI đội', Icons.leaderboard, green, () => push(context, const TeamKpiScreen())),
               if (api.can('Invoices.View')) action('Công nợ', Icons.account_balance_wallet, amber, () => push(context, const ReceivablesScreen())),
-              if (api.isManager && api.can('Quotes.View')) action('Duyệt giá', Icons.fact_check, sky, () => push(context, const ApprovalsScreen(), reload)),
+              if (api.can('Approvals.View') || (api.isManager && api.can('Quotes.View')))
+                action((d['pendingApprovals'] as num? ?? 0) > 0 ? 'Duyệt (${d['pendingApprovals']})' : 'Duyệt', Icons.fact_check,
+                    (d['pendingApprovals'] as num? ?? 0) > 0 ? red : sky, () => push(context, const ApprovalsScreen(), reload)),
+              if (api.can('Complaints.View') || api.can('Assets.View'))
+                action((d['urgent'] as num? ?? 0) > 0 ? 'Việc gấp (${d['urgent']})' : 'Việc gấp', Icons.priority_high,
+                    (d['urgent'] as num? ?? 0) > 0 ? red : amber, () => push(context, const UrgentScreen(), reload)),
             ];
             return [
               header(context, d, reload),

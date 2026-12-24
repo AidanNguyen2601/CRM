@@ -216,7 +216,7 @@ public static class GuideContent
                     "Tiếp nhận khiếu nại gắn hoá đơn / thiết bị, phân loại, hạn xử lý; xử lý bằng đổi thiết bị, sửa chữa, hoàn tiền (phiếu chi có duyệt) hoặc bù voucher; thống kê theo loại và sản phẩm.",
                     "Giữ khách khi có sự cố, kiểm soát tiền hoàn và tìm ra sản phẩm / nguyên nhân hay lỗi.",
                     S("Tạo khiếu nại (+ Khiếu nại trên hoá đơn / thiết bị, hoặc Chuyển thành khiếu nại trên phiếu hỗ trợ): chọn loại, mức độ, hạn xử lý, người xử lý.", "Có hoá đơn: nhập số lượng hàng trả / đổi → hệ thống gợi ý số tiền hoàn (gồm VAT).", "Hoàn tiền: Lập phiếu chi → đi qua luồng duyệt hoàn tiền (Duyệt → Cấu hình duyệt) → quản lý ghi Đã chi kèm số UNC.", "Đổi thiết bị: nhập serial mới (giữ hoặc bảo hành lại); Bù voucher: chọn chương trình khuyến mãi.", "Kết thúc: chọn hướng xử lý, ghi kết quả và nguyên nhân gốc → Đã giải quyết / Không chấp nhận; sau đó Đóng."),
-                    S("Khiếu nại quá hạn được nhắc người xử lý.", "Không hoàn vượt số khách đã thanh toán cho hoá đơn.", "Khách xem tình trạng khiếu nại và tiền hoàn ở mục Khiếu nại trên cổng khách hàng.")),
+                    S("Khiếu nại quá hạn được nhắc người xử lý.", "Không hoàn vượt số khách đã thanh toán cho hoá đơn.", "Ghi Đã chi thì hệ thống tự thu hồi điểm thưởng đã tích tương ứng với số tiền hoàn (không trừ quá số dư điểm).", "Khách xem tình trạng khiếu nại và tiền hoàn ở mục Khiếu nại trên cổng khách hàng.")),
                 F("workload", "Phân công việc", "/Tickets/Workload", Importance.Common, "Quản lý CSKH", "Tickets",
                     "Xem tải công việc của từng nhân viên hỗ trợ và phân công lại phiếu.",
                     "Cân bằng khối lượng, tránh trễ SLA.",

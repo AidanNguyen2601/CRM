@@ -139,7 +139,8 @@ public class RenewalService
             _db.ContractMilestones.Add(new ContractMilestone
             {
                 ContractId = c.Id, Name = m.Name, Percent = m.Percent, Condition = m.Condition, SortOrder = m.SortOrder,
-                Amount = m.Percent > 0 ? Math.Round(c.SubTotal * m.Percent / 100m, 0) : m.Amount, DueDate = m.DueDate?.Add(shift)
+                // Cùng cách tính với Contract.Recalculate: theo tổng thanh toán (gồm VAT)
+                Amount = m.Percent > 0 ? Math.Round(c.Total * m.Percent / 100m, 0) : m.Amount, DueDate = m.DueDate?.Add(shift)
             });
         var plan = await _db.ContractPaymentPlans.AsNoTracking().Where(p => p.ContractId == src.Id).OrderByDescending(p => p.Id).FirstOrDefaultAsync();
         if (plan != null && c.StartDate.HasValue)

@@ -246,6 +246,32 @@ public class LoyaltyService
         return new(true);
     }
 
+    /// <summary>
+    /// Hoàn tiền cho khách → thu hồi điểm đã tích tương ứng: theo tỷ lệ tiền hoàn / số đã thu của hoá đơn (có hoá đơn),
+    /// hoặc quy đổi số tiền hoàn ra điểm theo cấu hình. Không trừ quá số dư hiện có. Trả về số điểm đã thu hồi.
+    /// </summary>
+    public async Task<int> ReverseForRefundAsync(int customerId, int? invoiceId, decimal amount, string refundNumber, int? userId, CancellationToken ct = default)
+    {
+        var s = await SettingsAsync();
+        if (!s.Enabled || amount <= 0) return 0;
+        int pts;
+        if (invoiceId is int iid)
+        {
+            var payments = await _db.Payments.IgnoreQueryFilters().Where(p => p.InvoiceId == iid).Select(p => new { p.Id, p.Amount }).ToListAsync(ct);
+            var ids = payments.Select(p => p.Id).ToList();
+            var earned = await _db.LoyaltyTransactions.Where(t => t.PaymentId != null && ids.Contains(t.PaymentId.Value) && t.Type == LoyaltyTxType.Earn && !t.Reversed)
+                .SumAsync(t => (int?)t.Points, ct) ?? 0;
+            var paid = payments.Sum(p => p.Amount);
+            pts = paid > 0 ? (int)Math.Floor(earned * Math.Min(1m, amount / paid)) : 0;
+        }
+        else pts = PointsFor(s, amount, 1);
+        var balance = await _db.Customers.IgnoreQueryFilters().Where(c => c.Id == customerId).Select(c => c.LoyaltyPoints).FirstOrDefaultAsync(ct);
+        pts = Math.Min(pts, balance);
+        if (pts <= 0) return 0;
+        var r = await AdjustAsync(customerId, -pts, I18n.T("Thu hồi điểm do hoàn tiền {0}", refundNumber), userId, ct);
+        return r.Ok ? pts : 0;
+    }
+
     private async Task ConsumeAsync(int customerId, int points, CancellationToken ct)
     {
         var lots = await _db.LoyaltyTransactions.Where(t => t.CustomerId == customerId && t.Remaining > 0)
