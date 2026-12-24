@@ -60,3 +60,17 @@ public class StockDocInput
 
 /// <summary>Hàng hoá chọn trong phiếu kho</summary>
 public record StockProductOption(int Id, string Code, string Name, string Unit);
+
+public class PurchaseFormViewModel
+{
+    public int Id { get; set; }
+    [Display(Name = "Số đơn mua")] public string? Number { get; set; }
+    [Required(ErrorMessage = "Vui lòng chọn nhà cung cấp")][Display(Name = "Nhà cung cấp")] public int? SupplierId { get; set; }
+    [DataType(DataType.Date)][Display(Name = "Ngày đặt")] public DateTime OrderDate { get; set; } = DateTime.Today;
+    [DataType(DataType.Date)][Display(Name = "Ngày dự kiến nhận")] public DateTime? ExpectedDate { get; set; }
+    [Required(ErrorMessage = "Vui lòng chọn kho nhận")][Display(Name = "Kho nhận")] public int? WarehouseId { get; set; }
+    [Range(0, 100)][Display(Name = "Thuế GTGT (%)")] public decimal VatPercent { get; set; } = 10;
+    [StringLength(1000)][Display(Name = "Ghi chú")] public string? Notes { get; set; }
+    [Display(Name = "Người mua")] public int? OwnerId { get; set; }
+    public List<SalesLineInput> Lines { get; set; } = new();
+}

@@ -1,0 +1,44 @@
+@model PagedList<PurchaseOrder>
+@{
+    ViewData["Title"] = T("Đơn mua hàng");
+    var counts = (Dictionary<PurchaseStatus, int>)ViewBag.Counts;
+    var tab = (string)ViewBag.Tab;
+    int C(params PurchaseStatus[] s) => s.Sum(x => counts.GetValueOrDefault(x));
+    var tabs = new[] { ("open", T("Chờ hàng về"), C(PurchaseStatus.Ordered, PurchaseStatus.PartiallyReceived)), ("late", T("Trễ hẹn"), (int)ViewBag.Late), ("draft", T("Nháp / chờ duyệt"), C(PurchaseStatus.Draft, PurchaseStatus.Pending)),
+        ("done", T("Đã nhận / đã đóng"), C(PurchaseStatus.Received, PurchaseStatus.Closed)), ("cancelled", T("Đã hủy"), C(PurchaseStatus.Cancelled)), ("all", T("Tất cả"), counts.Values.Sum()) };
+}
+<div class="row g-3 mb-3">
+    <div class="col-md-4"><div class="card stat h-100"><div class="label">@T("Đơn chờ hàng về")</div><div class="value">@C(PurchaseStatus.Ordered, PurchaseStatus.PartiallyReceived)</div></div></div>
+    <div class="col-md-4"><div class="card stat h-100"><div class="label">@T("Giá trị hàng đang về (trước thuế)")</div><div class="value">@(((decimal)ViewBag.OnOrderValue).ToShortMoney())</div></div></div>
+    <div class="col-md-4"><div class="card stat h-100"><div class="label">@T("Chờ duyệt")</div><div class="value">@C(PurchaseStatus.Pending)</div></div></div>
+</div>
+<div class="toolbar">
+    <div class="btn-group btn-group-sm flex-wrap">
+        @foreach (var (key, label, n) in tabs) { <a class="btn btn-outline-secondary @(tab == key ? "active" : "")" asp-action="Index" asp-route-tab="@key" asp-route-supplierId="@ViewBag.SupplierId">@label (@n)</a> }
+    </div>
+    <form method="get" class="d-flex gap-2 ms-auto"><input type="hidden" name="tab" value="@tab" />
+        <input name="q" value="@ViewBag.Q" class="form-control form-control-sm" placeholder="@T("Số đơn / nhà cung cấp / HĐ NCC...")" /><button class="btn btn-sm btn-outline-primary">@T("Tìm")</button></form>
+    <a class="btn btn-sm btn-outline-secondary" asp-action="Reorder">@T("Gợi ý đặt hàng")</a>
+    <a class="btn btn-sm btn-primary" asp-action="Create">@T("+ Đơn mua")</a>
+</div>
+<div class="card"><div class="card-body p-0 table-responsive">
+<table class="table table-hover mb-0 align-middle">
+    <thead><tr><th>@T("Số đơn")</th><th>@T("Ngày đặt")</th><th>@T("Nhà cung cấp")</th><th>@T("Kho nhận")</th><th>@T("Dự kiến nhận")</th><th>@T("Đã nhận")</th><th class="money">@T("Tổng giá trị")</th><th>@T("Trạng thái")</th></tr></thead>
+    <tbody>
+    @foreach (var p in Model.Items)
+    {
+        var q = p.Lines.Sum(l => l.Quantity);
+        <tr>
+            <td><a asp-action="Details" asp-route-id="@p.Id" class="fw-semibold">@p.Number</a></td>
+            <td class="small">@p.OrderDate.ToDate()</td><td class="small">@p.Supplier?.Name</td><td class="small">@p.Warehouse?.Name</td>
+            <td class="small @(p.IsLate ? "text-danger fw-semibold" : "")">@p.ExpectedDate.ToDate()@(p.IsLate ? " · " + T("trễ {0} ngày", (DateTime.Today - p.ExpectedDate!.Value.Date).Days) : "")</td>
+            <td class="small">@(q == 0 ? "" : Math.Round(p.Lines.Sum(l => Math.Min(l.ReceivedQty, l.Quantity)) * 100 / q) + "%")</td>
+            <td class="money">@p.Total.ToMoney()</td>
+            <td><span class="badge @(p.Status switch { PurchaseStatus.Received => "bg-success", PurchaseStatus.Closed => "text-bg-secondary", PurchaseStatus.PartiallyReceived => "bg-info text-dark", PurchaseStatus.Ordered => "bg-primary", PurchaseStatus.Pending => "bg-warning text-dark", PurchaseStatus.Cancelled => "bg-danger", _ => "text-bg-light border" })">@p.Status.GetDisplayName()</span></td>
+        </tr>
+    }
+    @if (!Model.Items.Any()) { <tr><td colspan="8" class="text-center text-muted p-4">@T("Không có đơn mua nào.")</td></tr> }
+    </tbody>
+</table>
+</div></div>
+<partial name="_Pager" model="Model" />

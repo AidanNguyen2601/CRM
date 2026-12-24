@@ -163,10 +163,10 @@ public class ApprovalsController : CrmControllerBase
 
     [Authorize(Roles = AppRoles.Admin)]
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> SaveSettings(bool contractEnabled, bool creditEnabled, bool refundEnabled, bool expenseEnabled, bool creditBlock, bool creditQuotes,
+    public async Task<IActionResult> SaveSettings(bool contractEnabled, bool creditEnabled, bool refundEnabled, bool expenseEnabled, bool purchaseEnabled, bool creditBlock, bool creditQuotes,
         string[] kind, decimal[] minAmount, string[] approver, string[] label)
     {
-        var policy = new ApprovalPolicy { Contract = new() { Enabled = contractEnabled }, Credit = new() { Enabled = creditEnabled }, Refund = new() { Enabled = refundEnabled }, Expense = new() { Enabled = expenseEnabled } };
+        var policy = new ApprovalPolicy { Contract = new() { Enabled = contractEnabled }, Credit = new() { Enabled = creditEnabled }, Refund = new() { Enabled = refundEnabled }, Expense = new() { Enabled = expenseEnabled }, Purchase = new() { Enabled = purchaseEnabled } };
         for (var i = 0; i < kind.Length; i++)
         {
             var a = i < approver.Length ? approver[i] : "";
@@ -175,9 +175,9 @@ public class ApprovalsController : CrmControllerBase
             if (a.StartsWith("u:") && int.TryParse(a[2..], out var uid)) lv.UserId = uid;
             else if (a is AppRoles.Admin or AppRoles.Manager) lv.Role = a;
             else continue;
-            (kind[i] switch { "Contract" => policy.Contract, "Refund" => policy.Refund, "Expense" => policy.Expense, _ => policy.Credit }).Levels.Add(lv);
+            (kind[i] switch { "Contract" => policy.Contract, "Refund" => policy.Refund, "Expense" => policy.Expense, "Purchase" => policy.Purchase, _ => policy.Credit }).Levels.Add(lv);
         }
-        foreach (var p in new[] { policy.Contract, policy.Credit, policy.Refund, policy.Expense }) p.Levels = p.Levels.OrderBy(l => l.MinAmount).Take(6).ToList();
+        foreach (var p in new[] { policy.Contract, policy.Credit, policy.Refund, policy.Expense, policy.Purchase }) p.Levels = p.Levels.OrderBy(l => l.MinAmount).Take(6).ToList();
         if (policy.Contract.Enabled && policy.Contract.Levels.Count == 0 || policy.Credit.Enabled && policy.Credit.Levels.Count == 0)
         {
             TempData["Error"] = I18n.T("Luồng duyệt đang bật cần ít nhất một cấp duyệt.");

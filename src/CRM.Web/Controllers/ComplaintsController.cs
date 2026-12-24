@@ -174,6 +174,13 @@ public class ComplaintsController : CrmControllerBase
         ViewBag.RefundRequests = (await Db.ApprovalRequests.Include(r => r.Steps).AsNoTracking().Where(r => r.Kind == ApprovalKind.Refund && r.EntityType == nameof(Refund) && rids.Contains(r.EntityId)).ToListAsync())
             .GroupBy(r => r.EntityId).ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.Id).First());
         ViewBag.Promotions = await Db.Promotions.AsNoTracking().Where(p => p.IsActive && p.StartDate <= DateTime.Today && (p.EndDate == null || p.EndDate >= DateTime.Today)).OrderBy(p => p.Name).Select(p => new { p.Id, p.Name }).ToListAsync();
+        // Kho: hàng trả nhập lại kho, xuất hàng đổi
+        ViewBag.Returned = await _svc.ReturnedAsync(id);
+        ViewBag.StockDocs = await Db.StockDocuments.Include(d => d.Warehouse).Include(d => d.Lines).AsNoTracking().Where(d => d.ComplaintId == id).OrderBy(d => d.Id).ToListAsync();
+        ViewBag.Warehouses = await Db.Warehouses.Where(w => w.IsActive).OrderBy(w => w.Code).Select(w => new KeyValuePair<int, string>(w.Id, w.Code + " – " + w.Name)).ToListAsync();
+        var lineProducts = c.Lines.Where(l => l.ProductId.HasValue).Select(l => l.ProductId!.Value).ToList();
+        ViewBag.GoodsLines = await Db.Products.Where(p => lineProducts.Contains(p.Id) && p.Type == ProductType.Goods).Select(p => p.Id).ToListAsync();
+        ViewBag.Goods = await Db.Products.AsNoTracking().Where(p => p.IsActive && p.Type == ProductType.Goods).OrderBy(p => p.Name).Select(p => new KeyValuePair<int, string>(p.Id, p.Code + " – " + p.Name)).ToListAsync();
         return View(c);
     }
 
@@ -183,11 +190,38 @@ public class ComplaintsController : CrmControllerBase
     {
         var c = await Visible().FirstOrDefaultAsync(x => x.Id == id);
         if (c == null) return NotFound();
+        if (await Db.StockDocuments.AnyAsync(d => d.ComplaintId == id && d.Kind == StockDocKind.Return && !d.IsCancelled))
+        {
+            TempData["Error"] = I18n.T("Hàng trả đã nhập kho – hủy phiếu nhập hàng trả trước khi sửa danh sách hàng trả.");
+            return RedirectToAction(nameof(Details), new { id });
+        }
         var map = new Dictionary<int, decimal>();
         for (var i = 0; i < lineId.Length && i < qty.Length; i++) if (qty[i] > 0) map[lineId[i]] = qty[i];
         var suggest = await _svc.SetLinesAsync(c, map);
         TempData["Success"] = I18n.T("Đã lưu hàng trả / đổi. Số tiền hoàn gợi ý (gồm VAT): {0} đ.", suggest.ToMoney());
         TempData["RefundSuggest"] = suggest.ToString("0");
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    /// <summary>Nhập lại kho hàng khách trả (qty[mã dòng hàng trả] = số lượng)</summary>
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ReceiveReturn(int id, int warehouseId, string? note, Dictionary<int, decimal> qty)
+    {
+        var c = await Visible().FirstOrDefaultAsync(x => x.Id == id);
+        if (c == null) return NotFound();
+        var (doc, err) = await _svc.ReceiveReturnAsync(c, warehouseId, qty, note, CurrentUserId);
+        if (err != null) TempData["Error"] = err; else TempData["Success"] = I18n.T("Đã nhập lại kho hàng trả, phiếu {0}.", doc!.Number);
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    /// <summary>Xuất kho hàng đổi cho khách</summary>
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> IssueReplacement(int id, int warehouseId, int productId, decimal quantity, string? note)
+    {
+        var c = await Visible().FirstOrDefaultAsync(x => x.Id == id);
+        if (c == null) return NotFound();
+        var (doc, err) = await _svc.IssueReplacementAsync(c, warehouseId, productId, quantity, note, CurrentUserId);
+        if (err != null) TempData["Error"] = err; else TempData["Success"] = I18n.T("Đã xuất kho hàng đổi, phiếu {0}.", doc!.Number);
         return RedirectToAction(nameof(Details), new { id });
     }
 

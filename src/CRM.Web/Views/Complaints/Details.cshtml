@@ -91,6 +91,61 @@
             </div>
         }
 
+        @{
+            var stockDocs = (List<StockDocument>)ViewBag.StockDocs;
+            var whs = (List<KeyValuePair<int, string>>)ViewBag.Warehouses;
+            var returned = (Dictionary<int, decimal>)ViewBag.Returned;
+            var goodsLines = (List<int>)ViewBag.GoodsLines;
+            var retLines = Model.Lines.Where(l => l.ProductId.HasValue && goodsLines.Contains(l.ProductId.Value)).ToList();
+            var goods = (List<KeyValuePair<int, string>>)ViewBag.Goods;
+        }
+        @if (whs.Any() || stockDocs.Any())
+        {
+            <div class="card mb-3"><div class="card-header">@Icon("box") @T("Kho: nhập hàng trả, xuất hàng đổi")</div><div class="card-body small">
+                @if (retLines.Any() && whs.Any())
+                {
+                    <form asp-action="ReceiveReturn" asp-route-id="@Model.Id" method="post" class="mb-3">
+                        <div class="fw-semibold mb-1">@T("Nhập lại kho hàng khách trả")</div>
+                        <table class="table table-sm mb-2">
+                            <thead><tr><th>@T("Hàng hoá")</th><th class="money">@T("SL trả")</th><th class="money">@T("Đã nhập kho")</th><th style="width:100px">@T("Nhập lần này")</th></tr></thead>
+                            @foreach (var l in retLines)
+                            {
+                                var room = Math.Max(0, l.Quantity - returned.GetValueOrDefault(l.Id));
+                                <tr><td>@l.Description</td><td class="money">@l.Quantity.ToQty()</td><td class="money">@returned.GetValueOrDefault(l.Id).ToQty()</td>
+                                    <td><input type="number" step="0.01" min="0" max="@room.ToString(inv0)" name="qty[@l.Id]" value="@room.ToString(inv0)" class="form-control form-control-sm" @(room > 0 ? "" : "disabled") /></td></tr>
+                            }
+                        </table>
+                        <div class="d-flex gap-2">
+                            <select name="warehouseId" class="form-select form-select-sm" title="@T("Hàng tốt nhập kho bán tiếp, hàng lỗi nhập kho hàng lỗi")">@foreach (var (wid, wname) in whs) { <option value="@wid">@wname</option> }</select>
+                            <input name="note" maxlength="300" class="form-control form-control-sm" placeholder="@T("Tình trạng hàng trả")" />
+                            <button class="btn btn-sm btn-outline-primary text-nowrap">@T("Nhập kho")</button>
+                        </div>
+                    </form>
+                }
+                else if (whs.Any() && Model.InvoiceId.HasValue) { <div class="text-muted mb-2">@T("Ghi số lượng hàng trả (hàng hoá) ở bảng trên để nhập lại kho.")</div> }
+                @if (whs.Any() && goods.Any())
+                {
+                    <form asp-action="IssueReplacement" asp-route-id="@Model.Id" method="post" class="mb-2">
+                        <div class="fw-semibold mb-1">@T("Xuất kho hàng đổi cho khách")</div>
+                        <div class="row g-1">
+                            <div class="col-md-5"><select name="productId" class="form-select form-select-sm">@foreach (var (pid, pname) in goods) { <option value="@pid" selected="@(pid == (Model.ProductId ?? retLines.FirstOrDefault()?.ProductId))">@pname</option> }</select></div>
+                            <div class="col-md-2"><input type="number" step="0.01" min="0.01" name="quantity" value="1" class="form-control form-control-sm" /></div>
+                            <div class="col-md-3"><select name="warehouseId" class="form-select form-select-sm">@foreach (var (wid, wname) in whs) { <option value="@wid">@wname</option> }</select></div>
+                            <div class="col-md-2"><button class="btn btn-sm btn-outline-primary w-100">@T("Xuất kho")</button></div>
+                        </div>
+                    </form>
+                }
+                @if (stockDocs.Any())
+                {
+                    <table class="table table-sm mb-0 mt-2">
+                        @foreach (var d in stockDocs)
+                        {
+                            <tr class="@(d.IsCancelled ? "text-muted text-decoration-line-through" : "")"><td><a asp-controller="Stock" asp-action="Document" asp-route-id="@d.Id">@d.Number</a></td><td>@d.Kind.GetDisplayName()</td><td>@d.Warehouse?.Name</td><td class="money">@d.Lines.Sum(x => x.Quantity).ToQty()</td><td>@d.DocDate.ToDate()</td></tr>
+                        }
+                    </table>
+                }
+            </div></div>
+        }
         <div class="card mb-3"><div class="card-header">@T("Hoàn tiền (phiếu chi)")</div>
             <div class="card-body p-0 table-responsive"><table class="table table-sm mb-0 align-middle">
                 <thead><tr><th>@T("Số phiếu")</th><th class="money">@T("Số tiền")</th><th>@T("Trạng thái")</th><th></th></tr></thead>

@@ -1,0 +1,27 @@
+@model List<PayableRow>
+@{ ViewData["Title"] = T("Công nợ phải trả nhà cung cấp"); }
+<div class="toolbar"><a asp-action="Index" class="small">← @T("Nhà cung cấp")</a></div>
+<div class="row g-3 mb-3">
+    <div class="col-md-4"><div class="card stat h-100"><div class="label">@T("Còn phải trả")</div><div class="value">@Model.Sum(r => r.Balance).ToMoney()</div></div></div>
+    <div class="col-md-4"><div class="card stat h-100"><div class="label">@T("Quá hạn thanh toán")</div><div class="value @(Model.Sum(r => r.Overdue) > 0 ? "text-danger" : "")">@Model.Sum(r => r.Overdue).ToMoney()</div></div></div>
+    <div class="col-md-4"><div class="card stat h-100"><div class="label">@T("Hàng đã nhận / đã trả")</div><div class="value fs-5">@Model.Sum(r => r.Received).ToShortMoney() / @Model.Sum(r => r.Paid).ToShortMoney()</div></div></div>
+</div>
+<div class="card"><div class="card-body p-0 table-responsive">
+<table class="table table-hover mb-0 align-middle">
+    <thead><tr><th>@T("Nhà cung cấp")</th><th class="text-center">@T("Hạn TT (ngày)")</th><th class="money">@T("Hàng đã nhận (gồm VAT)")</th><th class="money">@T("Đã trả")</th><th class="money">@T("Còn phải trả")</th><th class="money">@T("Quá hạn")</th><th>@T("Hạn sớm nhất")</th></tr></thead>
+    <tbody>
+    @foreach (var r in Model)
+    {
+        <tr>
+            <td><a asp-action="Details" asp-route-id="@r.SupplierId" class="fw-semibold">@r.Name</a> <span class="small text-muted">@r.Code</span></td>
+            <td class="text-center">@r.TermDays</td><td class="money">@r.Received.ToMoney()</td><td class="money">@r.Paid.ToMoney()</td>
+            <td class="money fw-semibold @(r.Balance < 0 ? "text-success" : "")">@r.Balance.ToMoney()</td>
+            <td class="money text-danger">@(r.Overdue > 0 ? r.Overdue.ToMoney() : "")</td>
+            <td class="small @(r.OldestDue < DateTime.Today ? "text-danger" : "")">@r.OldestDue.ToDate()</td>
+        </tr>
+    }
+    @if (!Model.Any()) { <tr><td colspan="7" class="text-center text-muted p-4">@T("Chưa phát sinh công nợ với nhà cung cấp.")</td></tr> }
+    </tbody>
+</table>
+</div></div>
+<div class="small text-muted mt-2">@T("Công nợ phát sinh theo giá trị hàng đã nhận (gồm VAT của đơn mua). Hạn thanh toán = ngày nhận hàng gần nhất của đơn + số ngày hạn thanh toán của nhà cung cấp. Số âm = đã trả trước.")</div>

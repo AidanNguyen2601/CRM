@@ -52,7 +52,14 @@ public class ApprovalPolicy
         Levels = new() { new() { MinAmount = 0, Role = AppRoles.Manager, Label = "Quản lý" }, new() { MinAmount = 20_000_000, Role = AppRoles.Admin, Label = "Giám đốc" } }
     };
 
-    public ApprovalKindPolicy For(ApprovalKind k) => k switch { ApprovalKind.Contract => Contract, ApprovalKind.Refund => Refund, ApprovalKind.Expense => Expense, _ => Credit };
+    /// <summary>Đơn mua hàng: số tiền xét = tổng giá trị đơn (gồm VAT); dưới cấp thấp nhất thì đặt hàng ngay</summary>
+    public ApprovalKindPolicy Purchase { get; set; } = new()
+    {
+        Enabled = true,
+        Levels = new() { new() { MinAmount = 20_000_000, Role = AppRoles.Manager, Label = "Quản lý" }, new() { MinAmount = 200_000_000, Role = AppRoles.Admin, Label = "Giám đốc" } }
+    };
+
+    public ApprovalKindPolicy For(ApprovalKind k) => k switch { ApprovalKind.Contract => Contract, ApprovalKind.Refund => Refund, ApprovalKind.Expense => Expense, ApprovalKind.Purchase => Purchase, _ => Credit };
 
     /// <summary>Các cấp phải duyệt cho số tiền xét (rỗng = không cần duyệt)</summary>
     public List<ApprovalLevelDef> LevelsFor(ApprovalKind k, decimal amount)
@@ -76,7 +83,7 @@ public class ApprovalService
     public static string EntityUrl(string type, int id) => type switch
     {
         nameof(Contract) => $"/Contracts/Details/{id}", nameof(Invoice) => $"/Invoices/Details/{id}", nameof(Quote) => $"/Quotes/Details/{id}",
-        nameof(Refund) => $"/Complaints/RefundOf/{id}", nameof(Expense) => $"/Expenses/Details/{id}", _ => "/Approvals"
+        nameof(Refund) => $"/Complaints/RefundOf/{id}", nameof(Expense) => $"/Expenses/Details/{id}", nameof(PurchaseOrder) => $"/Purchases/Details/{id}", _ => "/Approvals"
     };
 
     /// <summary>Đề nghị gần nhất của chứng từ</summary>
@@ -182,6 +189,8 @@ public class ApprovalService
             _notify.Add(r.RequestedById, "approval", I18n.T("Đề nghị bị từ chối: {0}", r.Title), url, userId, step.Comment);
             if (r.Kind == ApprovalKind.Expense && await _db.Expenses.FirstOrDefaultAsync(x => x.Id == r.EntityId && x.Status == ExpenseStatus.Submitted) is { } exp)
             { exp.Status = ExpenseStatus.Rejected; exp.DecidedAt = DateTime.Now; exp.RejectReason = Cut(step.Comment, 500); }
+            if (r.Kind == ApprovalKind.Purchase && await _db.PurchaseOrders.FirstOrDefaultAsync(x => x.Id == r.EntityId && x.Status == PurchaseStatus.Pending) is { } po)
+            { po.Status = PurchaseStatus.Draft; po.RejectReason = Cut(step.Comment, 500); }
         }
         else if (r.Steps.FirstOrDefault(s => s.Level == r.CurrentLevel + 1) is { } next)
         {
@@ -200,6 +209,10 @@ public class ApprovalService
             if (r.Kind == ApprovalKind.Expense && r.EntityType == nameof(Expense)
                 && await _db.Expenses.FirstOrDefaultAsync(x => x.Id == r.EntityId && x.Status == ExpenseStatus.Submitted && x.Amount == r.Amount) is { } exp)
             { exp.Status = ExpenseStatus.Approved; exp.DecidedAt = DateTime.Now; }
+            // Đơn mua được duyệt đủ cấp → đã đặt hàng
+            if (r.Kind == ApprovalKind.Purchase && r.EntityType == nameof(PurchaseOrder)
+                && await _db.PurchaseOrders.FirstOrDefaultAsync(x => x.Id == r.EntityId && x.Status == PurchaseStatus.Pending && x.Total == r.Amount) is { } po)
+            { po.Status = PurchaseStatus.Ordered; po.OrderedAt = DateTime.Now; }
             _notify.Add(r.RequestedById, "approval", I18n.T("Đề nghị đã được duyệt: {0}", r.Title), EntityUrl(r.EntityType, r.EntityId), userId, step.Comment);
         }
         await _db.SaveChangesAsync();
@@ -215,6 +228,7 @@ public class ApprovalService
         Close(r, ApprovalStatus.Cancelled);
         // Rút đề nghị chi phí → phiếu quay về nháp để sửa
         if (r.Kind == ApprovalKind.Expense && await _db.Expenses.FirstOrDefaultAsync(x => x.Id == r.EntityId && x.Status == ExpenseStatus.Submitted) is { } exp) exp.Status = ExpenseStatus.Draft;
+        if (r.Kind == ApprovalKind.Purchase && await _db.PurchaseOrders.FirstOrDefaultAsync(x => x.Id == r.EntityId && x.Status == PurchaseStatus.Pending) is { } po) po.Status = PurchaseStatus.Draft;
         await _db.SaveChangesAsync();
         return null;
     }

@@ -1,0 +1,36 @@
+@model List<Supplier>
+@{
+    ViewData["Title"] = T("Nhà cung cấp");
+    var pay = (Dictionary<int, PayableRow>)ViewBag.Payables;
+}
+<div class="row g-3 mb-3">
+    <div class="col-md-4"><div class="card stat h-100"><div class="label">@T("Phải trả nhà cung cấp")</div><div class="value">@pay.Values.Sum(p => p.Balance).ToShortMoney()</div></div></div>
+    <div class="col-md-4"><div class="card stat h-100"><div class="label">@T("Quá hạn thanh toán")</div><div class="value @(pay.Values.Sum(p => p.Overdue) > 0 ? "text-danger" : "")">@pay.Values.Sum(p => p.Overdue).ToShortMoney()</div></div></div>
+    <div class="col-md-4"><div class="card stat h-100"><div class="label">@T("Nhà cung cấp đang giao dịch")</div><div class="value">@Model.Count(s => s.IsActive)</div></div></div>
+</div>
+<div class="toolbar">
+    <form method="get" class="d-flex gap-2 align-items-center">
+        <input name="q" value="@ViewBag.Q" class="form-control form-control-sm" placeholder="@T("Mã / tên / MST...")" />
+        <div class="form-check text-nowrap"><input class="form-check-input" type="checkbox" name="inactive" value="true" id="ina" checked="@((bool)ViewBag.Inactive)" /><label class="form-check-label small" for="ina">@T("Cả ngừng giao dịch")</label></div>
+        <button class="btn btn-sm btn-outline-primary">@T("Tìm")</button>
+    </form>
+    <a class="btn btn-sm btn-outline-secondary ms-auto" asp-action="Payables">@T("Công nợ phải trả")</a>
+    <a class="btn btn-sm btn-primary" asp-action="Create">@T("+ Nhà cung cấp")</a>
+</div>
+<div class="card"><div class="card-body p-0 table-responsive">
+<table class="table table-hover mb-0 align-middle">
+    <thead><tr><th>@T("Mã")</th><th>@T("Tên nhà cung cấp")</th><th>@T("Người liên hệ")</th><th>@T("Điện thoại")</th><th class="text-center">@T("Hạn TT (ngày)")</th><th class="money">@T("Còn phải trả")</th><th class="money">@T("Quá hạn")</th></tr></thead>
+    <tbody>
+    @foreach (var s in Model)
+    {
+        var p = pay.GetValueOrDefault(s.Id);
+        <tr class="@(s.IsActive ? "" : "text-muted")">
+            <td class="small">@s.Code</td><td><a asp-action="Details" asp-route-id="@s.Id" class="fw-semibold">@s.Name</a></td>
+            <td class="small">@s.ContactName</td><td class="small">@s.Phone</td><td class="text-center">@s.PaymentTermDays</td>
+            <td class="money">@(p != null && p.Balance != 0 ? p.Balance.ToMoney() : "")</td><td class="money text-danger">@(p != null && p.Overdue > 0 ? p.Overdue.ToMoney() : "")</td>
+        </tr>
+    }
+    @if (!Model.Any()) { <tr><td colspan="7" class="text-center text-muted p-4">@T("Chưa có nhà cung cấp nào.")</td></tr> }
+    </tbody>
+</table>
+</div></div>
