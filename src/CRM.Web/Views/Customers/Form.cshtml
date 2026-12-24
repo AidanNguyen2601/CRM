@@ -39,6 +39,7 @@
         {
             <div class="col-md-3"><label asp-for="CreditLimit" class="form-label"></label><input asp-for="CreditLimit" type="number" min="0" step="1000000" class="form-control" placeholder="@T("Không giới hạn")" /><div class="form-text">@T("Tổng công nợ tối đa (đồng)")</div></div>
             <div class="col-md-3"><label asp-for="CreditDays" class="form-label"></label><input asp-for="CreditDays" type="number" min="0" class="form-control" placeholder="@T("Không xét")" /><div class="form-text">@T("Có hoá đơn quá hạn lâu hơn thì không bán thêm")</div></div>
+            <div class="col-md-3"><label asp-for="CareIntervalDays" class="form-label"></label><input asp-for="CareIntervalDays" type="number" min="1" max="365" class="form-control" placeholder="@T("Theo quy tắc chung")" /><div class="form-text">@T("Liên hệ khách ít nhất mỗi bấy nhiêu ngày")</div></div>
         }
         @if (User.SeesAll()) { <div class="col-md-3"><label asp-for="PriceListId" class="form-label"></label><select asp-for="PriceListId" class="form-select" asp-items="ViewBag.PriceLists"><option value="">@T("-- Giá bán chuẩn --")</option></select></div> }
         @if (User.SeesAll() && ((SelectList)ViewBag.SlaPolicies).Any()) { <div class="col-md-3"><label asp-for="SlaPolicyId" class="form-label"></label><select asp-for="SlaPolicyId" class="form-select" asp-items="ViewBag.SlaPolicies"><option value="">@T("-- Theo chính sách mặc định --")</option></select></div> }

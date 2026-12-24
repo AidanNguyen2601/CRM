@@ -36,6 +36,8 @@ public sealed class TestDb : IDisposable
         sc.AddScoped<ApprovalService>();
         sc.AddScoped<CreditService>();
         sc.AddScoped<ComplaintService>();
+        sc.AddScoped<CareService>();
+        sc.AddScoped<ExpenseService>();
         _root = sc.BuildServiceProvider();
         _scope = _root.CreateScope();
         Seed();

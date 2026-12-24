@@ -15,10 +15,11 @@
     {
         ("Contract", T("Duyệt ký hợp đồng"), T("Số tiền xét = giá trị hợp đồng. Hợp đồng đạt ngưỡng của cấp thấp nhất phải được duyệt đủ các cấp có ngưỡng ≤ giá trị mới ký được."), Model.Contract, "contractEnabled"),
         ("Credit", T("Duyệt vượt hạn mức tín dụng"), T("Số tiền xét = phần công nợ vượt hạn mức (quá hạn mà chưa vượt hạn mức tính là 0)."), Model.Credit, "creditEnabled"),
-        ("Refund", T("Duyệt hoàn tiền khiếu nại"), T("Số tiền xét = số tiền hoàn cho khách. Không có cấp nào phù hợp thì phiếu chi được duyệt ngay."), Model.Refund, "refundEnabled")
+        ("Refund", T("Duyệt hoàn tiền khiếu nại"), T("Số tiền xét = số tiền hoàn cho khách. Không có cấp nào phù hợp thì phiếu chi được duyệt ngay."), Model.Refund, "refundEnabled"),
+        ("Expense", T("Duyệt chi phí bán hàng"), T("Số tiền xét = số tiền của phiếu chi phí. Không có cấp nào phù hợp thì phiếu được duyệt ngay."), Model.Expense, "expenseEnabled")
     })
     {
-        <div class="col-xl-4"><div class="card h-100"><div class="card-header">@title</div><div class="card-body">
+        <div class="col-xl-6"><div class="card h-100"><div class="card-header">@title</div><div class="card-body">
             <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" name="@enabledName" value="true" checked="@p.Enabled" id="@enabledName" /><input type="hidden" name="@enabledName" value="false" />
                 <label class="form-check-label" for="@enabledName">@T("Bật")</label></div>
             <div class="small text-muted mb-2">@hint</div>

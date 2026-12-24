@@ -82,6 +82,7 @@
                             @if (Perms.CanController(User, "Invoices")) { <a class="@Active("Invoices")" asp-controller="Invoices" asp-action="Index">@Icon("invoice")<span>@L("Hoá đơn", "Invoices")</span></a> }
                             @if (Perms.CanController(User, "Payments")) { <a class="@Active("Payments")" asp-controller="Payments" asp-action="Index">@Icon("wallet")<span>@T("Thanh toán")</span></a> }
                             @if (User.SeesAll() && Perms.CanController(User, "BankRecon")) { <a class="@Active("BankRecon")" asp-controller="BankRecon" asp-action="Index">@Icon("receivable")<span>@T("Đối soát ngân hàng")</span></a> }
+                            @if (Perms.CanController(User, "Expenses")) { <a class="@Active("Expenses")" asp-controller="Expenses" asp-action="Index">@Icon("coins")<span>@T("Chi phí bán hàng")</span></a> }
                             @if (Perms.CanController(User, "Approvals")) { <a class="@Active("Approvals")" asp-controller="Approvals" asp-action="Index">@Icon("key")<span>@T("Duyệt")</span></a> }
                         </div></div>
                     </div>
@@ -107,6 +108,7 @@
                             @if (Perms.CanController(User, "Customers")) { <a class="@Active("Customers")" asp-controller="Customers" asp-action="Index">@Icon("customer")<span>@L("Khách hàng", "Customers")</span></a> }
                             @if (Perms.CanController(User, "Health")) { <a class="@Active("Health")" asp-controller="Health" asp-action="Index">@Icon("star")<span>@T("Sức khoẻ khách hàng")</span></a> }
                             @if (Perms.CanController(User, "Rfm")) { <a class="@Active("Rfm")" asp-controller="Rfm" asp-action="Index">@Icon("trending")<span>@T("Phân khúc RFM")</span></a> }
+                            @if (Perms.CanController(User, "Care")) { <a class="@Active("Care")" asp-controller="Care" asp-action="Index">@Icon("calendar")<span>@T("Chăm sóc định kỳ")</span></a> }
                             @if (Perms.CanController(User, "Loyalty")) { <a class="@Active("Loyalty")" asp-controller="Loyalty" asp-action="Index">@Icon("trophy")<span>@T("Khách hàng thân thiết")</span></a> }
                             @if (Perms.CanController(User, "Contacts")) { <a class="@Active("Contacts")" asp-controller="Contacts" asp-action="Index">@Icon("contact")<span>@L("Người liên hệ", "Contacts")</span></a> }
                         </div></div>

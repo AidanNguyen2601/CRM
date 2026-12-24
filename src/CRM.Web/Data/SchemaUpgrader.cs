@@ -1522,6 +1522,39 @@ public static class SchemaUpgrader
                 CREATE INDEX [IX_Refunds_ComplaintId] ON [dbo].[Refunds] ([ComplaintId]);
             END
             """;
+
+        // ---------- Chăm sóc định kỳ, chi phí bán hàng ----------
+        yield return """
+            IF COL_LENGTH(N'dbo.Customers', N'CareIntervalDays') IS NULL
+                ALTER TABLE [dbo].[Customers] ADD [CareIntervalDays] int NULL, [CareTaskDue] datetime2 NULL;
+            IF OBJECT_ID(N'[dbo].[Expenses]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[Expenses] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_Expenses] PRIMARY KEY,
+                    [Number] nvarchar(30) NOT NULL,
+                    [OwnerId] int NULL CONSTRAINT [FK_Expenses_Users_OwnerId] REFERENCES [dbo].[Users] ([Id]),
+                    [ExpenseDate] datetime2 NOT NULL,
+                    [Category] int NOT NULL,
+                    [Amount] decimal(18,0) NOT NULL,
+                    [Description] nvarchar(500) NOT NULL,
+                    [CustomerId] int NULL CONSTRAINT [FK_Expenses_Customers_CustomerId] REFERENCES [dbo].[Customers] ([Id]),
+                    [OpportunityId] int NULL,
+                    [ContractId] int NULL,
+                    [Status] int NOT NULL,
+                    [SubmittedAt] datetime2 NULL,
+                    [DecidedAt] datetime2 NULL,
+                    [RejectReason] nvarchar(500) NULL,
+                    [PaidAt] datetime2 NULL,
+                    [PaidById] int NULL,
+                    [CreatedAt] datetime2 NOT NULL
+                );
+                CREATE UNIQUE INDEX [IX_Expenses_Number] ON [dbo].[Expenses] ([Number]);
+                CREATE INDEX [IX_Expenses_OwnerId] ON [dbo].[Expenses] ([OwnerId]);
+                CREATE INDEX [IX_Expenses_CustomerId] ON [dbo].[Expenses] ([CustomerId]);
+                CREATE INDEX [IX_Expenses_OpportunityId] ON [dbo].[Expenses] ([OpportunityId]);
+                CREATE INDEX [IX_Expenses_Status] ON [dbo].[Expenses] ([Status]);
+            END
+            """;
     }
 
     private static readonly string[] Steps =

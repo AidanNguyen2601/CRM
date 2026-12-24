@@ -32,6 +32,11 @@
     <a class="btn btn-outline-primary" asp-controller="Emails" asp-action="Compose" asp-route-type="Opportunity" asp-route-id="@o.Id">@Icon("email") @T("Gửi email")</a>
     @await Component.InvokeAsync("DocTemplateMenu", new { type = "Opportunity", id = o.Id })
     <a class="btn btn-outline-secondary" asp-controller="Activities" asp-action="Create" asp-route-opportunityId="@o.Id">@T("+ Hoạt động")</a>
+    @if (Perms.CanController(User, "Expenses"))
+    {
+        var oppExpense = (decimal)ViewBag.OppExpense;
+        <a class="btn btn-outline-secondary" asp-controller="Expenses" asp-action="Create" asp-route-opportunityId="@o.Id">@T("+ Chi phí")@(oppExpense > 0 ? " (" + T("đã chi {0}", oppExpense.ToMoney()) + ")" : "")</a>
+    }
     <a class="btn btn-outline-secondary" asp-controller="Quotes" asp-action="Create" asp-route-opportunityId="@o.Id">@T("+ Báo giá")</a>
     <a class="btn btn-outline-secondary" asp-controller="BusinessPlans" asp-action="Create" asp-route-opportunityId="@o.Id">@T("+ Phương án KD")</a>
     <a class="btn btn-outline-secondary" asp-controller="Contracts" asp-action="Create" asp-route-opportunityId="@o.Id">@T("+ Hợp đồng")</a>

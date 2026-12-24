@@ -8,7 +8,8 @@ public enum ApprovalKind
 {
     [Display(Name = "Ký hợp đồng")] Contract = 1,
     [Display(Name = "Vượt hạn mức tín dụng")] CreditOverride = 2,
-    [Display(Name = "Hoàn tiền khiếu nại")] Refund = 3
+    [Display(Name = "Hoàn tiền khiếu nại")] Refund = 3,
+    [Display(Name = "Chi phí bán hàng")] Expense = 4
 }
 
 public enum ApprovalStatus

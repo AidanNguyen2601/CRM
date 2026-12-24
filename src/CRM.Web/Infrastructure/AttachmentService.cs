@@ -55,6 +55,7 @@ public class AttachmentService
             AttachmentTarget.Payment => await _db.Payments.FindAsync(id),
             AttachmentTarget.Activity => await _db.Activities.FindAsync(id),
             AttachmentTarget.Campaign => await _db.Campaigns.FindAsync(id),
+            AttachmentTarget.Expense => await _db.Expenses.FindAsync(id),
             _ => null
         };
         if (type == AttachmentTarget.Ticket)

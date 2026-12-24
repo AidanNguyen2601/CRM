@@ -58,6 +58,7 @@ public class OpportunitiesController : CrmControllerBase
             .AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
         if (o == null) return NotFound();
         if (!await CanAccessAsync(o, edit: false)) return NotAllowed();
+        ViewBag.OppExpense = await Db.Expenses.Where(x => x.OpportunityId == id && (x.Status == ExpenseStatus.Approved || x.Status == ExpenseStatus.Paid)).SumAsync(x => (decimal?)x.Amount) ?? 0m;
         return View(new OpportunityDetailViewModel
         {
             Opportunity = o,
