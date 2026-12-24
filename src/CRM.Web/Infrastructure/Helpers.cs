@@ -20,6 +20,9 @@ public static class FormatExtensions
         : value >= 1_000_000 ? (value / 1_000_000m).ToString("0.#", Vi) + " tr"
         : value.ToString("N0", Vi);
 
+    /// <summary>Số lượng: 1.250,5</summary>
+    public static string ToQty(this decimal value) => value.ToString("#,0.##", Vi);
+
     public static string ToDate(this DateTime value) => value.ToString("dd/MM/yyyy");
     public static string ToDate(this DateTime? value) => value?.ToString("dd/MM/yyyy") ?? "";
     public static string ToDateTime(this DateTime value) => value.ToString("dd/MM/yyyy HH:mm");

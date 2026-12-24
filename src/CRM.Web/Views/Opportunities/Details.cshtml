@@ -22,6 +22,14 @@
         <form asp-action="ChangeStage" asp-route-id="@o.Id" method="post" class="d-flex gap-1">
             <input type="hidden" name="stage" value="@((int)OpportunityStage.ClosedLost)" />
             <input name="lostReason" list="lossReasons" class="form-control form-control-sm" placeholder="@T("Lý do thua")" value="@o.LostReason" style="width:180px" />
+            @if (((List<KeyValuePair<int, string>>)ViewBag.CompetitorList).Any())
+            {
+                var lostTo = ((List<OpportunityCompetitor>)ViewBag.Rivals).FirstOrDefault(x => x.IsWinner)?.CompetitorId;
+                <select name="lostToCompetitorId" class="form-select form-select-sm" style="width:170px" title="@T("Thua đối thủ nào")">
+                    <option value="">@T("-- Thua đối thủ --")</option>
+                    @foreach (var (cid, cname) in (List<KeyValuePair<int, string>>)ViewBag.CompetitorList) { <option value="@cid" selected="@(lostTo == cid)">@cname</option> }
+                </select>
+            }
             <button class="btn btn-sm @(o.Stage == OpportunityStage.ClosedLost ? "btn-danger" : "btn-outline-danger")">Thua</button>
         </form>
     </div>
@@ -120,6 +128,48 @@
                         }
                     </details>
                 }
+            </div>
+        </div>
+        @{
+            var rivals = (List<OpportunityCompetitor>)ViewBag.Rivals;
+            var compList = (List<KeyValuePair<int, string>>)ViewBag.CompetitorList;
+        }
+        <div class="card mt-3"><div class="card-header d-flex align-items-center gap-2">@Icon("trophy") @T("Đối thủ cạnh tranh")
+            @if (Perms.CanController(User, "Competitors")) { <a class="ms-auto small" asp-controller="Competitors" asp-action="Index">@T("Phân tích →")</a> }</div>
+            <div class="card-body small">
+                @if (!rivals.Any()) { <div class="text-muted">@T("Chưa ghi nhận đối thủ nào cho cơ hội này.")</div> }
+                <ul class="list-group list-group-flush">
+                    @foreach (var r in rivals)
+                    {
+                        <li class="list-group-item px-0">
+                            <div class="d-flex align-items-center gap-1">
+                                @if (Perms.CanController(User, "Competitors")) { <a class="fw-semibold" asp-controller="Competitors" asp-action="Details" asp-route-id="@r.CompetitorId">@r.Competitor?.Name</a> } else { <span class="fw-semibold">@r.Competitor?.Name</span> }
+                                @if (r.IsWinner) { <span class="badge text-bg-danger">@T("Đối thủ thắng")</span> }
+                                <form asp-action="DropCompetitor" asp-route-id="@o.Id" method="post" class="ms-auto"><input type="hidden" name="linkId" value="@r.Id" />
+                                    <button class="btn btn-sm btn-link text-danger p-0" title="@T("Bỏ đối thủ")">@Icon("x")</button></form>
+                            </div>
+                            @if (r.Price.HasValue)
+                            {
+                                var gap = o.Amount > 0 ? Math.Round((r.Price.Value - o.Amount) * 100m / o.Amount, 1) : (decimal?)null;
+                                <div class="text-muted">@T("Giá chào: {0}", r.Price.Value.ToMoney())@if (gap.HasValue) { <span class="@(gap < 0 ? "text-danger" : "text-success")"> · @(gap < 0 ? T("rẻ hơn mình {0}%", (-gap.Value).ToString("0.#")) : T("đắt hơn mình {0}%", gap.Value.ToString("0.#")))</span> }</div>
+                            }
+                            @if (!string.IsNullOrEmpty(r.Notes)) { <div>@r.Notes</div> }
+                        </li>
+                    }
+                </ul>
+                <details class="mt-2" @(rivals.Any() ? "" : "open")>
+                    <summary class="text-primary">@T("Thêm / cập nhật đối thủ")</summary>
+                    <form asp-action="SaveCompetitor" asp-route-id="@o.Id" method="post" class="mt-2">
+                        <select name="competitorId" class="form-select form-select-sm mb-1">
+                            <option value="">@T("-- Chọn đối thủ hoặc nhập tên mới --")</option>
+                            @foreach (var (cid, cname) in compList) { <option value="@cid">@cname</option> }
+                        </select>
+                        <input name="newName" maxlength="200" class="form-control form-control-sm mb-1" placeholder="@T("Tên đối thủ mới")" />
+                        <input name="price" type="number" min="0" step="1000" class="form-control form-control-sm mb-1" placeholder="@T("Giá chào của đối thủ (trước thuế)")" />
+                        <input name="notes" maxlength="500" class="form-control form-control-sm mb-1" placeholder="@T("Đối thủ chào gì, điểm khách thích, cách đối phó…")" />
+                        <button class="btn btn-sm btn-primary w-100">@T("Lưu")</button>
+                    </form>
+                </details>
             </div>
         </div>
     </div>

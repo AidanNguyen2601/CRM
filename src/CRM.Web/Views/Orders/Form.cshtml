@@ -1,0 +1,31 @@
+@model SalesOrderFormViewModel
+@{
+    ViewData["Title"] = Model.Id == 0 ? T("Lập đơn hàng") : T("Sửa đơn hàng {0}", Model.Number);
+}
+<script>window.crmProducts = @Html.Raw(ViewBag.ProductsJson);</script>
+@if (ViewBag.Warning is string w) { <div class="alert alert-warning">@w</div> }
+<form asp-action="Save" method="post">
+    <input type="hidden" asp-for="Id" /><input type="hidden" asp-for="QuoteId" /><input type="hidden" asp-for="ContractId" /><input type="hidden" asp-for="OpportunityId" />
+    <div asp-validation-summary="All" class="text-danger"></div>
+    <div class="card mb-3"><div class="card-body row g-3">
+        <div class="col-md-5"><label asp-for="CustomerId" class="form-label"></label><select asp-for="CustomerId" class="form-select" asp-items="ViewBag.Customers"><option value="">@T("-- Chọn khách hàng --")</option></select><span asp-validation-for="CustomerId" class="text-danger small"></span></div>
+        <div class="col-md-2"><label asp-for="OrderDate" class="form-label"></label><input asp-for="OrderDate" class="form-control" /></div>
+        <div class="col-md-2"><label asp-for="RequestedDate" class="form-label"></label><input asp-for="RequestedDate" class="form-control" /><span asp-validation-for="RequestedDate" class="text-danger small"></span></div>
+        <div class="col-md-3"><label asp-for="WarehouseId" class="form-label"></label><select asp-for="WarehouseId" class="form-select" asp-items="ViewBag.Warehouses"><option value="">@T("-- Chọn khi giao --")</option></select></div>
+        <div class="col-md-6"><label asp-for="ShippingAddress" class="form-label"></label><input asp-for="ShippingAddress" class="form-control" /></div>
+        <div class="col-md-3"><label asp-for="ReceiverName" class="form-label"></label><input asp-for="ReceiverName" class="form-control" /></div>
+        <div class="col-md-3"><label asp-for="ReceiverPhone" class="form-label"></label><input asp-for="ReceiverPhone" class="form-control" /></div>
+        @if (User.SeesAll() && ViewBag.Owners is SelectList owners) { <div class="col-md-3"><label asp-for="OwnerId" class="form-label"></label><select asp-for="OwnerId" class="form-select" asp-items="owners"></select></div> }
+        <div class="col-md-2"><label asp-for="VatPercent" class="form-label"></label>
+            <select asp-for="VatPercent" class="form-select">@foreach (var v in new[] { 0m, 5m, 8m, 10m }) { <option value="@v" selected="@(Model.VatPercent == v)">@v%</option> }</select></div>
+        @if (!string.IsNullOrEmpty(Model.SourceText)) { <div class="col-md-4 d-flex align-items-end small text-muted">@Model.SourceText</div> }
+    </div></div>
+
+    <partial name="_SalesLinesEditor" model="Model.Lines" />
+    <div class="small text-muted mb-3">@T("Đơn giá là giá sau chiết khấu, trước thuế. Dòng chọn sản phẩm loại hàng hoá sẽ được giữ hàng và giao theo phiếu giao; dịch vụ / dòng tự nhập không cần giao.")</div>
+    <div class="card mb-3"><div class="card-body"><label asp-for="Notes" class="form-label"></label><textarea asp-for="Notes" class="form-control" rows="2"></textarea></div></div>
+    <button class="btn btn-outline-primary">@T("Lưu nháp")</button>
+    <button class="btn btn-primary" name="confirm" value="true">@T("Lưu và xác nhận đơn")</button>
+    <a asp-action="@(Model.Id == 0 ? "Index" : "Details")" asp-route-id="@(Model.Id == 0 ? null : Model.Id)" class="btn btn-light">@T("Hủy")</a>
+</form>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

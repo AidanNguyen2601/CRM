@@ -16,7 +16,7 @@
                 <tr class="row-item">
                     <td class="idx">@(i + 1)</td>
                     <td><select data-f="ProductId" class="form-select form-select-sm product" data-value="@l.ProductId" data-blank="@T("-- Tự nhập --")"></select></td>
-                    <td><input data-f="Description" class="form-control form-control-sm" value="@l.Description" /></td>
+                    <td><input data-f="Description" class="form-control form-control-sm" value="@l.Description" /><input type="hidden" data-f="SalesOrderLineId" value="@l.SalesOrderLineId" /></td>
                     <td><input data-f="Unit" list="units" class="form-control form-control-sm" value="@l.Unit" /></td>
                     <td><input data-f="Quantity" type="number" step="0.01" min="0" data-default="1" class="form-control form-control-sm" value="@l.Quantity.ToString("0.##", inv)" /></td>
                     <td><input data-f="UnitPrice" type="number" step="1000" min="0" data-default="0" class="form-control form-control-sm" value="@l.UnitPrice.ToString(inv)" /></td>

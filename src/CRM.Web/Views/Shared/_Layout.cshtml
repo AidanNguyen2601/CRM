@@ -58,11 +58,24 @@
                             @if (Perms.CanController(User, "Opportunities")) { <a class="@Active("Opportunities","Pipeline")" asp-controller="Opportunities" asp-action="Pipeline">@Icon("pipeline")<span>Pipeline</span></a> }
                             @if (Perms.CanController(User, "Opportunities")) { <a class="@(ctrl == "Opportunities" && act != "Pipeline" ? "active" : "")" asp-controller="Opportunities" asp-action="Index">@Icon("opportunity")<span>@T("Cơ hội bán hàng")</span></a> }
                             @if (Perms.CanController(User, "Upsell")) { <a class="@Active("Upsell")" asp-controller="Upsell" asp-action="Index">@Icon("trending")<span>@T("Gợi ý bán thêm")</span></a> }
+                            @if (Perms.CanController(User, "Competitors")) { <a class="@Active("Competitors")" asp-controller="Competitors" asp-action="Index">@Icon("sword")<span>@T("Đối thủ cạnh tranh")</span></a> }
                             @if (Perms.CanController(User, "Quotes")) { <a class="@Active("Quotes")" asp-controller="Quotes" asp-action="Index">@Icon("quote")<span>@L("Báo giá", "Quotes")</span></a> }
+                            @if (Perms.CanController(User, "Orders")) { <a class="@Active("Orders")" asp-controller="Orders" asp-action="Index">@Icon("order")<span>@T("Đơn hàng")</span></a> }
                             @if (User.SeesAll() && Perms.CanController(User, "PriceLists")) { <a class="@Active("PriceLists")" asp-controller="PriceLists" asp-action="Index">@Icon("receivable")<span>@T("Bảng giá & chiết khấu")</span></a> }
                             @if (Perms.CanController(User, "BusinessPlans")) { <a class="@Active("BusinessPlans")" asp-controller="BusinessPlans" asp-action="Index">@Icon("plan")<span>@T("Phương án kinh doanh")</span></a> }
                         </div></div>
                     </div>
+                    @if (Perms.CanController(User, "Deliveries") || Perms.CanController(User, "Stock"))
+                    {
+                        <div class="nav-block hnav-item" data-nav="ops-stock">
+                            <button type="button" class="nav-group nav-toggle" aria-expanded="true"><span>@T("Kho & giao hàng")</span>@Icon("chevron", "chev")</button>
+                            <div class="nav-items"><div class="nav-inner">
+                                @if (Perms.CanController(User, "Deliveries")) { <a class="@Active("Deliveries")" asp-controller="Deliveries" asp-action="Index">@Icon("truck")<span>@T("Giao hàng")</span></a> }
+                                @if (Perms.CanController(User, "Stock")) { <a class="@(ctrl == "Stock" && act is not ("Documents" or "Document" or "Create") ? "active" : "")" asp-controller="Stock" asp-action="Index">@Icon("box")<span>@T("Tồn kho")</span></a> }
+                                @if (Perms.CanController(User, "Stock")) { <a class="@(ctrl == "Stock" && act is "Documents" or "Document" or "Create" ? "active" : "")" asp-controller="Stock" asp-action="Documents">@Icon("file")<span>@T("Phiếu kho")</span></a> }
+                            </div></div>
+                        </div>
+                    }
                     <div class="nav-block hnav-item" data-nav="ops-marketing">
                         <button type="button" class="nav-group nav-toggle" aria-expanded="true"><span>@T("Tiếp thị")</span>@Icon("chevron", "chev")</button>
                         <div class="nav-items"><div class="nav-inner">

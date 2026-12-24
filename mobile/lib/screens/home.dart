@@ -8,6 +8,7 @@ import '../ui.dart';
 import 'expenses.dart';
 import 'manage.dart';
 import 'sales.dart';
+import 'stock.dart';
 import 'tickets.dart';
 import 'work.dart';
 
@@ -148,6 +149,9 @@ class DashboardScreen extends StatelessWidget {
               if (api.isManager && api.can('Kpi.View')) action('KPI đội', Icons.leaderboard, green, () => push(context, const TeamKpiScreen())),
               if (api.can('Invoices.View')) action('Công nợ', Icons.account_balance_wallet, amber, () => push(context, const ReceivablesScreen())),
               if (api.can('Expenses.View')) action('Chi phí', Icons.receipt_long, violet, () => push(context, const ExpensesScreen(), reload)),
+              if (api.can('Orders.View'))
+                action((d['deliveries'] as num? ?? 0) > 0 ? 'Giao hàng (${d['deliveries']})' : 'Giao hàng', Icons.local_shipping, sky, () => push(context, const DeliveriesScreen(), reload)),
+              if (api.can('Inventory.View') || api.can('Products.View')) action('Tồn kho', Icons.inventory_2, green, () => push(context, const StockScreen())),
               if (api.can('Approvals.View') || (api.isManager && api.can('Quotes.View')))
                 action((d['pendingApprovals'] as num? ?? 0) > 0 ? 'Duyệt (${d['pendingApprovals']})' : 'Duyệt', Icons.fact_check,
                     (d['pendingApprovals'] as num? ?? 0) > 0 ? red : sky, () => push(context, const ApprovalsScreen(), reload)),

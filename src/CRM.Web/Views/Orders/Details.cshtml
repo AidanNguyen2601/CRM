@@ -1,0 +1,150 @@
+@model SalesOrder
+@{
+    ViewData["Title"] = T("Đơn hàng {0}", Model.Number);
+    var deliveries = (List<Delivery>)ViewBag.Deliveries;
+    var invoices = (List<Invoice>)ViewBag.Invoices;
+    var pending = (Dictionary<int, decimal>)ViewBag.Pending;
+    var available = (Dictionary<int, decimal>)ViewBag.Available;
+    var onHand = (Dictionary<(int Product, int Warehouse), decimal>)ViewBag.OnHand;
+    var warehouses = (List<KeyValuePair<int, string>>)ViewBag.Warehouses;
+    var canDeliver = Model.Status is SalesOrderStatus.Confirmed or SalesOrderStatus.PartiallyDelivered;
+    var toDeliver = Model.Lines.Where(l => l.IsStockItem).Select(l => (l, room: l.Quantity - l.DeliveredQty - pending.GetValueOrDefault(l.Id))).Where(x => x.room > 0).ToList();
+    var toBill = SalesOrderService.InvoiceLines(Model);
+    string Badge(SalesOrderStatus s) => s switch { SalesOrderStatus.Delivered => "bg-success", SalesOrderStatus.Closed => "text-bg-secondary", SalesOrderStatus.PartiallyDelivered => "bg-info text-dark", SalesOrderStatus.Confirmed => "bg-primary", SalesOrderStatus.Cancelled => "bg-danger", _ => "text-bg-light border" };
+    string DBadge(DeliveryStatus s) => s switch { DeliveryStatus.Delivered => "bg-success", DeliveryStatus.Shipped => "bg-info text-dark", DeliveryStatus.Cancelled => "bg-danger", _ => "bg-warning text-dark" };
+}
+<div class="toolbar no-print">
+    <a asp-action="Index" class="small">← @T("Đơn hàng")</a>
+    @if (Model.IsEditable)
+    {
+        <a class="btn btn-outline-primary ms-auto" asp-action="Edit" asp-route-id="@Model.Id">@T("Sửa")</a>
+        <form asp-action="Confirm" asp-route-id="@Model.Id" method="post"><button class="btn btn-primary">@Icon("check") @T("Xác nhận đơn")</button></form>
+        <form asp-action="Delete" asp-route-id="@Model.Id" method="post" data-confirm="@T("Xoá đơn hàng nháp {0}?", Model.Number)"><button class="btn btn-outline-danger">@T("Xoá")</button></form>
+    }
+    else
+    {
+        @if (toBill.Any() && Model.Status != SalesOrderStatus.Cancelled && Perms.CanController(User, "Invoices")) { <a class="btn btn-outline-primary ms-auto" asp-controller="Invoices" asp-action="Create" asp-route-salesOrderId="@Model.Id">@Icon("invoice") @T("Lập hoá đơn")</a> }
+        @if (Model.IsOpen)
+        {
+            <form asp-action="Close" asp-route-id="@Model.Id" method="post" class="d-flex gap-1 @(toBill.Any() ? "" : "ms-auto")" data-confirm="@T("Đóng đơn: ngừng giao phần còn lại và bỏ giữ hàng?")">
+                <input name="reason" class="form-control form-control-sm" placeholder="@T("Lý do đóng")" style="width:160px" /><button class="btn btn-outline-secondary">@T("Đóng đơn")</button></form>
+        }
+        @if (Model.Status is not (SalesOrderStatus.Cancelled or SalesOrderStatus.Closed))
+        {
+            <form asp-action="Cancel" asp-route-id="@Model.Id" method="post" class="d-flex gap-1" data-confirm="@T("Hủy đơn hàng {0}?", Model.Number)">
+                <input name="reason" class="form-control form-control-sm" placeholder="@T("Lý do hủy")" style="width:160px" /><button class="btn btn-outline-danger">@T("Hủy đơn")</button></form>
+        }
+    }
+    <button class="btn btn-outline-secondary" onclick="window.print()">@T("In")</button>
+</div>
+<div class="row g-3">
+    <div class="col-lg-4">
+        <div class="card"><div class="card-body">
+            <div class="d-flex align-items-center gap-2"><h5 class="mb-0">@Model.Number</h5><span class="badge @Badge(Model.Status)">@Model.Status.GetDisplayName()</span></div>
+            <div class="fs-4 fw-bold mt-1">@Model.Total.ToMoney() đ</div>
+            <table class="table table-sm small mt-2 mb-0">
+                <tr><td>@T("Khách hàng")</td><td><a asp-controller="Customers" asp-action="Details" asp-route-id="@Model.CustomerId">@Model.Customer?.Name</a></td></tr>
+                <tr><td>@T("Ngày đặt hàng")</td><td>@Model.OrderDate.ToDate()</td></tr>
+                <tr><td>@T("Ngày giao yêu cầu")</td><td class="@(Model.IsLate ? "text-danger fw-semibold" : "")">@Model.RequestedDate.ToDate()@(Model.IsLate ? " · " + T("trễ {0} ngày", (DateTime.Today - Model.RequestedDate!.Value.Date).Days) : "")</td></tr>
+                <tr><td>@T("Kho xuất")</td><td>@Model.Warehouse?.Name</td></tr>
+                <tr><td>@T("Giao đến")</td><td>@Model.ShippingAddress@if (!string.IsNullOrEmpty(Model.ReceiverName) || !string.IsNullOrEmpty(Model.ReceiverPhone)) { <div class="text-muted">@Model.ReceiverName @Model.ReceiverPhone</div> }</td></tr>
+                <tr><td>@T("Phụ trách")</td><td>@Model.Owner?.FullName</td></tr>
+                @if (ViewBag.Quote is string qn) { <tr><td>@T("Báo giá")</td><td><a asp-controller="Quotes" asp-action="Details" asp-route-id="@Model.QuoteId">@qn</a></td></tr> }
+                @if (ViewBag.Contract is string cn) { <tr><td>@T("Hợp đồng")</td><td><a asp-controller="Contracts" asp-action="Details" asp-route-id="@Model.ContractId">@cn</a></td></tr> }
+                @if (Model.OpportunityId.HasValue) { <tr><td>@T("Cơ hội")</td><td><a asp-controller="Opportunities" asp-action="Details" asp-route-id="@Model.OpportunityId">@T("Xem cơ hội")</a></td></tr> }
+                @if (!string.IsNullOrEmpty(Model.CancelReason)) { <tr><td>@T("Lý do hủy / đóng")</td><td>@Model.CancelReason</td></tr> }
+            </table>
+            @if (!string.IsNullOrEmpty(Model.Notes)) { <div class="small pre mt-2">@Model.Notes</div> }
+        </div></div>
+        @if (canDeliver && toDeliver.Any())
+        {
+            <div class="card mt-3 no-print"><div class="card-header">@Icon("truck") @T("Lập phiếu giao")</div><div class="card-body small">
+                @if (!warehouses.Any()) { <div class="text-muted">@T("Chưa có kho – quản lý thêm kho ở Tồn kho → Kho.")</div> }
+                else
+                {
+                    <form asp-action="CreateDelivery" asp-route-id="@Model.Id" method="post">
+                        <div class="row g-2 mb-2">
+                            <div class="col-7"><label class="form-label small mb-0">@T("Kho xuất")</label><select name="warehouseId" class="form-select form-select-sm">@foreach (var (wid, wname) in warehouses) { <option value="@wid" selected="@(wid == Model.WarehouseId)">@wname</option> }</select></div>
+                            <div class="col-5"><label class="form-label small mb-0">@T("Ngày giao")</label><input type="date" name="plannedDate" value="@DateTime.Today.ToString("yyyy-MM-dd")" class="form-control form-control-sm" /></div>
+                        </div>
+                        <table class="table table-sm mb-2">
+                            <thead><tr><th>@T("Hàng hoá")</th><th class="money">@T("Còn giao")</th><th style="width:90px">@T("Giao lần này")</th></tr></thead>
+                            @foreach (var (l, room) in toDeliver)
+                            {
+                                <tr><td>@l.Description</td><td class="money">@room.ToQty()</td>
+                                    <td><input type="number" step="0.01" min="0" max="@room.ToString(System.Globalization.CultureInfo.InvariantCulture)" name="qty[@l.Id]" value="@room.ToString(System.Globalization.CultureInfo.InvariantCulture)" class="form-control form-control-sm" /></td></tr>
+                            }
+                        </table>
+                        <input name="carrier" maxlength="100" class="form-control form-control-sm mb-1" placeholder="@T("Đơn vị vận chuyển / người giao")" />
+                        <input name="notes" maxlength="500" class="form-control form-control-sm mb-2" placeholder="@T("Ghi chú giao hàng")" />
+                        <div class="d-flex gap-2">
+                            <button class="btn btn-sm btn-outline-primary flex-fill">@T("Lập phiếu (chờ xuất kho)")</button>
+                            <button class="btn btn-sm btn-primary flex-fill" name="ship" value="true">@T("Lập và xuất kho")</button>
+                        </div>
+                    </form>
+                }
+            </div></div>
+        }
+    </div>
+    <div class="col-lg-8">
+        <div class="card mb-3"><div class="card-header">@T("Hàng hoá / dịch vụ")</div>
+            <div class="card-body p-0 table-responsive"><table class="table table-sm mb-0 align-middle">
+                <thead><tr><th>#</th><th>@T("Diễn giải")</th><th>@T("ĐVT")</th><th class="money">SL</th><th class="money">@T("Đơn giá")</th><th class="money">@T("Thành tiền")</th><th class="money">@T("Đã giao")</th><th class="money">@T("Đã lập HĐ")</th>@if (Model.IsOpen || Model.IsEditable) { <th class="money no-print">@T("Tồn khả dụng")</th> }</tr></thead>
+                <tbody>
+                @foreach (var l in Model.Lines.OrderBy(x => x.SortOrder))
+                {
+                    <tr>
+                        <td>@l.SortOrder</td>
+                        <td>@l.Description@if (!l.IsStockItem) { <span class="badge text-bg-light border ms-1">@T("không cần giao")</span> }</td>
+                        <td>@l.Unit</td><td class="money">@l.Quantity.ToQty()</td><td class="money">@l.UnitPrice.ToMoney()</td><td class="money">@l.LineTotal.ToMoney()</td>
+                        <td class="money">@(l.IsStockItem ? l.DeliveredQty.ToQty() : "–")</td>
+                        <td class="money @(l.InvoicedQty >= l.Quantity ? "text-success" : "")">@l.InvoicedQty.ToQty()</td>
+                        @if (Model.IsOpen || Model.IsEditable)
+                        {
+                            <td class="money no-print">@if (l.IsStockItem && l.ProductId.HasValue)
+                            {
+                                var av = available.GetValueOrDefault(l.ProductId.Value);
+                                var inWh = Model.WarehouseId.HasValue ? onHand.GetValueOrDefault((l.ProductId.Value, Model.WarehouseId.Value)) : (decimal?)null;
+                                <span class="@(av < 0 ? "text-danger fw-semibold" : "")" title="@(inWh.HasValue ? T("Tồn tại kho xuất: {0}", inWh.Value.ToQty()) : "")">@av.ToQty()</span>
+                                <a class="small" asp-controller="Stock" asp-action="Card" asp-route-productId="@l.ProductId">@Icon("box")</a>
+                            }</td>
+                        }
+                    </tr>
+                }
+                </tbody>
+                <tfoot>
+                    <tr><td colspan="5" class="text-end">@T("Cộng tiền hàng")</td><td class="money">@Model.SubTotal.ToMoney()</td><td colspan="3"></td></tr>
+                    <tr><td colspan="5" class="text-end">@T("Thuế GTGT ({0}%)", Model.VatPercent.ToString("0.##"))</td><td class="money">@Model.VatAmount.ToMoney()</td><td colspan="3"></td></tr>
+                    <tr class="fw-bold"><td colspan="5" class="text-end">@T("Tổng giá trị")</td><td class="money">@Model.Total.ToMoney()</td><td colspan="3"></td></tr>
+                </tfoot>
+            </table></div>
+        </div>
+        <div class="card mb-3"><div class="card-header">@Icon("truck") @T("Phiếu giao hàng")</div>
+            <div class="card-body p-0"><table class="table table-sm mb-0">
+                <thead><tr><th>@T("Số phiếu")</th><th>@T("Kho")</th><th>@T("Ngày giao")</th><th class="money">@T("Số lượng")</th><th>@T("Người nhận")</th><th>@T("Trạng thái")</th></tr></thead>
+                <tbody>
+                @foreach (var d in deliveries)
+                {
+                    <tr><td><a asp-controller="Deliveries" asp-action="Details" asp-route-id="@d.Id">@d.Number</a></td><td class="small">@d.Warehouse?.Name</td>
+                        <td class="small">@((d.DeliveredAt ?? d.ShippedAt)?.ToString("dd/MM/yyyy") ?? d.PlannedDate.ToDate())</td><td class="money">@d.Lines.Sum(l => l.Quantity).ToQty()</td>
+                        <td class="small">@d.ReceivedBy</td><td><span class="badge @DBadge(d.Status)">@d.Status.GetDisplayName()</span></td></tr>
+                }
+                @if (!deliveries.Any()) { <tr><td colspan="6" class="text-center text-muted p-3">@(Model.Lines.Any(l => l.IsStockItem) ? T("Chưa có phiếu giao.") : T("Đơn chỉ gồm dịch vụ – không cần giao hàng."))</td></tr> }
+                </tbody>
+            </table></div>
+        </div>
+        <div class="card"><div class="card-header">@Icon("invoice") @T("Hoá đơn")</div>
+            <div class="card-body p-0"><table class="table table-sm mb-0">
+                <thead><tr><th>@T("Số hoá đơn")</th><th>@T("Ngày")</th><th class="money">@T("Tổng thanh toán")</th><th class="money">@T("Đã thu")</th><th>@T("Trạng thái")</th></tr></thead>
+                <tbody>
+                @foreach (var i in invoices)
+                {
+                    <tr><td><a asp-controller="Invoices" asp-action="Details" asp-route-id="@i.Id">@i.FullNumber</a></td><td class="small">@i.InvoiceDate.ToDate()</td>
+                        <td class="money">@i.Total.ToMoney()</td><td class="money">@i.PaidAmount.ToMoney()</td><td><partial name="_Badge" model="i.Status" /></td></tr>
+                }
+                @if (!invoices.Any()) { <tr><td colspan="5" class="text-center text-muted p-3">@T("Chưa có hoá đơn.")</td></tr> }
+                </tbody>
+            </table></div>
+        </div>
+    </div>
+</div>

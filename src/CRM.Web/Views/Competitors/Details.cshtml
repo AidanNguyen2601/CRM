@@ -1,0 +1,62 @@
+@model Competitor
+@{
+    ViewData["Title"] = Model.Name;
+    var s = (CompetitorStat)ViewBag.Stat;
+    var reasons = (List<(string Reason, int Count)>)ViewBag.Reasons;
+    var deals = (List<OpportunityCompetitor>)ViewBag.Deals;
+}
+<div class="toolbar">
+    <a asp-action="Index" class="small">← @T("Đối thủ cạnh tranh")</a>
+    <a class="btn btn-outline-primary ms-auto" asp-action="Edit" asp-route-id="@Model.Id">@T("Sửa")</a>
+    <form asp-action="Delete" asp-route-id="@Model.Id" method="post" data-confirm="@T("Xoá đối thủ {0}?", Model.Name)"><button class="btn btn-outline-danger">@T("Xoá")</button></form>
+</div>
+<div class="row g-3">
+    <div class="col-lg-4">
+        <div class="card"><div class="card-body">
+            <h5 class="mb-1">@Model.Name @if (!Model.IsActive) { <span class="badge text-bg-light border">@T("Ngừng theo dõi")</span> }</h5>
+            @if (!string.IsNullOrEmpty(Model.Website)) { <div class="small"><a href="@(Model.Website.StartsWith("http") ? Model.Website : "https://" + Model.Website)" target="_blank" rel="noopener">@Model.Website</a></div> }
+            <div class="row text-center mt-3 g-2">
+                <div class="col-4"><div class="small text-muted">@T("Tỷ lệ thắng")</div><div class="fs-4 fw-bold">@(s.WinRate is int w ? w + "%" : "–")</div></div>
+                <div class="col-4"><div class="small text-muted">@T("Thắng")</div><div class="fs-4 fw-bold text-success">@s.Won</div></div>
+                <div class="col-4"><div class="small text-muted">@T("Thua")</div><div class="fs-4 fw-bold text-danger">@s.Lost</div></div>
+            </div>
+            <dl class="row small mt-3 mb-0">
+                <dt class="col-6">@T("Cơ hội đang mở")</dt><dd class="col-6">@s.Open</dd>
+                <dt class="col-6">@T("Thua trước đối thủ")</dt><dd class="col-6">@s.LostToThem</dd>
+                <dt class="col-6">@T("Giá trị thua")</dt><dd class="col-6">@s.LostValue.ToMoney()</dd>
+                @if (s.PriceGap is decimal g) { <dt class="col-6">@T("Giá đối thủ so với mình")</dt><dd class="col-6 @(g < 0 ? "text-danger" : "text-success")">@(g < 0 ? T("rẻ hơn {0}%", (-g).ToString("0.#")) : T("đắt hơn {0}%", g.ToString("0.#")))</dd> }
+            </dl>
+        </div></div>
+        <div class="card mt-3"><div class="card-body small">
+            @foreach (var (label, text) in new[] { (T("Sản phẩm / phân khúc"), Model.Products), (T("Điểm mạnh"), Model.Strengths), (T("Điểm yếu"), Model.Weaknesses), (T("Cách đối phó"), Model.Tactics) })
+            {
+                <div class="fw-semibold">@label</div><div class="pre mb-2 @(string.IsNullOrEmpty(text) ? "text-muted" : "")">@(string.IsNullOrEmpty(text) ? T("Chưa ghi") : text)</div>
+            }
+        </div></div>
+        @if (reasons.Any())
+        {
+            <div class="card mt-3"><div class="card-header">@T("Lý do thua khi đối thủ này thắng")</div>
+                <ul class="list-group list-group-flush small">@foreach (var (r, n) in reasons) { <li class="list-group-item d-flex"><span class="flex-grow-1">@r</span><b>@n</b></li> }</ul></div>
+        }
+    </div>
+    <div class="col-lg-8">
+        <div class="card"><div class="card-header">@T("Cơ hội có đối thủ này")</div>
+            <div class="card-body p-0 table-responsive"><table class="table table-sm table-hover mb-0 align-middle">
+                <thead><tr><th>@T("Cơ hội")</th><th>@T("Khách hàng")</th><th>@T("Phụ trách")</th><th>@T("Giai đoạn")</th><th class="money">@T("Giá trị")</th><th class="money">@T("Giá đối thủ")</th><th>@T("Ghi chú")</th></tr></thead>
+                <tbody>
+                @foreach (var d in deals)
+                {
+                    var o = d.Opportunity!;
+                    <tr>
+                        <td><a asp-controller="Opportunities" asp-action="Details" asp-route-id="@o.Id">@o.Name</a>@if (d.IsWinner) { <span class="badge text-bg-danger ms-1">@T("Đối thủ thắng")</span> }</td>
+                        <td class="small">@o.Customer?.Name</td><td class="small">@o.Owner?.FullName</td>
+                        <td><partial name="_Badge" model="o.Stage" /></td>
+                        <td class="money">@o.Amount.ToMoney()</td><td class="money">@d.Price?.ToMoney()</td><td class="small">@d.Notes</td>
+                    </tr>
+                }
+                @if (!deals.Any()) { <tr><td colspan="7" class="text-center text-muted p-4">@T("Chưa có cơ hội nào ghi nhận đối thủ này.")</td></tr> }
+                </tbody>
+            </table></div>
+        </div>
+    </div>
+</div>

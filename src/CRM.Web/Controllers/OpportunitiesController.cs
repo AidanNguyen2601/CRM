@@ -59,6 +59,8 @@ public class OpportunitiesController : CrmControllerBase
         if (o == null) return NotFound();
         if (!await CanAccessAsync(o, edit: false)) return NotAllowed();
         ViewBag.OppExpense = await Db.Expenses.Where(x => x.OpportunityId == id && (x.Status == ExpenseStatus.Approved || x.Status == ExpenseStatus.Paid)).SumAsync(x => (decimal?)x.Amount) ?? 0m;
+        ViewBag.Rivals = await Db.OpportunityCompetitors.AsNoTracking().Include(x => x.Competitor).Where(x => x.OpportunityId == id).OrderByDescending(x => x.IsWinner).ThenBy(x => x.Competitor!.Name).ToListAsync();
+        ViewBag.CompetitorList = await Db.Competitors.AsNoTracking().Where(c => c.IsActive).OrderBy(c => c.Name).Select(c => new KeyValuePair<int, string>(c.Id, c.Name)).ToListAsync();
         return View(new OpportunityDetailViewModel
         {
             Opportunity = o,
@@ -146,7 +148,7 @@ public class OpportunitiesController : CrmControllerBase
 
     /// <summary>Đổi giai đoạn nhanh (từ Kanban hoặc trang chi tiết)</summary>
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> ChangeStage(int id, OpportunityStage stage, string? lostReason, string? returnTo)
+    public async Task<IActionResult> ChangeStage(int id, OpportunityStage stage, string? lostReason, string? returnTo, int? lostToCompetitorId)
     {
         var o = await Db.Opportunities.Include(x => x.Customer).FirstOrDefaultAsync(x => x.Id == id);
         if (o == null) return NotFound();
@@ -163,6 +165,8 @@ public class OpportunitiesController : CrmControllerBase
             if (stage == OpportunityStage.ClosedLost) o.LostReason = lostReason;
             ApplyStageRules(o);
             await Db.SaveChangesAsync();
+            if (stage is OpportunityStage.ClosedLost or OpportunityStage.ClosedWon)
+                await HttpContext.RequestServices.GetRequiredService<CompetitorService>().SetWinnerAsync(o.Id, stage == OpportunityStage.ClosedLost ? lostToCompetitorId : null, CurrentUserId);
             TempData["Success"] = I18n.T("Cơ hội \"{0}\" chuyển sang: {1}.", o.Name, stage.GetDisplayName());
         }
         return returnTo == "pipeline" ? RedirectToAction(nameof(Pipeline)) : RedirectToAction(nameof(Details), new { id });
@@ -179,6 +183,7 @@ public class OpportunitiesController : CrmControllerBase
             TempData["Error"] = I18n.T("Cơ hội đã có báo giá hoặc hoạt động. Hãy đóng cơ hội ở trạng thái 'Thua' thay vì xóa.");
             return RedirectToAction(nameof(Details), new { id });
         }
+        Db.OpportunityCompetitors.RemoveRange(await Db.OpportunityCompetitors.Where(x => x.OpportunityId == id).ToListAsync());
         Db.Opportunities.Remove(o);
         await Db.SaveChangesAsync();
         await DeleteAttachmentsAsync(AttachmentTarget.Opportunity, o.Id);
@@ -214,6 +219,29 @@ public class OpportunitiesController : CrmControllerBase
         if (!await CanAccessAsync(o)) return NotAllowed();
         var x = await Db.OpportunityContacts.FirstOrDefaultAsync(s => s.Id == stakeholderId && s.OpportunityId == id);
         if (x != null) { Db.OpportunityContacts.Remove(x); await Db.SaveChangesAsync(); }
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    /// <summary>Thêm / cập nhật đối thủ cạnh tranh trên cơ hội (gõ tên mới thì thêm vào danh mục đối thủ)</summary>
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveCompetitor(int id, int? competitorId, string? newName, decimal? price, string? notes)
+    {
+        var o = await Db.Opportunities.FindAsync(id);
+        if (o == null) return NotFound();
+        if (!await CanAccessAsync(o)) return NotAllowed();
+        var err = await HttpContext.RequestServices.GetRequiredService<CompetitorService>().AddToOpportunityAsync(id, competitorId, newName, price, notes, CurrentUserId);
+        if (err != null) TempData["Error"] = err; else TempData["Success"] = I18n.T("Đã lưu đối thủ cạnh tranh của cơ hội.");
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> DropCompetitor(int id, int linkId)
+    {
+        var o = await Db.Opportunities.FindAsync(id);
+        if (o == null) return NotFound();
+        if (!await CanAccessAsync(o)) return NotAllowed();
+        var x = await Db.OpportunityCompetitors.FirstOrDefaultAsync(s => s.Id == linkId && s.OpportunityId == id);
+        if (x != null) { Db.OpportunityCompetitors.Remove(x); await Db.SaveChangesAsync(); }
         return RedirectToAction(nameof(Details), new { id });
     }
 

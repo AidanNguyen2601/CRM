@@ -335,3 +335,149 @@ public class ExpenseTests
         Assert.Equal(5_000_000, row.Profit);
     }
 }
+
+public class InventoryOrderTests
+{
+    private const int W1 = 1, W2 = 2, Goods = 10, Service = 11;
+
+    private static async Task<TestDb> SetupAsync()
+    {
+        var t = new TestDb();
+        t.Db.Warehouses.AddRange(new Warehouse { Id = W1, Code = "K1", Name = "Kho 1" }, new Warehouse { Id = W2, Code = "K2", Name = "Kho 2" });
+        t.Db.Products.AddRange(
+            new Product { Id = Goods, Code = "MAY", Name = "Máy lọc", Type = ProductType.Goods, CostPrice = 1_000_000 },
+            new Product { Id = Service, Code = "LD", Name = "Lắp đặt", Type = ProductType.Service });
+        await t.Db.SaveChangesAsync();
+        return t;
+    }
+
+    private static StockDocument Doc(StockDocKind kind, int wh, decimal qty, decimal? cost = null, decimal? counted = null, int? to = null) =>
+        new() { Kind = kind, WarehouseId = wh, ToWarehouseId = to, DocDate = DateTime.Today, Lines = { new StockDocumentLine { ProductId = Goods, Quantity = qty, UnitCost = cost, CountedQty = counted } } };
+
+    private static async Task<SalesOrder> OrderAsync(TestDb t, decimal goodsQty)
+    {
+        var o = new SalesOrder { Number = "DH-1", CustomerId = TestDb.CustomerId, OwnerId = TestDb.Sales1, WarehouseId = W1, VatPercent = 10 };
+        o.Lines.Add(new SalesOrderLine { ProductId = Goods, Description = "Máy lọc", Quantity = goodsQty, UnitPrice = 2_000_000, SortOrder = 1 });
+        o.Lines.Add(new SalesOrderLine { ProductId = Service, Description = "Lắp đặt", Quantity = 1, UnitPrice = 500_000, SortOrder = 2 });
+        o.Recalculate();
+        t.Db.SalesOrders.Add(o);
+        await t.Db.SaveChangesAsync();
+        return o;
+    }
+
+    [Fact]
+    public async Task Receipt_updates_weighted_average_cost_and_issue_cannot_go_negative()
+    {
+        using var t = await SetupAsync();
+        var inv = t.Get<InventoryService>();
+        Assert.Null(await inv.PostAsync(Doc(StockDocKind.Receipt, W1, 10, cost: 1_000_000), TestDb.Admin));
+        Assert.Null(await inv.PostAsync(Doc(StockDocKind.Receipt, W1, 10, cost: 2_000_000), TestDb.Admin));
+        Assert.Equal(1_500_000, (await t.Db.Products.FindAsync(Goods))!.CostPrice);
+        Assert.NotNull(await inv.PostAsync(Doc(StockDocKind.Issue, W1, 21), TestDb.Admin));
+        Assert.Null(await inv.PostAsync(Doc(StockDocKind.Transfer, W1, 5, to: W2), TestDb.Admin));
+        var on = await inv.OnHandAsync(new[] { Goods });
+        Assert.Equal(15, on[(Goods, W1)]);
+        Assert.Equal(5, on[(Goods, W2)]);
+        // Kiểm kê: đếm 12 → ghi −3; đếm khớp thì không có gì để ghi
+        var adj = Doc(StockDocKind.Adjustment, W1, 0, counted: 12);
+        Assert.Null(await inv.PostAsync(adj, TestDb.Admin));
+        Assert.Equal(-3, adj.Lines.Single().Quantity);
+        Assert.NotNull(await inv.PostAsync(Doc(StockDocKind.Adjustment, W1, 0, counted: 12), TestDb.Admin));
+        Assert.Equal(12, (await inv.OnHandAsync(new[] { Goods }, W1))[(Goods, W1)]);
+    }
+
+    [Fact]
+    public async Task Cancel_document_reverses_and_refuses_when_stock_already_used()
+    {
+        using var t = await SetupAsync();
+        var inv = t.Get<InventoryService>();
+        var r1 = Doc(StockDocKind.Receipt, W1, 10);
+        Assert.Null(await inv.PostAsync(r1, TestDb.Admin));
+        Assert.Null(await inv.PostAsync(Doc(StockDocKind.Issue, W1, 4), TestDb.Admin));
+        Assert.NotNull(await inv.CancelAsync(r1, TestDb.Admin)); // còn 6 < 10
+        var r2 = Doc(StockDocKind.Receipt, W1, 3);
+        Assert.Null(await inv.PostAsync(r2, TestDb.Admin));
+        Assert.Null(await inv.CancelAsync(r2, TestDb.Admin));
+        Assert.True(r2.IsCancelled);
+        Assert.Equal(6, (await inv.OnHandAsync(new[] { Goods }))[(Goods, W1)]);
+    }
+
+    [Fact]
+    public async Task Order_reserves_stock_delivers_in_parts_and_invoices_delivered_quantity()
+    {
+        using var t = await SetupAsync();
+        var inv = t.Get<InventoryService>();
+        var svc = t.Get<SalesOrderService>();
+        Assert.Null(await inv.PostAsync(Doc(StockDocKind.Receipt, W1, 3), TestDb.Admin));
+        var o = await OrderAsync(t, 5);
+        var (err, warn) = await svc.ConfirmAsync(o);
+        Assert.Null(err);
+        Assert.NotNull(warn); // cần 5, chỉ có 3
+        Assert.True(o.Lines.Single(l => l.ProductId == Goods).IsStockItem);
+        Assert.False(o.Lines.Single(l => l.ProductId == Service).IsStockItem);
+        Assert.Equal(-2, (await inv.AvailableAsync(new[] { Goods }))[Goods]);
+
+        var goodsLine = o.Lines.Single(l => l.ProductId == Goods).Id;
+        var (tooMuch, e1) = await svc.CreateDeliveryAsync(o, W1, DateTime.Today, new Dictionary<int, decimal> { [goodsLine] = 6 }, null, null, TestDb.Sales1);
+        Assert.Null(tooMuch); Assert.NotNull(e1);
+        var (d1, _) = await svc.CreateDeliveryAsync(o, W1, DateTime.Today, new Dictionary<int, decimal> { [goodsLine] = 4 }, null, null, TestDb.Sales1);
+        Assert.NotNull(await svc.ShipAsync(d1!, TestDb.Sales1)); // kho chỉ có 3
+        Assert.Null(await svc.CancelDeliveryAsync(d1!, TestDb.Sales1));
+        var (d2, _) = await svc.CreateDeliveryAsync(o, W1, DateTime.Today, new Dictionary<int, decimal> { [goodsLine] = 3 }, null, null, TestDb.Sales1);
+        Assert.Null(await svc.ShipAsync(d2!, TestDb.Sales1));
+        await t.Db.Entry(o).ReloadAsync();
+        var gl = await t.Db.SalesOrderLines.FindAsync(goodsLine);
+        await t.Db.Entry(gl!).ReloadAsync();
+        Assert.Equal(SalesOrderStatus.PartiallyDelivered, o.Status);
+        Assert.Equal(3, gl!.DeliveredQty);
+        Assert.Equal(0, (await inv.OnHandAsync(new[] { Goods }, W1))[(Goods, W1)]);
+
+        // Hoá đơn gợi ý: 3 máy đã giao + dịch vụ; không vượt số lượng đặt
+        var o2 = await t.Db.SalesOrders.Include(x => x.Lines).AsNoTracking().FirstAsync(x => x.Id == o.Id);
+        var lines = SalesOrderService.InvoiceLines(o2);
+        Assert.Equal(3, lines.Single(l => l.SalesOrderLineId == goodsLine).Quantity);
+        Assert.Equal(1, lines.Single(l => l.SalesOrderLineId != goodsLine).Quantity);
+        lines[0].Quantity = 6;
+        Assert.NotNull(await svc.ValidateInvoiceAsync(o.Id, null, lines));
+        lines[0].Quantity = 3;
+        Assert.Null(await svc.ValidateInvoiceAsync(o.Id, null, lines));
+
+        // Đã xuất kho thì không hủy đơn được; đóng đơn thì bỏ giữ hàng phần còn lại
+        Assert.NotNull(await svc.CancelOrderAsync(o, null));
+        Assert.Null(await svc.MarkDeliveredAsync(d2!, "Anh Nam", null, null, TestDb.Sales1));
+        Assert.Equal(DeliveryStatus.Delivered, d2!.Status);
+        Assert.NotNull(await svc.CancelDeliveryAsync(d2, TestDb.Sales1));
+        Assert.Null(await svc.CloseAsync(o, "Khách không lấy thêm"));
+        Assert.Equal(0, (await inv.AvailableAsync(new[] { Goods }))[Goods]);
+    }
+}
+
+public class CompetitorTests
+{
+    [Fact]
+    public async Task Win_loss_stats_by_competitor()
+    {
+        using var t = new TestDb();
+        t.Db.Opportunities.AddRange(
+            new Opportunity { Id = 1, Name = "A", CustomerId = TestDb.CustomerId, OwnerId = TestDb.Sales1, Amount = 100_000_000, Stage = OpportunityStage.ClosedWon, ClosedAt = DateTime.Today },
+            new Opportunity { Id = 2, Name = "B", CustomerId = TestDb.CustomerId, OwnerId = TestDb.Sales1, Amount = 50_000_000, Stage = OpportunityStage.ClosedLost, ClosedAt = DateTime.Today, LostReason = "Giá cao" },
+            new Opportunity { Id = 3, Name = "C", CustomerId = TestDb.CustomerId, OwnerId = TestDb.Sales2, Amount = 80_000_000, Stage = OpportunityStage.Proposal });
+        await t.Db.SaveChangesAsync();
+        var svc = t.Get<CompetitorService>();
+        Assert.Null(await svc.AddToOpportunityAsync(1, null, "Đối thủ X", 90_000_000, null, TestDb.Sales1));
+        var x = await t.Db.Competitors.SingleAsync();
+        Assert.Null(await svc.AddToOpportunityAsync(2, x.Id, null, 40_000_000, null, TestDb.Sales1));
+        Assert.Null(await svc.AddToOpportunityAsync(3, null, "Đối thủ X", null, null, TestDb.Sales2)); // trùng tên: dùng lại
+        await svc.SetWinnerAsync(2, x.Id, TestDb.Sales1);
+        Assert.Single(t.Db.Competitors);
+
+        var all = (await svc.StatsAsync(t.Db.Opportunities, null, null)).Single();
+        Assert.Equal((3, 1, 1, 1, 1), (all.Deals, all.Open, all.Won, all.Lost, all.LostToThem));
+        Assert.Equal(50, all.WinRate);
+        Assert.Equal(-15, all.PriceGap); // (−10% + −20%) / 2
+        Assert.Equal(("Giá cao", 1), (await svc.LossReasonsAsync(t.Db.Opportunities, x.Id)).Single());
+        // Nhân viên chỉ thấy cơ hội của mình
+        var mine = (await svc.StatsAsync(t.Db.Opportunities.Where(o => o.OwnerId == TestDb.Sales2), null, null)).Single();
+        Assert.Equal(1, mine.Deals);
+    }
+}

@@ -1,0 +1,43 @@
+@model List<CompetitorStat>
+@{
+    ViewData["Title"] = T("Đối thủ cạnh tranh");
+    var from = (DateTime?)ViewBag.From; var to = (DateTime?)ViewBag.To;
+    var closed = Model.Sum(s => s.Won + s.Lost);
+    var top = Model.Where(s => s.LostToThem > 0).OrderByDescending(s => s.LostToThem).FirstOrDefault();
+}
+<div class="row g-3 mb-3">
+    <div class="col-md-3"><div class="card stat h-100"><div class="label">@T("Cơ hội có đối thủ")</div><div class="value">@Model.Sum(s => s.Deals)</div><div class="small text-muted">@T("Đang mở {0}", Model.Sum(s => s.Open))</div></div></div>
+    <div class="col-md-3"><div class="card stat h-100"><div class="label">@T("Tỷ lệ thắng khi có đối thủ")</div><div class="value">@(closed == 0 ? "–" : Math.Round(Model.Sum(s => s.Won) * 100m / closed) + "%")</div><div class="small text-muted">@T("Thắng {0} / thua {1}", Model.Sum(s => s.Won), Model.Sum(s => s.Lost))</div></div></div>
+    <div class="col-md-3"><div class="card stat h-100"><div class="label">@T("Giá trị thua")</div><div class="value">@Model.Sum(s => s.LostValue).ToShortMoney()</div></div></div>
+    <div class="col-md-3"><div class="card stat h-100"><div class="label">@T("Thua nhiều nhất trước")</div><div class="value fs-5">@(top?.Name ?? "–")</div>@if (top != null) { <div class="small text-muted">@T("{0} cơ hội", top.LostToThem)</div> }</div></div>
+</div>
+<div class="toolbar">
+    <form method="get" class="d-flex gap-2 align-items-center">
+        <span class="small text-muted">@T("Chốt từ")</span><input type="date" name="from" value="@from?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
+        <span class="small text-muted">@T("đến")</span><input type="date" name="to" value="@to?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
+        <button class="btn btn-sm btn-outline-primary">@T("Lọc")</button>
+    </form>
+    <a class="btn btn-sm btn-primary ms-auto" asp-action="Create">@T("+ Đối thủ")</a>
+</div>
+<div class="card"><div class="card-body p-0 table-responsive">
+<table class="table table-hover mb-0 align-middle">
+    <thead><tr><th>@T("Đối thủ")</th><th class="text-center">@T("Cơ hội")</th><th class="text-center">@T("Đang mở")</th><th class="text-center">@T("Thắng")</th><th class="text-center">@T("Thua")</th>
+        <th class="text-center" title="@T("Số cơ hội đối thủ này giành được khi mình thua")">@T("Thua trước đối thủ")</th><th class="text-center">@T("Tỷ lệ thắng")</th>
+        <th class="money">@T("Giá trị thắng")</th><th class="money">@T("Giá trị thua")</th><th class="text-center" title="@T("Chênh lệch trung bình giữa giá đối thủ chào và giá trị cơ hội của mình")">@T("Giá đối thủ so với mình")</th></tr></thead>
+    <tbody>
+    @foreach (var s in Model)
+    {
+        <tr class="@(s.IsActive ? "" : "text-muted")">
+            <td><a asp-action="Details" asp-route-id="@s.Id" asp-route-from="@from?.ToString("yyyy-MM-dd")" asp-route-to="@to?.ToString("yyyy-MM-dd")" class="fw-semibold">@s.Name</a>@if (!s.IsActive) { <span class="badge text-bg-light border ms-1">@T("Ngừng theo dõi")</span> }</td>
+            <td class="text-center">@s.Deals</td><td class="text-center">@s.Open</td><td class="text-center text-success">@s.Won</td><td class="text-center text-danger">@s.Lost</td>
+            <td class="text-center">@(s.LostToThem > 0 ? s.LostToThem.ToString() : "")</td>
+            <td class="text-center">@if (s.WinRate is int w) { <span class="badge @(w >= 50 ? "text-bg-success" : w >= 30 ? "text-bg-warning" : "text-bg-danger")">@w%</span> }</td>
+            <td class="money">@s.WonValue.ToMoney()</td><td class="money">@s.LostValue.ToMoney()</td>
+            <td class="text-center small">@if (s.PriceGap is decimal g) { <span class="@(g < 0 ? "text-danger" : "text-success")">@(g < 0 ? T("rẻ hơn {0}%", (-g).ToString("0.#")) : T("đắt hơn {0}%", g.ToString("0.#")))</span> }</td>
+        </tr>
+    }
+    @if (!Model.Any()) { <tr><td colspan="10" class="text-center text-muted p-4">@T("Chưa có đối thủ nào. Thêm đối thủ ở đây hoặc ngay trên trang cơ hội.")</td></tr> }
+    </tbody>
+</table>
+</div></div>
+<div class="small text-muted mt-2">@T("Số liệu tính trên các cơ hội bạn được xem: cơ hội đang mở và cơ hội đã chốt trong khoảng ngày lọc. Ghi đối thủ trên trang cơ hội; khi chuyển cơ hội sang Thua, chọn đối thủ đã thắng.")</div>

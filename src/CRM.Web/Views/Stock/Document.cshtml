@@ -1,0 +1,37 @@
+@model StockDocument
+@{ ViewData["Title"] = T("{0} {1}", Model.Kind.GetDisplayName(), Model.Number); }
+<div class="toolbar no-print">
+    <a asp-action="Documents" class="small">← @T("Phiếu kho")</a>
+    @if (!Model.IsCancelled && User.SeesAll())
+    {
+        <form asp-action="CancelDocument" asp-route-id="@Model.Id" method="post" class="ms-auto" data-confirm="@T("Hủy phiếu {0}? Hệ thống ghi bút toán đảo để trả lại tồn kho như trước.", Model.Number)"><button class="btn btn-outline-danger">@T("Hủy phiếu")</button></form>
+    }
+    <button class="btn btn-outline-secondary @(Model.IsCancelled || !User.SeesAll() ? "ms-auto" : "")" onclick="window.print()">@T("In")</button>
+</div>
+<div class="card quote-paper" style="max-width:900px"><div class="card-body p-4">
+    <div class="d-flex justify-content-between mb-3">
+        <div><h4 class="mb-0">@Model.Kind.GetDisplayName().ToUpper()</h4><div class="text-muted">@T("Số: {0}", Model.Number) · @Model.DocDate.ToDate()</div></div>
+        @if (Model.IsCancelled) { <span class="badge bg-danger align-self-start">@T("Đã hủy {0}", Model.CancelledAt.ToDate())</span> }
+    </div>
+    <table class="table table-sm small mb-3">
+        <tr><td style="width:180px">@(Model.Kind == StockDocKind.Transfer ? T("Kho chuyển") : T("Kho"))</td><td>@Model.Warehouse?.Name</td></tr>
+        @if (Model.ToWarehouse != null) { <tr><td>@T("Kho nhận")</td><td>@Model.ToWarehouse.Name</td></tr> }
+        @if (!string.IsNullOrEmpty(Model.Partner)) { <tr><td>@T("Nhà cung cấp / người nhận")</td><td>@Model.Partner</td></tr> }
+        @if (!string.IsNullOrEmpty(Model.Notes)) { <tr><td>@T("Ghi chú")</td><td>@Model.Notes</td></tr> }
+        <tr><td>@T("Người lập")</td><td>@ViewBag.CreatedBy · @Model.CreatedAt.ToDateTime()</td></tr>
+    </table>
+    <table class="table table-bordered table-sm">
+        <thead><tr><th class="text-center">STT</th><th>@T("Mã hàng")</th><th>@T("Tên hàng")</th><th>@T("ĐVT")</th>
+            @if (Model.Kind == StockDocKind.Adjustment) { <th class="money">@T("Thực tế")</th><th class="money">@T("Chênh lệch")</th> } else { <th class="money">@T("Số lượng")</th> }
+            @if (Model.Kind == StockDocKind.Receipt) { <th class="money">@T("Đơn giá nhập")</th><th class="money">@T("Thành tiền")</th> }</tr></thead>
+        <tbody>
+        @{ var n = 1; }
+        @foreach (var l in Model.Lines)
+        {
+            <tr><td class="text-center">@(n++)</td><td>@l.Product?.Code</td><td><a class="no-print-link" asp-action="Card" asp-route-productId="@l.ProductId">@l.Product?.Name</a></td><td>@l.Product?.Unit</td>
+                @if (Model.Kind == StockDocKind.Adjustment) { <td class="money">@l.CountedQty?.ToQty()</td><td class="money @(l.Quantity < 0 ? "text-danger" : "text-success")">@(l.Quantity > 0 ? "+" : "")@l.Quantity.ToQty()</td> } else { <td class="money">@l.Quantity.ToQty()</td> }
+                @if (Model.Kind == StockDocKind.Receipt) { <td class="money">@l.UnitCost?.ToMoney()</td><td class="money">@(l.UnitCost.HasValue ? Math.Round(l.UnitCost.Value * l.Quantity, 0).ToMoney() : "")</td> }</tr>
+        }
+        </tbody>
+    </table>
+</div></div>

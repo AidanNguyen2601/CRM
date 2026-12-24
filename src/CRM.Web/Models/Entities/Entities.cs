@@ -542,6 +542,12 @@ public class Product
     [Display(Name = "Bảo hành (tháng)")]
     public int? WarrantyMonths { get; set; }
 
+    /// <summary>Tồn tối thiểu: tồn khả dụng dưới mức này thì cảnh báo cần nhập thêm</summary>
+    [Column(TypeName = "decimal(18,2)")]
+    [Range(0, 1_000_000)]
+    [Display(Name = "Tồn tối thiểu")]
+    public decimal? MinStock { get; set; }
+
     [StringLength(1000)]
     [Display(Name = "Quy cách / thông số")]
     public string? Specification { get; set; }

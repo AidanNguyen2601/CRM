@@ -1,0 +1,55 @@
+@model StockDocInput
+@{
+    ViewData["Title"] = Model.Kind.GetDisplayName();
+    var products = (List<StockProductOption>)ViewBag.Products;
+    var warehouses = (List<KeyValuePair<int, string>>)ViewBag.Warehouses;
+    var book = ViewBag.Book as Dictionary<int, decimal>;
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+    var lines = Model.Lines.Count > 0 ? Model.Lines : new List<StockLineInput> { new() };
+    var isAdj = Model.Kind == StockDocKind.Adjustment;
+    var names = products.ToDictionary(p => p.Id, p => p.Code + " – " + p.Name);
+}
+<form asp-action="Create" method="post">
+    <input type="hidden" asp-for="Kind" />
+    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+    <div class="card mb-3"><div class="card-body row g-3">
+        <div class="col-md-3"><label class="form-label">@(Model.Kind == StockDocKind.Transfer ? T("Kho chuyển") : T("Kho"))</label>
+            <select name="WarehouseId" class="form-select" @(isAdj ? "onchange=location.href='?kind=Adjustment&warehouseId='+this.value" : "")>@foreach (var (id, name) in warehouses) { <option value="@id" selected="@(Model.WarehouseId == id)">@name</option> }</select></div>
+        @if (Model.Kind == StockDocKind.Transfer)
+        {
+            <div class="col-md-3"><label class="form-label">@T("Kho nhận")</label><select name="ToWarehouseId" class="form-select"><option value="">@T("-- Chọn --")</option>@foreach (var (id, name) in warehouses) { <option value="@id" selected="@(Model.ToWarehouseId == id)">@name</option> }</select></div>
+        }
+        <div class="col-md-2"><label class="form-label">@T("Ngày chứng từ")</label><input type="date" name="DocDate" value="@Model.DocDate.ToString("yyyy-MM-dd")" class="form-control" /></div>
+        @if (Model.Kind is StockDocKind.Receipt or StockDocKind.Issue) { <div class="col-md-4"><label class="form-label">@(Model.Kind == StockDocKind.Receipt ? T("Nhà cung cấp") : T("Người nhận / lý do xuất"))</label><input name="Partner" value="@Model.Partner" maxlength="200" class="form-control" /></div> }
+        <div class="col-12"><label class="form-label">@T("Ghi chú")</label><input name="Notes" value="@Model.Notes" maxlength="500" class="form-control" /></div>
+    </div></div>
+    <div class="card mb-3">
+        <div class="card-header d-flex align-items-center">@T("Hàng hoá") @if (!isAdj) { <button type="button" class="btn btn-sm btn-outline-primary ms-auto" data-add-row="#slines">@T("+ Thêm dòng")</button> }</div>
+        <div class="card-body p-0 table-responsive"><table class="table mb-0">
+            <thead><tr><th>@T("Hàng hoá")</th>@if (isAdj) { <th class="money">@T("Sổ sách")</th><th style="width:160px">@T("Thực tế")</th> } else { <th style="width:140px">@T("Số lượng")</th> }@if (Model.Kind == StockDocKind.Receipt) { <th style="width:170px">@T("Đơn giá nhập")</th> }@if (!isAdj) { <th style="width:36px"></th> }</tr></thead>
+            <tbody id="slines" data-rows="Lines">
+            @foreach (var l in lines)
+            {
+                <tr class="row-item">
+                    @if (isAdj)
+                    {
+                        <td><input type="hidden" data-f="ProductId" value="@l.ProductId" />@(names.GetValueOrDefault(l.ProductId) ?? l.ProductId.ToString())</td>
+                        <td class="money">@book?.GetValueOrDefault(l.ProductId).ToQty()</td>
+                        <td><input data-f="CountedQty" type="number" step="0.01" min="0" class="form-control form-control-sm" value="@l.CountedQty?.ToString(inv)" /></td>
+                    }
+                    else
+                    {
+                        <td><select data-f="ProductId" class="form-select form-select-sm"><option value="0">@T("-- Chọn hàng --")</option>@foreach (var p in products) { <option value="@p.Id" selected="@(l.ProductId == p.Id)">@p.Code – @p.Name (@p.Unit)</option> }</select></td>
+                        <td><input data-f="Quantity" type="number" step="0.01" min="0" data-default="1" class="form-control form-control-sm" value="@(l.Quantity == 0 ? "1" : l.Quantity.ToString(inv))" /></td>
+                        @if (Model.Kind == StockDocKind.Receipt) { <td><input data-f="UnitCost" type="number" step="1" min="0" class="form-control form-control-sm" value="@l.UnitCost?.ToString(inv)" placeholder="@T("Để trống: giữ giá vốn")" /></td> }
+                        <td><button type="button" class="btn btn-sm btn-link text-danger remove" title="@T("Xóa")">✕</button></td>
+                    }
+                </tr>
+            }
+            </tbody>
+        </table></div>
+    </div>
+    @if (Model.Kind == StockDocKind.Receipt) { <div class="small text-muted mb-2">@T("Có đơn giá nhập thì giá vốn sản phẩm được tính lại theo bình quân gia quyền trên tồn toàn công ty.")</div> }
+    @if (isAdj) { <div class="small text-muted mb-2">@T("Nhập số đếm thực tế; hệ thống ghi chênh lệch so với sổ sách (chỉ các dòng có chênh lệch).")</div> }
+    <button class="btn btn-primary">@T("Ghi sổ")</button> <a asp-action="Index" class="btn btn-light">@T("Hủy")</a>
+</form>

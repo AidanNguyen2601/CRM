@@ -342,6 +342,9 @@ public class SalesLineInput
 
     [Range(0, 100_000_000_000)]
     public decimal UnitPrice { get; set; }
+
+    /// <summary>Hoá đơn lập từ đơn hàng: dòng đơn hàng tương ứng</summary>
+    public int? SalesOrderLineId { get; set; }
 }
 
 public class MilestoneInput
@@ -438,7 +441,9 @@ public class InvoiceFormViewModel
     [Display(Name = "Ký hiệu")]
     public string Symbol { get; set; } = string.Empty;
 
+    /// <summary>Số do hệ thống cấp khi lưu – ô chỉ đọc, để trống khi lập mới nên không kiểm tra bắt buộc</summary>
     [Display(Name = "Số hoá đơn")]
+    [Microsoft.AspNetCore.Mvc.ModelBinding.Validation.ValidateNever]
     public string Number { get; set; } = string.Empty;
 
     [DataType(DataType.Date)][Display(Name = "Ngày hoá đơn")] public DateTime InvoiceDate { get; set; } = DateTime.Today;
@@ -454,6 +459,9 @@ public class InvoiceFormViewModel
     [StringLength(30)][Display(Name = "Mã voucher")] public string? VoucherCode { get; set; }
     public int? MilestoneId { get; set; }
     public string? MilestoneName { get; set; }
+    /// <summary>Hoá đơn lập từ đơn hàng</summary>
+    public int? SalesOrderId { get; set; }
+    public string? SalesOrderNumber { get; set; }
 
     [Range(0, 100)]
     [Display(Name = "Thuế GTGT (%)")]
