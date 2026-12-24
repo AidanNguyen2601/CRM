@@ -316,6 +316,8 @@ public class AutomationWorker : BackgroundService
                 var overdueComplaints = await sp.GetRequiredService<ComplaintService>().RemindOverdueAsync(ct);
                 var careTasks = await sp.GetRequiredService<CareService>().RunAsync(ct);
                 if (careTasks > 0) _log.LogInformation("Chăm sóc định kỳ: giao {Count} việc chăm sóc khách hàng", careTasks);
+                var cashAlerts = await sp.GetRequiredService<CashFlowService>().AlertAsync(ct);
+                if (cashAlerts > 0) _log.LogInformation("Dự báo dòng tiền: cảnh báo thiếu tiền cho {Count} quản lý", cashAlerts);
                 if (overdueComplaints > 0) _log.LogInformation("Khiếu nại: nhắc {Count} khiếu nại quá hạn", overdueComplaints);
                 if (assetTasks + warrantyNotes > 0) _log.LogInformation("Bảo hành & bảo trì: {Tasks} việc bảo trì, {Warranty} thiết bị sắp hết bảo hành", assetTasks, warrantyNotes);
                 var privacy = sp.GetRequiredService<PrivacyService>();

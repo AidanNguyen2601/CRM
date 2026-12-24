@@ -688,3 +688,61 @@ public class SupplierReturnAndMarginTests
         Assert.Equal(10m, row[10]);  // tồn cuối kỳ
     }
 }
+
+public class CashFlowTests
+{
+    [Fact]
+    public async Task Forecast_rolls_balance_forward_and_buckets_receivables_and_payables()
+    {
+        using var t = new TestDb();
+        var today = DateTime.Today;
+        await t.Get<SettingsStore>().SaveAsync(CashFlowSettings.Key, new CashFlowSettings
+        {
+            CashBalance = 100_000_000, AsOf = today.AddDays(-2), OverdueCollectPct = 50,
+            FixedCosts = { new CashFixedCost { Name = "Lương", Amount = 30_000_000, Day = today.Day <= 14 ? 20 : 5 } },
+            Manual = { new CashManualItem { Name = "Vay ngân hàng", Amount = 50_000_000, Date = today.AddDays(14), IsInflow = true } }
+        });
+        // Thu thực tế hôm qua (+10 triệu), trả nhà cung cấp hôm qua (−1 triệu, theo đơn bên dưới)
+        t.Db.Payments.Add(new Payment { Number = "PT-1", CustomerId = TestDb.CustomerId, Amount = 10_000_000, Method = "CK", BranchId = 1, PaymentDate = today.AddDays(-1) });
+        t.Db.Invoices.AddRange(
+            new Invoice { Id = 80, Symbol = "1C", Number = "80", CustomerId = TestDb.CustomerId, Status = InvoiceStatus.Issued, Total = 20_000_000, InvoiceDate = today.AddDays(-40), DueDate = today.AddDays(-10), BranchId = 1 },
+            new Invoice { Id = 81, Symbol = "1C", Number = "81", CustomerId = TestDb.CustomerId, Status = InvoiceStatus.PartiallyPaid, Total = 40_000_000, PaidAmount = 10_000_000, InvoiceDate = today, DueDate = today.AddDays(20), BranchId = 1 });
+        t.Db.Warehouses.Add(new Warehouse { Id = 1, Code = "K", Name = "Kho" });
+        t.Db.Products.Add(new Product { Id = 10, Code = "MAY", Name = "Máy", Type = ProductType.Goods });
+        t.Db.Suppliers.Add(new Supplier { Id = 5, Code = "NCC", Name = "NCC", PaymentTermDays = 30 });
+        var po = new PurchaseOrder { Id = 90, Number = "MH-1", SupplierId = 5, WarehouseId = 1, VatPercent = 10, Status = PurchaseStatus.PartiallyReceived, ExpectedDate = today.AddDays(5) };
+        po.Lines.Add(new PurchaseOrderLine { ProductId = 10, Description = "Máy", Quantity = 10, UnitPrice = 1_000_000, ReceivedQty = 4, SortOrder = 1 });
+        po.Recalculate();
+        t.Db.PurchaseOrders.Add(po);
+        t.Db.StockDocuments.Add(new StockDocument { Number = "NK-1", Kind = StockDocKind.Receipt, WarehouseId = 1, PurchaseOrderId = 90, DocDate = today.AddDays(-40) });
+        t.Db.SupplierPayments.Add(new SupplierPayment { Number = "C1", SupplierId = 5, PurchaseOrderId = 90, Amount = 1_000_000, PaymentDate = today.AddDays(-1) });
+        t.Db.Expenses.Add(new Expense { Number = "CP-1", OwnerId = TestDb.Sales1, Amount = 2_000_000, Description = "Tiếp khách", Status = ExpenseStatus.Approved, ExpenseDate = today });
+        await t.Db.SaveChangesAsync();
+
+        var f = await t.Get<CashFlowService>().BuildAsync(false);
+        Assert.Equal(13, f.Periods.Count);
+        Assert.Equal(109_000_000, f.Opening); // 100 + 10 − 1 (ngày chi cố định không rơi vào 2 ngày qua)
+        Assert.Equal(10_000_000, f.Sum("overdue", 0));                  // 50% của 20 triệu quá hạn
+        Assert.Equal(30_000_000, f.Items.Where(x => x.Category == "invoices").Sum(x => x.Amount));
+        Assert.Equal(3_400_000, f.Sum("payables", 0));                  // 4 × 1 triệu × 1,1 − 1 triệu đã trả, quá hạn → kỳ đầu
+        var incoming = Assert.Single(f.Items, x => x.Category == "incoming");
+        Assert.Equal(6_600_000, incoming.Amount);
+        Assert.Equal(today.AddDays(35), incoming.Date);
+        Assert.Equal(2_000_000, f.Sum("expenses", 0));
+        Assert.Equal(50_000_000, f.Items.Single(x => x.Category == "manual-in").Amount);
+        Assert.InRange(f.Items.Count(x => x.Category == "fixed"), 3, 4);
+        var all = f.Items.Where(x => CashFlowService.Inflows.Any(c => c.Key == x.Category)).Sum(x => x.Amount) - f.Items.Where(x => CashFlowService.Outflows.Any(c => c.Key == x.Category)).Sum(x => x.Amount);
+        Assert.Equal(f.Opening + all, f.Closing(12));
+    }
+
+    [Fact]
+    public async Task Shortfall_alert_is_sent_once_per_day_to_admins_and_managers()
+    {
+        using var t = new TestDb();
+        await t.Get<SettingsStore>().SaveAsync(CashFlowSettings.Key, new CashFlowSettings { CashBalance = -1_000_000, AsOf = DateTime.Today, AlertWeeks = 2 });
+        var svc = t.Get<CashFlowService>();
+        Assert.Equal(2, await svc.AlertAsync());
+        Assert.Equal(0, await svc.AlertAsync());
+        Assert.Equal(new[] { TestDb.Admin, TestDb.Manager }, await t.Db.Notifications.Where(n => n.Key!.StartsWith("cashflow:")).Select(n => n.UserId).OrderBy(x => x).ToArrayAsync());
+    }
+}

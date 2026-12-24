@@ -40,6 +40,7 @@ public class PermissionService
         new("Approvals", "Duyệt nhiều cấp & hạn mức tín dụng", new[] { "Approvals" }, new[] { View, Edit }),
         new("Payments", "Thanh toán & đối soát ngân hàng", new[] { "Payments", "BankRecon" }, new[] { View, Create, Edit, Delete }),
         new("Expenses", "Chi phí bán hàng", new[] { "Expenses" }, new[] { View, Create, Edit, Delete }),
+        new("CashFlow", "Dự báo dòng tiền", new[] { "CashFlow" }, new[] { View, Edit }),
         new("Activities", "Lịch làm việc & công việc", new[] { "Activities", "Tasks" }, new[] { View, Create, Edit, Delete }),
         new("Campaigns", "Chiến dịch tiếp thị & form thu lead", new[] { "Campaigns", "WebForms", "Journeys" }, new[] { View, Create, Edit, Delete, Export }),
         new("Promotions", "Khuyến mãi & voucher", new[] { "Promotions" }, new[] { View, Create, Edit, Delete }),

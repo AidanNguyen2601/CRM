@@ -96,6 +96,7 @@
                             @if (Perms.CanController(User, "PaymentPlans")) { <a class="@Active("PaymentPlans")" asp-controller="PaymentPlans" asp-action="Index">@Icon("receivable")<span>@T("Lịch thu tiền theo hợp đồng")</span></a> }
                             @if (Perms.CanController(User, "Invoices")) { <a class="@Active("Invoices")" asp-controller="Invoices" asp-action="Index">@Icon("invoice")<span>@L("Hoá đơn", "Invoices")</span></a> }
                             @if (Perms.CanController(User, "Payments")) { <a class="@Active("Payments")" asp-controller="Payments" asp-action="Index">@Icon("wallet")<span>@T("Thanh toán")</span></a> }
+                            @if (User.SeesAll() && Perms.CanController(User, "CashFlow")) { <a class="@Active("CashFlow")" asp-controller="CashFlow" asp-action="Index">@Icon("trending")<span>@T("Dự báo dòng tiền")</span></a> }
                             @if (User.SeesAll() && Perms.CanController(User, "BankRecon")) { <a class="@Active("BankRecon")" asp-controller="BankRecon" asp-action="Index">@Icon("receivable")<span>@T("Đối soát ngân hàng")</span></a> }
                             @if (Perms.CanController(User, "Expenses")) { <a class="@Active("Expenses")" asp-controller="Expenses" asp-action="Index">@Icon("coins")<span>@T("Chi phí bán hàng")</span></a> }
                             @if (Perms.CanController(User, "Approvals")) { <a class="@Active("Approvals")" asp-controller="Approvals" asp-action="Index">@Icon("key")<span>@T("Duyệt")</span></a> }

@@ -157,6 +157,7 @@ public static class Icons
         "Complaints" => "alert",
         "Care" => "calendar",
         "Expenses" => "coins",
+        "CashFlow" => "trending",
         "Competitors" => "sword",
         "Orders" => "order",
         "Deliveries" => "truck",
