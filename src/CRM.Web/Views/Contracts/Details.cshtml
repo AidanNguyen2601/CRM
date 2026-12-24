@@ -43,6 +43,7 @@
     }
 </div>
 @await Component.InvokeAsync("ApprovalBox", new { type = "Contract", id = c.Id })
+@await Component.InvokeAsync("ServiceAssets", new { contractId = c.Id })
 
 @if (c.IsSigned)
 {

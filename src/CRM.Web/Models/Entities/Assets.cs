@@ -38,6 +38,8 @@ public class CustomerAsset
     public DateTime? MaintenanceTaskFor { get; set; }
     /// <summary>Đã báo sắp hết bảo hành</summary>
     public DateTime? WarrantyNotifiedAt { get; set; }
+    /// <summary>Hợp đồng dịch vụ / bảo trì đang bao thiết bị (SLA, số lần bảo trì theo hợp đồng); không ràng buộc khóa ngoại</summary>
+    [Display(Name = "Hợp đồng dịch vụ")] public int? ServiceContractId { get; set; }
     [Display(Name = "Ngừng theo dõi")] public bool IsRetired { get; set; }
     [StringLength(500)][Display(Name = "Ghi chú")] public string? Notes { get; set; }
     public int? CreatedById { get; set; }
@@ -57,6 +59,8 @@ public class AssetVisit
     [StringLength(1000)][Display(Name = "Nội dung / kết quả")] public string? Notes { get; set; }
     [Column(TypeName = "decimal(18,0)")][Range(0, 100_000_000_000)][Display(Name = "Chi phí")] public decimal Cost { get; set; }
     public int? TicketId { get; set; }
+    /// <summary>Thực hiện theo hợp đồng dịch vụ (tính vào số lần bảo trì của hợp đồng)</summary>
+    public int? ContractId { get; set; }
     public int? CreatedById { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.Now;
 }

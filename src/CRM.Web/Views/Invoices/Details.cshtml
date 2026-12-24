@@ -17,6 +17,7 @@
     <a class="btn btn-outline-secondary ms-auto" asp-action="Pdf" asp-route-id="@Model.Id" asp-route-inline="true" target="_blank" title="@T("Đề nghị thanh toán (PDF)")">@Icon("file-pdf") @T("Xem PDF")</a>
     <a class="btn btn-outline-secondary" asp-action="Pdf" asp-route-id="@Model.Id">@Icon("download") @T("Tải PDF")</a>
     @await Component.InvokeAsync("DocTemplateMenu", new { type = "Invoice", id = Model.Id })
+    @if (Model.Status != InvoiceStatus.Draft && Model.Status != InvoiceStatus.Cancelled && Perms.CanController(User, "Complaints")) { <a class="btn btn-outline-danger" asp-controller="Complaints" asp-action="Create" asp-route-invoiceId="@Model.Id">@T("+ Khiếu nại")</a> }
     <button class="btn btn-outline-secondary" onclick="window.print()">@T("In")</button>
     @if (User.SeesAll() && Model.IsBillable && !payments.Any())
     {

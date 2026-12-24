@@ -38,7 +38,14 @@ public class ApprovalPolicy
         Levels = new() { new() { MinAmount = 0, Role = AppRoles.Manager, Label = "Quản lý" }, new() { MinAmount = 500_000_000, Role = AppRoles.Admin, Label = "Giám đốc" } }
     };
 
-    public ApprovalKindPolicy For(ApprovalKind k) => k == ApprovalKind.Contract ? Contract : Credit;
+    /// <summary>Hoàn tiền khiếu nại: số tiền xét = số tiền hoàn</summary>
+    public ApprovalKindPolicy Refund { get; set; } = new()
+    {
+        Enabled = true,
+        Levels = new() { new() { MinAmount = 0, Role = AppRoles.Manager, Label = "Quản lý" }, new() { MinAmount = 50_000_000, Role = AppRoles.Admin, Label = "Giám đốc" } }
+    };
+
+    public ApprovalKindPolicy For(ApprovalKind k) => k switch { ApprovalKind.Contract => Contract, ApprovalKind.Refund => Refund, _ => Credit };
 
     /// <summary>Các cấp phải duyệt cho số tiền xét (rỗng = không cần duyệt)</summary>
     public List<ApprovalLevelDef> LevelsFor(ApprovalKind k, decimal amount)
@@ -61,7 +68,8 @@ public class ApprovalService
 
     public static string EntityUrl(string type, int id) => type switch
     {
-        nameof(Contract) => $"/Contracts/Details/{id}", nameof(Invoice) => $"/Invoices/Details/{id}", nameof(Quote) => $"/Quotes/Details/{id}", _ => "/Approvals"
+        nameof(Contract) => $"/Contracts/Details/{id}", nameof(Invoice) => $"/Invoices/Details/{id}", nameof(Quote) => $"/Quotes/Details/{id}",
+        nameof(Refund) => $"/Complaints/RefundOf/{id}", _ => "/Approvals"
     };
 
     /// <summary>Đề nghị gần nhất của chứng từ</summary>
@@ -175,6 +183,10 @@ public class ApprovalService
         else
         {
             r.Status = ApprovalStatus.Approved; r.DecidedAt = DateTime.Now;
+            // Phiếu chi hoàn tiền được duyệt đủ cấp → chờ chi
+            if (r.Kind == ApprovalKind.Refund && r.EntityType == nameof(Refund)
+                && await _db.Refunds.FirstOrDefaultAsync(x => x.Id == r.EntityId && x.Status == RefundStatus.Pending && x.Amount == r.Amount) is { } refund)
+                refund.Status = RefundStatus.Approved;
             _notify.Add(r.RequestedById, "approval", I18n.T("Đề nghị đã được duyệt: {0}", r.Title), EntityUrl(r.EntityType, r.EntityId), userId, step.Comment);
         }
         await _db.SaveChangesAsync();

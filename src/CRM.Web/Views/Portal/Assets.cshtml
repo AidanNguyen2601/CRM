@@ -1,9 +1,9 @@
 @model List<CustomerAsset>
-@{ ViewData["Title"] = T("Thiết bị & bảo hành"); var today = DateTime.Today; }
+@{ ViewData["Title"] = T("Thiết bị & bảo hành"); var today = DateTime.Today; var cov = (Dictionary<int, AssetCareService.Coverage>)ViewBag.Coverage; }
 <h4 class="mb-3">@T("Thiết bị & bảo hành")</h4>
 <div class="card"><div class="card-body p-0 table-responsive">
 <table class="table mb-0" data-no-grid>
-    <thead><tr><th>@T("Thiết bị")</th><th>@T("Ngày bàn giao")</th><th>@T("Bảo hành")</th><th>@T("Bảo trì kế tiếp")</th><th></th></tr></thead>
+    <thead><tr><th>@T("Thiết bị")</th><th>@T("Ngày bàn giao")</th><th>@T("Bảo hành")</th><th>@T("Bảo trì kế tiếp")</th><th>@T("Hợp đồng dịch vụ")</th><th></th></tr></thead>
     <tbody>
     @foreach (var a in Model)
     {
@@ -12,10 +12,11 @@
             <td>@a.InstalledAt.ToDate()</td>
             <td>@if (a.WarrantyEnd.HasValue) { <span class="@(a.UnderWarranty ? "text-success" : "text-muted")">@(a.UnderWarranty ? T("còn đến {0}", a.WarrantyEnd.Value.ToDate()) : T("hết hạn {0}", a.WarrantyEnd.Value.ToDate()))</span> } else { <span>—</span> }</td>
             <td>@(a.NextMaintenanceDate?.ToDate() ?? "—")</td>
-            <td><a class="btn btn-sm btn-outline-primary" asp-action="NewTicket" asp-route-subject="@((a.UnderWarranty ? T("Yêu cầu bảo hành: {0}", a.Name) : T("Yêu cầu sửa chữa: {0}", a.Name)) + (string.IsNullOrEmpty(a.SerialNumber) ? "" : " (" + a.SerialNumber + ")"))">@(a.UnderWarranty ? T("Yêu cầu bảo hành") : T("Yêu cầu sửa chữa"))</a></td>
+            <td class="small">@if (cov.TryGetValue(a.Id, out var cv)) { <span>@cv.Contract.Number @T("đến {0}", cv.Contract.EndDate?.ToDate() ?? "—")</span>@if (cv.Quota.HasValue) { <div class="text-muted">@T("còn {0} lần bảo trì năm nay", cv.Left)</div> } } else { <span class="text-muted">—</span> }</td>
+            <td><a class="btn btn-sm btn-outline-primary" asp-action="NewTicket" asp-route-assetId="@a.Id" asp-route-subject="@((a.UnderWarranty ? T("Yêu cầu bảo hành: {0}", a.Name) : T("Yêu cầu sửa chữa: {0}", a.Name)) + (string.IsNullOrEmpty(a.SerialNumber) ? "" : " (" + a.SerialNumber + ")"))">@(a.UnderWarranty ? T("Yêu cầu bảo hành") : T("Yêu cầu sửa chữa"))</a></td>
         </tr>
     }
-    @if (!Model.Any()) { <tr><td colspan="5" class="text-center text-muted p-4">@T("Chưa có thiết bị được theo dõi.")</td></tr> }
+    @if (!Model.Any()) { <tr><td colspan="6" class="text-center text-muted p-4">@T("Chưa có thiết bị được theo dõi.")</td></tr> }
     </tbody>
 </table>
 </div></div>

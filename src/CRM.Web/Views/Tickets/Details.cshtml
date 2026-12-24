@@ -17,6 +17,7 @@
     }
 }
 <div class="toolbar no-print">
+    @if (ViewBag.Complaint == null && t.CustomerId.HasValue && Perms.CanController(User, "Complaints")) { <form asp-controller="Complaints" asp-action="FromTicket" method="post" class="order-last ms-auto"><input type="hidden" name="ticketId" value="@t.Id" /><button class="btn btn-outline-danger">@Icon("alert") @T("Chuyển thành khiếu nại")</button></form> }
     @if (t.IsOpen)
     {
         @if (t.OwnerId != me && (desk || t.OwnerId == null))
@@ -236,6 +237,8 @@
             }
             @if (t.Contract != null) { <div class="mt-2">@Icon("contract") <a asp-controller="Contracts" asp-action="Details" asp-route-id="@t.ContractId">@t.Contract.Number</a> – @t.Contract.Title</div> }
             @if (t.Product != null) { <div class="mt-1">@Icon("product") @t.Product.Code – @t.Product.Name</div> }
+            @if (ViewBag.Asset is CustomerAsset tAsset) { <div class="mt-1">@Icon("product") <a asp-controller="Assets" asp-action="Details" asp-route-id="@tAsset.Id">@tAsset.Name</a>@(string.IsNullOrEmpty(tAsset.SerialNumber) ? "" : " · " + tAsset.SerialNumber)@if (tAsset.UnderWarranty) { <span class="badge bg-success ms-1">@T("Còn bảo hành")</span> }</div> }
+            @if (ViewBag.Complaint != null) { <div class="mt-1">@Icon("alert") <a asp-controller="Complaints" asp-action="Details" asp-route-id="@ViewBag.Complaint.Id">@T("Khiếu nại {0}", ViewBag.Complaint.Number)</a></div> }
         </div></div>
 
         <div class="card mb-3"><div class="card-header d-flex justify-content-between"><span>@Icon("support") @T("Phiếu khác của khách hàng")</span>

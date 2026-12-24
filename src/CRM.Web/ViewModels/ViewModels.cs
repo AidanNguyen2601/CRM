@@ -396,6 +396,7 @@ public class ContractFormViewModel
     [DataType(DataType.Date)][Display(Name = "Kỳ lập hoá đơn tiếp theo")] public DateTime? NextBillingDate { get; set; }
     [Range(0, 365)][Display(Name = "Nhắc gia hạn trước (ngày)")] public int RenewalNoticeDays { get; set; } = 60;
     [Display(Name = "Chính sách SLA")] public int? SlaPolicyId { get; set; }
+    [Range(1, 365)][Display(Name = "Số lần bảo trì / năm")] public int? ServiceVisitsPerYear { get; set; }
 
     [Range(0, 100)]
     [Display(Name = "Thuế GTGT (%)")]

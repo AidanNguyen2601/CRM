@@ -7,7 +7,7 @@
 }
 <div class="toolbar">
     <div class="btn-group btn-group-sm">
-        @foreach (var (k, label) in new[] { ("", T("Đang theo dõi")), ("due", T("Bảo trì trong 30 ngày")), ("expiring", T("Hết bảo hành trong 60 ngày")), ("warranty", T("Còn bảo hành")), ("expired", T("Hết bảo hành")), ("retired", T("Ngừng theo dõi")) })
+        @foreach (var (k, label) in new[] { ("", T("Đang theo dõi")), ("due", T("Bảo trì trong 30 ngày")), ("expiring", T("Hết bảo hành trong 60 ngày")), ("warranty", T("Còn bảo hành")), ("expired", T("Hết bảo hành")), ("covered", T("Có hợp đồng dịch vụ")), ("uncovered", T("Hết BH, chưa có HĐ dịch vụ")), ("retired", T("Ngừng theo dõi")) })
         {
             var n = k switch { "" => counts["all"], "due" => counts["due"], "expiring" => counts["expiring"], "warranty" => counts["warranty"], _ => (int?)null };
             <a class="btn btn-outline-secondary @((filter ?? "") == k ? "active" : "")" asp-action="Index" asp-route-filter="@(k == "" ? null : k)">@label@(n.HasValue ? $" ({n})" : "")</a>

@@ -149,6 +149,7 @@ public static class Icons
         "Approvals" => "key",
         "Referrals" => "users",
         "Assets" => "product",
+        "Complaints" => "alert",
         "Campaigns" => action == "Segment" ? "target" : "campaign",
         "Account" => "key",
         _ => null

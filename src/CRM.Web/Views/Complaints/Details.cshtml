@@ -1,0 +1,167 @@
+@model Complaint
+@{
+    ViewData["Title"] = T("Khiếu nại {0}", Model.Number);
+    var inv = ViewBag.Invoice as Invoice;
+    var invLines = (List<InvoiceLine>)ViewBag.InvoiceLines;
+    var asset = ViewBag.Asset as CustomerAsset;
+    var replacement = ViewBag.Replacement as CustomerAsset;
+    var voucher = ViewBag.Voucher as Voucher;
+    var refunds = (List<Refund>)ViewBag.Refunds;
+    var requests = (Dictionary<int, ApprovalRequest>)ViewBag.RefundRequests;
+    var promos = (IEnumerable<dynamic>)ViewBag.Promotions;
+    var qtyByLine = Model.Lines.Where(l => l.InvoiceLineId.HasValue).ToDictionary(l => l.InvoiceLineId!.Value, l => l.Quantity);
+    var suggest = TempData["RefundSuggest"] as string;
+    var linesTotal = Model.Lines.Sum(l => l.Amount);
+    var inv0 = System.Globalization.CultureInfo.InvariantCulture;
+    var manager = User.IsInRole(AppRoles.Admin) || User.IsInRole(AppRoles.Manager);
+    var late = Model.IsOpen && Model.DueDate < DateTime.Today;
+}
+<div class="toolbar">
+    <a asp-action="Index" class="small">← @T("Khiếu nại & đổi trả")</a>
+    <a class="btn btn-outline-primary ms-auto" asp-action="Edit" asp-route-id="@Model.Id">@T("Sửa")</a>
+</div>
+<div class="row g-3">
+    <div class="col-lg-5">
+        <div class="card mb-3"><div class="card-body">
+            <div class="d-flex gap-2 align-items-center"><h5 class="mb-0">@Model.Number</h5>
+                <span class="badge @(Model.Status switch { ComplaintStatus.New => "bg-info text-dark", ComplaintStatus.InProgress => "bg-warning text-dark", ComplaintStatus.Resolved => "bg-success", ComplaintStatus.Rejected => "bg-danger", _ => "text-bg-secondary" })">@Model.Status.GetDisplayName()</span>
+                @if (Model.Severity == ComplaintSeverity.High) { <span class="badge bg-danger">@Model.Severity.GetDisplayName()</span> }</div>
+            <div class="fw-semibold mt-1">@Model.Subject</div>
+            <table class="table table-sm small mt-2 mb-0">
+                <tr><td>@T("Khách hàng")</td><td><a asp-controller="Customers" asp-action="Details" asp-route-id="@Model.CustomerId">@Model.Customer?.Name</a>@(ViewBag.Contact is string ct ? " · " + ct : "")</td></tr>
+                <tr><td>@T("Loại / mức độ")</td><td>@Model.Category.GetDisplayName() · @Model.Severity.GetDisplayName()</td></tr>
+                <tr><td>@T("Hạn xử lý")</td><td class="@(late ? "text-danger fw-semibold" : "")">@Model.DueDate.ToDate()@(late ? " – " + T("quá hạn") : "")</td></tr>
+                <tr><td>@T("Người xử lý")</td><td>@Model.Owner?.FullName</td></tr>
+                @if (ViewBag.Ticket is string tno) { <tr><td>@T("Phiếu hỗ trợ")</td><td><a asp-controller="Tickets" asp-action="Details" asp-route-id="@Model.TicketId">@tno</a></td></tr> }
+                @if (inv != null) { <tr><td>@T("Hoá đơn")</td><td><a asp-controller="Invoices" asp-action="Details" asp-route-id="@inv.Id">@inv.FullNumber</a> · @inv.Total.ToMoney() đ · @T("đã thu {0}", inv.PaidAmount.ToMoney())</td></tr> }
+                @if (asset != null) { <tr><td>@T("Thiết bị")</td><td><a asp-controller="Assets" asp-action="Details" asp-route-id="@asset.Id">@asset.Name</a>@(string.IsNullOrEmpty(asset.SerialNumber) ? "" : " · " + asset.SerialNumber)@if (asset.UnderWarranty) { <span class="badge bg-success ms-1">@T("Còn bảo hành")</span> }@if (asset.IsRetired) { <span class="badge text-bg-secondary ms-1">@T("Ngừng theo dõi")</span> }</td></tr> }
+                @if (ViewBag.Product is string pn) { <tr><td>@T("Sản phẩm")</td><td>@pn</td></tr> }
+                @if (!string.IsNullOrEmpty(Model.RootCause)) { <tr><td>@T("Nguyên nhân gốc")</td><td>@Model.RootCause</td></tr> }
+                <tr><td>@T("Hướng xử lý")</td><td>@Model.Resolution.GetDisplayName()</td></tr>
+                @if (replacement != null) { <tr><td>@T("Thiết bị thay thế")</td><td><a asp-controller="Assets" asp-action="Details" asp-route-id="@replacement.Id">@(replacement.SerialNumber ?? replacement.Name)</a></td></tr> }
+                @if (voucher != null) { <tr><td>@T("Voucher bù")</td><td class="font-monospace">@voucher.Code <span class="text-muted">(@VoucherService.Describe(voucher.Promotion!))</span></td></tr> }
+            </table>
+            @if (!string.IsNullOrEmpty(Model.Description)) { <div class="small mt-2" style="white-space:pre-line">@Model.Description</div> }
+            @if (!string.IsNullOrEmpty(Model.ResolutionNote)) { <div class="alert alert-light border small mt-2 mb-0"><b>@T("Kết quả xử lý:")</b> @Model.ResolutionNote</div> }
+        </div></div>
+
+        <div class="card"><div class="card-header">@T("Kết thúc xử lý")</div><div class="card-body">
+            @if (Model.IsOpen)
+            {
+                <form asp-action="SetStatus" asp-route-id="@Model.Id" method="post">
+                    <div class="row g-2">
+                        <div class="col-6"><select name="resolution" class="form-select form-select-sm" asp-items="Html.GetEnumSelectList<ComplaintResolution>()"></select></div>
+                        <div class="col-6"><input name="rootCause" class="form-control form-control-sm" maxlength="500" value="@Model.RootCause" placeholder="@T("Nguyên nhân gốc")" /></div>
+                        <div class="col-12"><textarea name="note" rows="2" maxlength="2000" class="form-control form-control-sm" placeholder="@T("Kết quả xử lý / lý do (bắt buộc)")">@Model.ResolutionNote</textarea></div>
+                        <div class="col-12 d-flex gap-2">
+                            <button name="status" value="@ComplaintStatus.Resolved" class="btn btn-sm btn-success">@T("Đã giải quyết")</button>
+                            <button name="status" value="@ComplaintStatus.Rejected" class="btn btn-sm btn-outline-danger">@T("Không chấp nhận")</button>
+                            @if (Model.Status == ComplaintStatus.New) { <button name="status" value="@ComplaintStatus.InProgress" class="btn btn-sm btn-outline-secondary ms-auto">@T("Nhận xử lý")</button> }
+                        </div>
+                    </div>
+                </form>
+            }
+            else
+            {
+                <form asp-action="SetStatus" asp-route-id="@Model.Id" method="post" class="d-flex gap-2">
+                    @if (Model.Status != ComplaintStatus.Closed) { <button name="status" value="@ComplaintStatus.Closed" class="btn btn-sm btn-outline-secondary">@T("Đóng")</button> }
+                    <button name="status" value="@ComplaintStatus.InProgress" class="btn btn-sm btn-outline-primary">@T("Mở lại")</button>
+                </form>
+            }
+        </div></div>
+    </div>
+
+    <div class="col-lg-7">
+        @if (inv != null)
+        {
+            <div class="card mb-3"><div class="card-header">@T("Hàng trả / đổi (theo hoá đơn {0})", inv.FullNumber)</div>
+                <form asp-action="SetLines" asp-route-id="@Model.Id" method="post">
+                    <div class="card-body p-0 table-responsive"><table class="table table-sm mb-0 align-middle">
+                        <thead><tr><th>@T("Hàng hoá / dịch vụ")</th><th class="text-end">@T("SL mua")</th><th class="money">@T("Thành tiền")</th><th style="width:120px">@T("SL trả / đổi")</th></tr></thead>
+                        <tbody>
+                        @foreach (var l in invLines)
+                        {
+                            <tr><td class="small">@l.Description</td><td class="text-end">@l.Quantity.ToString("0.##")</td><td class="money">@l.LineTotal.ToMoney()</td>
+                                <td><input type="hidden" name="lineId" value="@l.Id" /><input name="qty" type="number" step="any" min="0" max="@l.Quantity.ToString(inv0)" class="form-control form-control-sm" value="@(qtyByLine.TryGetValue(l.Id, out var q) ? q.ToString("0.##", inv0) : "")" @(Model.IsOpen ? "" : "disabled") /></td></tr>
+                        }
+                        </tbody>
+                    </table></div>
+                    @if (Model.IsOpen) { <div class="card-footer d-flex align-items-center gap-2"><span class="small text-muted">@T("Tiền hàng trả: {0} đ (chưa VAT)", linesTotal.ToMoney())</span><button class="btn btn-sm btn-outline-primary ms-auto">@T("Lưu hàng trả / đổi")</button></div> }
+                </form>
+            </div>
+        }
+
+        <div class="card mb-3"><div class="card-header">@T("Hoàn tiền (phiếu chi)")</div>
+            <div class="card-body p-0 table-responsive"><table class="table table-sm mb-0 align-middle">
+                <thead><tr><th>@T("Số phiếu")</th><th class="money">@T("Số tiền")</th><th>@T("Trạng thái")</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var r in refunds)
+                {
+                    var req = requests.GetValueOrDefault(r.Id);
+                    <tr>
+                        <td class="small">@r.Number<div class="text-muted">@r.Method@(string.IsNullOrEmpty(r.Reference) ? "" : " · " + r.Reference)</div></td>
+                        <td class="money">@r.Amount.ToMoney()</td>
+                        <td class="small"><span class="badge @(r.Status switch { RefundStatus.Paid => "bg-success", RefundStatus.Approved => "bg-info text-dark", RefundStatus.Cancelled => "text-bg-secondary", _ => "bg-warning text-dark" })">@r.Status.GetDisplayName()</span>
+                            @if (r.PaidAt.HasValue) { <span> @r.PaidAt.Value.ToDate()</span> }
+                            @if (req != null && r.Status == RefundStatus.Pending) { <div><a asp-controller="Approvals" asp-action="Details" asp-route-id="@req.Id">@(req.Status == ApprovalStatus.Pending ? T("chờ duyệt cấp {0}/{1}", req.CurrentLevel, req.Steps.Count) : req.Status.GetDisplayName())</a></div> }</td>
+                        <td class="text-end">
+                            @if (r.Status == RefundStatus.Approved && manager)
+                            {
+                                <form asp-action="MarkRefundPaid" asp-route-id="@Model.Id" method="post" class="d-flex gap-1 justify-content-end"><input type="hidden" name="refundId" value="@r.Id" />
+                                    <input name="reference" class="form-control form-control-sm" style="width:130px" placeholder="@T("Số UNC")" /><input type="date" name="paidAt" value="@DateTime.Today.ToString("yyyy-MM-dd")" class="form-control form-control-sm" style="width:140px" />
+                                    <button class="btn btn-sm btn-success">@T("Đã chi")</button></form>
+                            }
+                            @if (r.Status == RefundStatus.Pending && req != null && req.Status is ApprovalStatus.Rejected or ApprovalStatus.Cancelled)
+                            {
+                                <form asp-action="ResubmitRefund" asp-route-id="@Model.Id" method="post" class="d-inline"><input type="hidden" name="refundId" value="@r.Id" /><button class="btn btn-sm btn-outline-primary">@T("Gửi duyệt lại")</button></form>
+                            }
+                            @if (r.Status is RefundStatus.Pending or RefundStatus.Approved)
+                            {
+                                <form asp-action="CancelRefund" asp-route-id="@Model.Id" method="post" class="d-inline" data-confirm="@T("Huỷ phiếu chi {0}?", r.Number)"><input type="hidden" name="refundId" value="@r.Id" /><button class="btn btn-sm btn-link text-danger p-0">@T("Huỷ")</button></form>
+                            }
+                        </td>
+                    </tr>
+                }
+                @if (!refunds.Any()) { <tr><td colspan="4" class="text-muted small p-3">@T("Chưa có phiếu chi hoàn tiền.")</td></tr> }
+                </tbody>
+            </table></div>
+            @if (Model.IsOpen)
+            {
+                <div class="card-body border-top">
+                    <form asp-action="RequestRefund" asp-route-id="@Model.Id" method="post" class="row g-2">
+                        <div class="col-md-4"><input name="amount" type="number" min="1" step="1000" class="form-control form-control-sm" required placeholder="@T("Số tiền hoàn (đ)")" value="@suggest" /></div>
+                        <div class="col-md-3"><input name="method" class="form-control form-control-sm" maxlength="100" placeholder="@T("Phương thức")" /></div>
+                        <div class="col-md-5"><input name="reason" class="form-control form-control-sm" maxlength="500" placeholder="@T("Lý do hoàn tiền")" /></div>
+                        <div class="col-12"><button class="btn btn-sm btn-primary">@T("Lập phiếu chi hoàn tiền")</button>
+                            <span class="small text-muted ms-2">@T("Theo cấu hình duyệt hoàn tiền: số tiền lớn cần quản lý / giám đốc duyệt trước khi chi.")</span></div>
+                    </form>
+                </div>
+            }
+        </div>
+
+        @if (Model.IsOpen)
+        {
+            <div class="row g-3">
+                @if (asset != null && !asset.IsRetired && replacement == null)
+                {
+                    <div class="col-md-6"><div class="card h-100"><div class="card-header">@T("Đổi thiết bị")</div><div class="card-body">
+                        <form asp-action="ReplaceAsset" asp-route-id="@Model.Id" method="post" data-confirm="@T("Đổi thiết bị: ngừng theo dõi {0} và tạo thiết bị mới?", asset.Name)">
+                            <input name="newSerial" class="form-control form-control-sm mb-2 font-monospace" maxlength="200" placeholder="@T("Số serial thiết bị mới")" />
+                            <div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="freshWarranty" value="true" id="fw" /><label class="form-check-label small" for="fw">@T("Bảo hành lại từ đầu (bỏ chọn: giữ hạn bảo hành cũ)")</label></div>
+                            <button class="btn btn-sm btn-outline-primary">@T("Đổi thiết bị")</button>
+                        </form>
+                    </div></div></div>
+                }
+                @if (voucher == null && promos.Any())
+                {
+                    <div class="col-md-6"><div class="card h-100"><div class="card-header">@T("Bù voucher")</div><div class="card-body">
+                        <form asp-action="Compensate" asp-route-id="@Model.Id" method="post">
+                            <select name="promotionId" class="form-select form-select-sm mb-2" required>@foreach (var p in promos) { <option value="@p.Id">@p.Name</option> }</select>
+                            <button class="btn btn-sm btn-outline-primary">@T("Tặng voucher cho khách")</button>
+                        </form>
+                    </div></div></div>
+                }
+            </div>
+        }
+    </div>
+</div>

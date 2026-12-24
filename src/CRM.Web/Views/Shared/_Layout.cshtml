@@ -91,6 +91,7 @@
                             @if (Perms.CanController(User, "Inbox")) { <a class="@Active("Inbox")" asp-controller="Inbox" asp-action="Index">@Icon("email")<span>@T("Hộp thư")</span></a> }
                             @if (Perms.CanController(User, "Tickets")) { <a class="@(ctrl == "Tickets" && act != "Workload" ? "active" : "")" asp-controller="Tickets" asp-action="Index">@Icon("support")<span>@T("Phiếu hỗ trợ")</span></a> }
                             @if (Perms.CanController(User, "Assets")) { <a class="@Active("Assets")" asp-controller="Assets" asp-action="Index">@Icon("product")<span>@T("Thiết bị & bảo hành")</span></a> }
+                            @if (Perms.CanController(User, "Complaints")) { <a class="@Active("Complaints")" asp-controller="Complaints" asp-action="Index">@Icon("alert")<span>@T("Khiếu nại & đổi trả")</span></a> }
                             @if (User.IsSupportDesk())
                             {
                                 @if (Perms.CanController(User, "Tickets")) { <a class="@Active("Tickets", "Workload")" asp-controller="Tickets" asp-action="Workload">@Icon("users")<span>@T("Phân công việc")</span></a> }

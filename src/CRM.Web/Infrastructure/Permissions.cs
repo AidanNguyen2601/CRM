@@ -41,6 +41,7 @@ public class PermissionService
         new("Referrals", "Chương trình giới thiệu", new[] { "Referrals" }, new[] { View, Edit }),
         new("Tickets", "Phiếu hỗ trợ", new[] { "Tickets" }, new[] { View, Create, Edit, Delete }),
         new("Assets", "Thiết bị, bảo hành & bảo trì", new[] { "Assets" }, new[] { View, Create, Edit, Delete }),
+        new("Complaints", "Khiếu nại & đổi trả", new[] { "Complaints" }, new[] { View, Create, Edit, Delete }),
         new("Inbox", "Hộp thư hợp nhất (email, chat website...)", new[] { "Inbox" }, new[] { View, Edit }),
         new("Products", "Hàng hoá / dịch vụ & bảng giá", new[] { "Products", "PriceLists" }, new[] { View, Create, Edit, Delete }),
         new("Kpi", "KPI & hoa hồng", new[] { "Kpi", "Commissions" }, new[] { View }),

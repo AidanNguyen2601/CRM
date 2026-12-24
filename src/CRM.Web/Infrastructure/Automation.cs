@@ -313,6 +313,8 @@ public class AutomationWorker : BackgroundService
                 if (rfm > 0) _log.LogInformation("Phân khúc RFM: {Count} khách hàng đổi nhóm", rfm);
                 var expiredPts = await sp.GetRequiredService<LoyaltyService>().ExpireAsync(ct);
                 var (assetTasks, warrantyNotes) = await sp.GetRequiredService<AssetCareService>().RunAsync(ct);
+                var overdueComplaints = await sp.GetRequiredService<ComplaintService>().RemindOverdueAsync(ct);
+                if (overdueComplaints > 0) _log.LogInformation("Khiếu nại: nhắc {Count} khiếu nại quá hạn", overdueComplaints);
                 if (assetTasks + warrantyNotes > 0) _log.LogInformation("Bảo hành & bảo trì: {Tasks} việc bảo trì, {Warranty} thiết bị sắp hết bảo hành", assetTasks, warrantyNotes);
                 var privacy = sp.GetRequiredService<PrivacyService>();
                 var planRun = await sp.GetRequiredService<PaymentPlanService>().RunAsync(null, ct);

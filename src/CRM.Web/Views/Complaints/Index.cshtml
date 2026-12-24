@@ -1,0 +1,67 @@
+@model PagedList<Complaint>
+@{
+    ViewData["Title"] = T("Khiếu nại & đổi trả");
+    var counts = (Dictionary<ComplaintStatus, int>)ViewBag.Counts;
+    var byCat = (Dictionary<ComplaintCategory, int>)ViewBag.ByCategory;
+    var byProduct = (List<(string Name, int Count, decimal Sold)>)ViewBag.ByProduct;
+    var status = (ComplaintStatus?)ViewBag.Status;
+    var isOverdue = (bool)ViewBag.IsOverdue;
+    var avg = (double?)ViewBag.AvgDays;
+    var today = DateTime.Today;
+    int C(ComplaintStatus s) => counts.GetValueOrDefault(s);
+}
+<div class="row g-3 mb-3">
+    <div class="col-md-3"><div class="card stat h-100"><div class="label">@T("Đang mở")</div><div class="value">@(C(ComplaintStatus.New) + C(ComplaintStatus.InProgress))</div></div></div>
+    <div class="col-md-3"><a asp-action="Index" asp-route-overdue="true" class="text-decoration-none"><div class="card stat h-100 @((int)ViewBag.Overdue > 0 ? "border-danger" : "")"><div class="label">@T("Quá hạn xử lý")</div><div class="value @((int)ViewBag.Overdue > 0 ? "text-danger" : "")">@ViewBag.Overdue</div></div></a></div>
+    <div class="col-md-3"><div class="card stat h-100"><div class="label">@T("Thời gian xử lý TB (90 ngày)")</div><div class="value">@(avg.HasValue ? T("{0} ngày", avg.Value.ToString("0.#")) : "—")</div></div></div>
+    <div class="col-md-3"><div class="card stat h-100"><div class="label">@T("Đã hoàn tiền (90 ngày)")</div><div class="value">@(((decimal)ViewBag.Refunded).ToMoney())</div></div></div>
+</div>
+<div class="row g-3">
+    <div class="col-xl-9">
+        <div class="toolbar">
+            <div class="btn-group btn-group-sm">
+                <a class="btn btn-outline-secondary @(status == null && !isOverdue ? "active" : "")" asp-action="Index">@T("Đang mở")</a>
+                @foreach (var s in Enum.GetValues<ComplaintStatus>()) { <a class="btn btn-outline-secondary @(status == s ? "active" : "")" asp-action="Index" asp-route-status="@s">@s.GetDisplayName() (@C(s))</a> }
+            </div>
+            <form method="get" class="d-flex gap-2 ms-auto"><input type="hidden" name="status" value="@status" /><input name="q" value="@ViewBag.Q" class="form-control form-control-sm" placeholder="@T("Số, tiêu đề, khách hàng...")" /><button class="btn btn-sm btn-outline-primary">@T("Tìm")</button></form>
+            <a class="btn btn-sm btn-primary" asp-action="Create">@T("+ Khiếu nại")</a>
+        </div>
+        <div class="card"><div class="card-body p-0 table-responsive">
+        <table class="table table-hover mb-0 align-middle">
+            <thead><tr><th>@T("Khiếu nại")</th><th>@T("Khách hàng")</th><th>@T("Loại")</th><th>@T("Hạn xử lý")</th><th>@T("Người xử lý")</th><th>@T("Trạng thái")</th></tr></thead>
+            <tbody>
+            @foreach (var c in Model.Items)
+            {
+                var late = c.IsOpen && c.DueDate < today;
+                <tr>
+                    <td><a asp-action="Details" asp-route-id="@c.Id" class="fw-semibold">@c.Number</a> – @c.Subject
+                        @if (c.Severity == ComplaintSeverity.High) { <span class="badge bg-danger ms-1">@c.Severity.GetDisplayName()</span> }</td>
+                    <td><a asp-controller="Customers" asp-action="Details" asp-route-id="@c.CustomerId">@c.Customer?.Name</a></td>
+                    <td class="small">@c.Category.GetDisplayName()</td>
+                    <td class="small @(late ? "text-danger fw-semibold" : "")">@c.DueDate.ToDate()</td>
+                    <td class="small">@c.Owner?.FullName</td>
+                    <td><span class="badge @(c.Status switch { ComplaintStatus.New => "bg-info text-dark", ComplaintStatus.InProgress => "bg-warning text-dark", ComplaintStatus.Resolved => "bg-success", ComplaintStatus.Rejected => "bg-danger", _ => "text-bg-secondary" })">@c.Status.GetDisplayName()</span>
+                        @if (c.Resolution != ComplaintResolution.None) { <div class="small text-muted">@c.Resolution.GetDisplayName()</div> }</td>
+                </tr>
+            }
+            @if (!Model.Items.Any()) { <tr><td colspan="6" class="text-center text-muted p-4">@T("Không có khiếu nại.")</td></tr> }
+            </tbody>
+        </table>
+        </div></div>
+        <partial name="_Pager" model="Model" />
+    </div>
+    <div class="col-xl-3">
+        <div class="card mb-3"><div class="card-header">@T("Theo loại (90 ngày)")</div><ul class="list-group list-group-flush small">
+            @foreach (var (cat, n) in byCat.OrderByDescending(x => x.Value)) { <li class="list-group-item d-flex"><a asp-action="Index" asp-route-category="@cat" asp-route-status="" class="flex-grow-1">@cat.GetDisplayName()</a><b>@n</b></li> }
+            @if (!byCat.Any()) { <li class="list-group-item text-muted">—</li> }
+        </ul></div>
+        <div class="card"><div class="card-header">@T("Sản phẩm bị khiếu nại (12 tháng)")</div><ul class="list-group list-group-flush small">
+            @foreach (var p in byProduct)
+            {
+                <li class="list-group-item"><div class="d-flex"><span class="flex-grow-1">@p.Name</span><b>@p.Count</b></div>
+                    @if (p.Sold > 0) { <div class="text-muted">@T("{0} khiếu nại / {1} đã bán ({2}%)", p.Count, p.Sold.ToString("0.##"), (p.Count / p.Sold * 100).ToString("0.##"))</div> }</li>
+            }
+            @if (!byProduct.Any()) { <li class="list-group-item text-muted">—</li> }
+        </ul></div>
+    </div>
+</div>

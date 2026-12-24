@@ -8,7 +8,8 @@
 <div class="toolbar">
     <a asp-action="Index" class="small">← @T("Thiết bị & bảo hành")</a>
     <a class="btn btn-outline-primary ms-auto" asp-action="Edit" asp-route-id="@Model.Id">@T("Sửa")</a>
-    <a class="btn btn-outline-secondary" asp-controller="Tickets" asp-action="Create" asp-route-customerId="@Model.CustomerId">@T("+ Phiếu hỗ trợ")</a>
+    <a class="btn btn-outline-secondary" asp-controller="Tickets" asp-action="Create" asp-route-customerId="@Model.CustomerId" asp-route-assetId="@Model.Id">@T("+ Phiếu hỗ trợ")</a>
+    <a class="btn btn-outline-danger" asp-controller="Complaints" asp-action="Create" asp-route-assetId="@Model.Id">@T("+ Khiếu nại")</a>
     @if (!visits.Any()) { <form asp-action="Delete" asp-route-id="@Model.Id" method="post" data-confirm="@T("Xóa thiết bị {0}?", Model.Name)"><button class="btn btn-outline-danger">@T("Xóa")</button></form> }
 </div>
 <div class="row g-3">
@@ -22,6 +23,16 @@
                 @if (!string.IsNullOrEmpty(Model.Location)) { <tr><td>@T("Vị trí lắp đặt")</td><td>@Model.Location</td></tr> }
                 <tr><td>@T("Ngày bàn giao")</td><td>@Model.InstalledAt.ToDate()@if (ViewBag.Invoice is string invNo) { <span> · <a asp-controller="Invoices" asp-action="Details" asp-route-id="@Model.InvoiceId">@invNo</a></span> }</td></tr>
                 <tr><td>@T("Bảo hành")</td><td>@if (Model.WarrantyEnd.HasValue) { <span class="@(Model.UnderWarranty ? "text-success fw-semibold" : "text-muted")">@(Model.UnderWarranty ? T("còn bảo hành đến {0}", Model.WarrantyEnd.Value.ToDate()) : T("hết hạn {0}", Model.WarrantyEnd.Value.ToDate()))</span> } else { <span>—</span> }</td></tr>
+                <tr><td>@T("Hợp đồng dịch vụ")</td><td>
+                    @if (ViewBag.Coverage is AssetCareService.Coverage cov)
+                    {
+                        <a asp-controller="Contracts" asp-action="Details" asp-route-id="@cov.Contract.Id">@cov.Contract.Number</a> <span class="text-muted">@T("đến {0}", cov.Contract.EndDate?.ToDate() ?? "—")</span>
+                        <div class="text-muted">@(cov.SlaName != null ? T("SLA: {0}", cov.SlaName) : "")@(cov.Quota.HasValue ? " · " + T("đã bảo trì {0}/{1} lần năm hợp đồng này", cov.Used, cov.Quota) : "")</div>
+                    }
+                    else if (ViewBag.ServiceContract != null) { <span class="text-warning">@T("Hợp đồng {0} chưa / hết hiệu lực", ViewBag.ServiceContract.Number)</span> }
+                    else if (!Model.UnderWarranty && Model.WarrantyEnd.HasValue) { <span class="text-danger">@T("Hết bảo hành, chưa có hợp đồng dịch vụ – nên chào gói bảo trì")</span> }
+                    else { <span>—</span> }
+                </td></tr>
                 <tr><td>@T("Bảo trì")</td><td>@if (Model.MaintenanceMonths.HasValue) { @T("mỗi {0} tháng", Model.MaintenanceMonths) } else { <span>—</span> }</td></tr>
                 <tr><td>@T("Bảo trì gần nhất")</td><td>@(Model.LastMaintenanceDate?.ToDate() ?? "—")</td></tr>
                 <tr><td>@T("Bảo trì kế tiếp")</td><td class="@(Model.NextMaintenanceDate < today ? "text-danger fw-semibold" : "")">@(Model.NextMaintenanceDate?.ToDate() ?? "—")</td></tr>
