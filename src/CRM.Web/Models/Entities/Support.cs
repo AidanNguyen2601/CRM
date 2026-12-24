@@ -117,6 +117,8 @@ public class Ticket : IOwned, IBranchScoped
     /// <summary>Chính sách SLA đã áp khi tính hạn (null = mức chuẩn của hệ thống)</summary>
     [Display(Name = "Chính sách SLA")] public int? SlaPolicyId { get; set; }
     public SlaPolicy? SlaPolicy { get; set; }
+    /// <summary>Thiết bị của khách liên quan tới phiếu (thiết bị trong hợp đồng dịch vụ → phiếu áp SLA của hợp đồng); không ràng buộc khóa ngoại</summary>
+    [Display(Name = "Thiết bị")] public int? AssetId { get; set; }
     /// <summary>Đồng hồ SLA đang dừng từ lúc này (phiếu chờ khách phản hồi)</summary>
     public DateTime? SlaPausedAt { get; set; }
     /// <summary>Tổng số phút SLA đã dừng (đã cộng vào hạn)</summary>

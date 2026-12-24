@@ -89,6 +89,9 @@ public class CrmDbContext : DbContext
     public DbSet<ReferralReward> ReferralRewards => Set<ReferralReward>();
     public DbSet<CustomerAsset> CustomerAssets => Set<CustomerAsset>();
     public DbSet<AssetVisit> AssetVisits => Set<AssetVisit>();
+    public DbSet<Complaint> Complaints => Set<Complaint>();
+    public DbSet<ComplaintLine> ComplaintLines => Set<ComplaintLine>();
+    public DbSet<Refund> Refunds => Set<Refund>();
     public DbSet<Conversation> Conversations => Set<Conversation>();
     public DbSet<ConversationMessage> ConversationMessages => Set<ConversationMessage>();
     public DbSet<JourneyStep> JourneySteps => Set<JourneyStep>();
@@ -280,6 +283,17 @@ public class CrmDbContext : DbContext
         modelBuilder.Entity<CustomerAsset>().HasIndex(x => x.InvoiceId);
         modelBuilder.Entity<CustomerAsset>().HasIndex(x => x.NextMaintenanceDate);
         modelBuilder.Entity<AssetVisit>().HasOne(x => x.Asset).WithMany().HasForeignKey(x => x.AssetId);
+        modelBuilder.Entity<CustomerAsset>().HasIndex(x => x.ServiceContractId);
+        modelBuilder.Entity<Ticket>().HasIndex(x => x.AssetId);
+        modelBuilder.Entity<Complaint>().HasIndex(x => x.Number).IsUnique();
+        modelBuilder.Entity<Complaint>().HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId);
+        modelBuilder.Entity<Complaint>().HasOne(x => x.Owner).WithMany().HasForeignKey(x => x.OwnerId);
+        modelBuilder.Entity<Complaint>().HasIndex(x => x.InvoiceId);
+        modelBuilder.Entity<Complaint>().HasIndex(x => x.Status);
+        modelBuilder.Entity<ComplaintLine>().HasOne(x => x.Complaint).WithMany(c => c.Lines).HasForeignKey(x => x.ComplaintId);
+        modelBuilder.Entity<Refund>().HasIndex(x => x.Number).IsUnique();
+        modelBuilder.Entity<Refund>().HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId);
+        modelBuilder.Entity<Refund>().HasIndex(x => x.ComplaintId);
 
         // ---- Hộp thư hợp nhất & định danh xuyên kênh ----
         modelBuilder.Entity<ChannelIdentity>().HasIndex(x => new { x.Channel, x.ExternalId }).IsUnique();

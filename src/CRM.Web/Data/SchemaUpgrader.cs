@@ -1435,6 +1435,93 @@ public static class SchemaUpgrader
                 CREATE INDEX [IX_AssetVisits_AssetId] ON [dbo].[AssetVisits] ([AssetId]);
             END
             """;
+
+        // ---------- Hợp đồng dịch vụ có SLA, khiếu nại & đổi trả ----------
+        yield return """
+            IF COL_LENGTH(N'dbo.Contracts', N'ServiceVisitsPerYear') IS NULL
+                ALTER TABLE [dbo].[Contracts] ADD [ServiceVisitsPerYear] int NULL;
+            IF COL_LENGTH(N'dbo.CustomerAssets', N'ServiceContractId') IS NULL
+            BEGIN
+                ALTER TABLE [dbo].[CustomerAssets] ADD [ServiceContractId] int NULL;
+                EXEC(N'CREATE INDEX [IX_CustomerAssets_ServiceContractId] ON [dbo].[CustomerAssets] ([ServiceContractId])');
+            END
+            IF COL_LENGTH(N'dbo.AssetVisits', N'ContractId') IS NULL
+                ALTER TABLE [dbo].[AssetVisits] ADD [ContractId] int NULL;
+            IF COL_LENGTH(N'dbo.Tickets', N'AssetId') IS NULL
+            BEGIN
+                ALTER TABLE [dbo].[Tickets] ADD [AssetId] int NULL;
+                EXEC(N'CREATE INDEX [IX_Tickets_AssetId] ON [dbo].[Tickets] ([AssetId])');
+            END
+            IF OBJECT_ID(N'[dbo].[Complaints]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[Complaints] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_Complaints] PRIMARY KEY,
+                    [Number] nvarchar(30) NOT NULL,
+                    [CustomerId] int NOT NULL CONSTRAINT [FK_Complaints_Customers_CustomerId] REFERENCES [dbo].[Customers] ([Id]),
+                    [ContactId] int NULL,
+                    [InvoiceId] int NULL,
+                    [AssetId] int NULL,
+                    [ProductId] int NULL,
+                    [TicketId] int NULL,
+                    [Subject] nvarchar(200) NOT NULL,
+                    [Description] nvarchar(4000) NULL,
+                    [Category] int NOT NULL,
+                    [Severity] int NOT NULL,
+                    [Status] int NOT NULL,
+                    [DueDate] datetime2 NOT NULL,
+                    [RootCause] nvarchar(500) NULL,
+                    [Resolution] int NOT NULL,
+                    [ResolutionNote] nvarchar(2000) NULL,
+                    [VoucherId] int NULL,
+                    [ReplacementAssetId] int NULL,
+                    [OwnerId] int NULL CONSTRAINT [FK_Complaints_Users_OwnerId] REFERENCES [dbo].[Users] ([Id]),
+                    [CreatedById] int NULL,
+                    [CreatedAt] datetime2 NOT NULL,
+                    [ResolvedAt] datetime2 NULL,
+                    [OverdueNotifiedAt] datetime2 NULL
+                );
+                CREATE UNIQUE INDEX [IX_Complaints_Number] ON [dbo].[Complaints] ([Number]);
+                CREATE INDEX [IX_Complaints_CustomerId] ON [dbo].[Complaints] ([CustomerId]);
+                CREATE INDEX [IX_Complaints_OwnerId] ON [dbo].[Complaints] ([OwnerId]);
+                CREATE INDEX [IX_Complaints_InvoiceId] ON [dbo].[Complaints] ([InvoiceId]);
+                CREATE INDEX [IX_Complaints_Status] ON [dbo].[Complaints] ([Status]);
+            END
+            IF OBJECT_ID(N'[dbo].[ComplaintLines]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[ComplaintLines] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_ComplaintLines] PRIMARY KEY,
+                    [ComplaintId] int NOT NULL CONSTRAINT [FK_ComplaintLines_Complaints_ComplaintId] REFERENCES [dbo].[Complaints] ([Id]),
+                    [InvoiceLineId] int NULL,
+                    [ProductId] int NULL,
+                    [Description] nvarchar(500) NOT NULL,
+                    [Quantity] decimal(18,2) NOT NULL,
+                    [UnitPrice] decimal(18,0) NOT NULL,
+                    [Amount] decimal(18,0) NOT NULL
+                );
+                CREATE INDEX [IX_ComplaintLines_ComplaintId] ON [dbo].[ComplaintLines] ([ComplaintId]);
+            END
+            IF OBJECT_ID(N'[dbo].[Refunds]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[Refunds] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_Refunds] PRIMARY KEY,
+                    [Number] nvarchar(30) NOT NULL,
+                    [CustomerId] int NOT NULL CONSTRAINT [FK_Refunds_Customers_CustomerId] REFERENCES [dbo].[Customers] ([Id]),
+                    [ComplaintId] int NULL,
+                    [InvoiceId] int NULL,
+                    [Amount] decimal(18,0) NOT NULL,
+                    [Method] nvarchar(100) NULL,
+                    [Reference] nvarchar(100) NULL,
+                    [Reason] nvarchar(500) NULL,
+                    [Status] int NOT NULL,
+                    [PaidAt] datetime2 NULL,
+                    [CreatedById] int NULL,
+                    [CreatedAt] datetime2 NOT NULL
+                );
+                CREATE UNIQUE INDEX [IX_Refunds_Number] ON [dbo].[Refunds] ([Number]);
+                CREATE INDEX [IX_Refunds_CustomerId] ON [dbo].[Refunds] ([CustomerId]);
+                CREATE INDEX [IX_Refunds_ComplaintId] ON [dbo].[Refunds] ([ComplaintId]);
+            END
+            """;
     }
 
     private static readonly string[] Steps =

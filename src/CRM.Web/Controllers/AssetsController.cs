@@ -38,6 +38,9 @@ public class AssetsController : CrmControllerBase
             "warranty" => all.Where(a => !a.IsRetired && a.WarrantyEnd >= today),
             "expired" => all.Where(a => !a.IsRetired && a.WarrantyEnd < today),
             "retired" => all.Where(a => a.IsRetired),
+            "covered" => all.Where(a => !a.IsRetired && a.ServiceContractId != null && Db.Contracts.Any(c => c.Id == a.ServiceContractId && c.Status == ContractStatus.Active && (c.EndDate == null || c.EndDate >= today))),
+            // Hết bảo hành mà chưa có hợp đồng dịch vụ còn hiệu lực → danh sách chào bán hợp đồng dịch vụ
+            "uncovered" => all.Where(a => !a.IsRetired && a.WarrantyEnd < today && !Db.Contracts.Any(c => c.Id == a.ServiceContractId && c.Status == ContractStatus.Active && (c.EndDate == null || c.EndDate >= today))),
             _ => all.Where(a => !a.IsRetired)
         };
         if (customerId.HasValue) list = list.Where(a => a.CustomerId == customerId);
@@ -58,6 +61,8 @@ public class AssetsController : CrmControllerBase
         ViewBag.Visits = await Db.AssetVisits.AsNoTracking().Where(v => v.AssetId == id).OrderByDescending(v => v.VisitDate).ThenByDescending(v => v.Id).ToListAsync();
         var users = await Db.AssetVisits.Where(v => v.AssetId == id && v.CreatedById != null).Select(v => v.CreatedById!.Value).Distinct().ToListAsync();
         ViewBag.Users = await Db.Users.AsNoTracking().Where(u => users.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName);
+        ViewBag.Coverage = await _svc.CoverageAsync(a);
+        ViewBag.ServiceContract = a.ServiceContractId.HasValue ? await Db.Contracts.IgnoreQueryFilters().AsNoTracking().Where(c => c.Id == a.ServiceContractId).Select(c => new { c.Id, c.Number, c.Status, c.EndDate }).FirstOrDefaultAsync() : null;
         ViewBag.Invoice = a.InvoiceId.HasValue ? await Db.Invoices.IgnoreQueryFilters().AsNoTracking().Where(i => i.Id == a.InvoiceId).Select(i => i.Symbol + " – " + i.Number).FirstOrDefaultAsync() : null;
         return View(a);
     }
@@ -82,6 +87,9 @@ public class AssetsController : CrmControllerBase
             .OrderBy(c => c.Name).Select(c => new { c.Id, Name = c.Code + " – " + c.Name }).ToListAsync(), "Id", "Name", customerId);
         ViewBag.Products = new SelectList(await Db.Products.Where(p => p.IsActive && p.Type == ProductType.Goods || p.Id == productId).OrderBy(p => p.Name)
             .Select(p => new { p.Id, Name = p.Code + " – " + p.Name }).ToListAsync(), "Id", "Name", productId);
+        var cid = customerId ?? 0;
+        ViewBag.Contracts = new SelectList(await Db.Contracts.Where(c => c.CustomerId == cid && (c.Status == ContractStatus.Active || c.Status == ContractStatus.Draft)).OrderByDescending(c => c.Id)
+            .Select(c => new { c.Id, Name = c.Number + " – " + c.Title }).ToListAsync(), "Id", "Name");
         ViewBag.ProductTerms = await Db.Products.Where(p => p.WarrantyMonths > 0 || p.MaintenanceMonths > 0).Select(p => new { p.Id, w = p.WarrantyMonths, m = p.MaintenanceMonths }).ToListAsync();
     }
 
@@ -104,6 +112,7 @@ public class AssetsController : CrmControllerBase
         a.CustomerId = model.CustomerId; a.ProductId = model.ProductId; a.Name = model.Name.Trim(); a.SerialNumber = model.SerialNumber?.Trim(); a.Quantity = model.Quantity;
         a.Location = model.Location; a.InstalledAt = model.InstalledAt.Date; a.WarrantyEnd = model.WarrantyEnd?.Date; a.Notes = model.Notes; a.IsRetired = model.IsRetired;
         a.MaintenanceMonths = model.MaintenanceMonths is > 0 ? model.MaintenanceMonths : null;
+        a.ServiceContractId = model.ServiceContractId.HasValue && await Db.Contracts.AnyAsync(c => c.Id == model.ServiceContractId && c.CustomerId == model.CustomerId) ? model.ServiceContractId : null;
         // Ngày bảo trì kế tiếp: theo ô nhập; trống mà có chu kỳ thì tính từ lần bảo trì gần nhất / ngày bàn giao
         a.NextMaintenanceDate = model.NextMaintenanceDate?.Date ?? (a.MaintenanceMonths is int m ? (a.LastMaintenanceDate ?? a.InstalledAt).AddMonths(m) : null);
         if (a.MaintenanceMonths == null && model.NextMaintenanceDate == null) a.NextMaintenanceDate = null;
@@ -124,6 +133,29 @@ public class AssetsController : CrmControllerBase
         TempData["Success"] = I18n.T("Đã ghi nhận {0} ngày {1}.", visit.Kind.GetDisplayName().ToLowerInvariant(), visit.VisitDate.ToString("dd/MM/yyyy"))
             + (a.NextMaintenanceDate.HasValue ? " " + I18n.T("Bảo trì kế tiếp: {0}.", a.NextMaintenanceDate.Value.ToString("dd/MM/yyyy")) : "");
         return RedirectToAction(nameof(Details), new { id });
+    }
+
+    /// <summary>Gắn thiết bị của khách vào hợp đồng dịch vụ (từ trang hợp đồng)</summary>
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> LinkContract(int contractId, int[] assetIds)
+    {
+        var c = await Db.Contracts.FirstOrDefaultAsync(x => x.Id == contractId);
+        if (c == null) return NotFound();
+        if (!User.CanAccess(c)) return NotAllowed();
+        var n = await _svc.LinkAsync(c, assetIds);
+        TempData["Success"] = I18n.T("Đã gắn {0} thiết bị vào hợp đồng {1}.", n, c.Number);
+        return RedirectToAction("Details", "Contracts", new { id = contractId });
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> UnlinkContract(int id, int contractId)
+    {
+        var a = await Visible().FirstOrDefaultAsync(x => x.Id == id && x.ServiceContractId == contractId);
+        if (a == null) return NotFound();
+        a.ServiceContractId = null;
+        await Db.SaveChangesAsync();
+        TempData["Success"] = I18n.T("Đã gỡ {0} khỏi hợp đồng.", a.Name);
+        return RedirectToAction("Details", "Contracts", new { id = contractId });
     }
 
     [HttpPost, ValidateAntiForgeryToken]

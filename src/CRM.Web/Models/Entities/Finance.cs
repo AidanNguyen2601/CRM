@@ -113,6 +113,9 @@ public class Contract : IOwned, IBranchScoped
     [Display(Name = "Chính sách SLA")]
     public int? SlaPolicyId { get; set; }
     public SlaPolicy? SlaPolicy { get; set; }
+    /// <summary>Hợp đồng dịch vụ / bảo trì: số lần bảo trì bao gồm mỗi năm hợp đồng cho mỗi thiết bị (null = không phải hợp đồng dịch vụ hoặc không giới hạn)</summary>
+    [Range(1, 365)][Display(Name = "Số lần bảo trì / năm")]
+    public int? ServiceVisitsPerYear { get; set; }
 
     public ICollection<ContractLine> Lines { get; set; } = new List<ContractLine>();
     public ICollection<ContractMilestone> Milestones { get; set; } = new List<ContractMilestone>();

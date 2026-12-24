@@ -79,10 +79,92 @@ public class AssetCareService
         return (due.Count, expiring.Count);
     }
 
+    // ================== Hợp đồng dịch vụ ==================
+
+    /// <summary>Phạm vi hợp đồng dịch vụ của một thiết bị: hợp đồng còn hiệu lực, năm hợp đồng hiện tại, số lần đã dùng / được phép</summary>
+    public record Coverage(Contract Contract, string? SlaName, DateTime YearFrom, DateTime YearTo, int Used, int? Quota)
+    {
+        public bool OverQuota => Quota.HasValue && Used > Quota.Value;
+        public int? Left => Quota.HasValue ? Math.Max(0, Quota.Value - Used) : null;
+    }
+
+    public static bool IsInForce(Contract c, DateTime day) =>
+        c.Status == ContractStatus.Active && (c.StartDate == null || c.StartDate.Value.Date <= day) && (c.EndDate == null || c.EndDate.Value.Date >= day);
+
+    /// <summary>Năm hợp đồng chứa ngày day (tính từ ngày bắt đầu, mỗi năm một kỳ)</summary>
+    public static (DateTime From, DateTime To) ContractYear(Contract c, DateTime day)
+    {
+        var start = (c.StartDate ?? c.SignDate ?? day).Date;
+        var years = Math.Max(0, day.Year - start.Year - (day.DayOfYear < start.DayOfYear ? 1 : 0));
+        var from = start.AddYears(years);
+        if (from > day) from = from.AddYears(-1);
+        return (from, from.AddYears(1).AddDays(-1));
+    }
+
+    public async Task<Coverage?> CoverageAsync(CustomerAsset a, DateTime? day = null)
+    {
+        if (a.ServiceContractId is not int cid) return null;
+        var c = await _db.Contracts.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(x => x.Id == cid);
+        var d = (day ?? DateTime.Today).Date;
+        if (c == null || !IsInForce(c, d)) return null;
+        var (from, to) = ContractYear(c, d);
+        var used = await _db.AssetVisits.CountAsync(v => v.AssetId == a.Id && v.ContractId == cid && v.VisitDate >= from && v.VisitDate <= to);
+        var sla = c.SlaPolicyId.HasValue ? await _db.SlaPolicies.Where(p => p.Id == c.SlaPolicyId).Select(p => p.Name).FirstOrDefaultAsync() : null;
+        return new Coverage(c, sla, from, to, used, c.ServiceVisitsPerYear);
+    }
+
+    /// <summary>Phiếu hỗ trợ gắn thiết bị đang trong hợp đồng dịch vụ còn hiệu lực → gắn hợp đồng để áp SLA của hợp đồng (chưa lưu)</summary>
+    public async Task AttachTicketAsync(Ticket t)
+    {
+        if (t.AssetId is not int aid) return;
+        var a = await _db.CustomerAssets.AsNoTracking().FirstOrDefaultAsync(x => x.Id == aid);
+        if (a == null || a.CustomerId != t.CustomerId) { t.AssetId = null; return; }
+        if (t.ContractId == null && a.ServiceContractId is int cid
+            && await _db.Contracts.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(c => c.Id == cid) is { } c && IsInForce(c, DateTime.Today))
+            t.ContractId = c.Id;
+        if (t.ProductId == null) t.ProductId = a.ProductId;
+    }
+
+    /// <summary>Gắn thiết bị vào hợp đồng dịch vụ; thiết bị chưa có chu kỳ bảo trì thì lấy theo số lần bảo trì / năm của hợp đồng</summary>
+    public async Task<int> LinkAsync(Contract c, IEnumerable<int> assetIds)
+    {
+        var ids = assetIds.Distinct().ToList();
+        var assets = await _db.CustomerAssets.Where(a => ids.Contains(a.Id) && a.CustomerId == c.CustomerId && !a.IsRetired).ToListAsync();
+        foreach (var a in assets)
+        {
+            a.ServiceContractId = c.Id;
+            if (a.MaintenanceMonths == null && c.ServiceVisitsPerYear is int n && n > 0)
+            {
+                a.MaintenanceMonths = Math.Max(1, 12 / n);
+                a.NextMaintenanceDate ??= (a.LastMaintenanceDate ?? (c.StartDate ?? DateTime.Today)).Date.AddMonths(a.MaintenanceMonths.Value);
+            }
+        }
+        await _db.SaveChangesAsync();
+        return assets.Count;
+    }
+
+    /// <summary>Hợp đồng gia hạn được ký → các thiết bị của hợp đồng cũ chuyển sang hợp đồng mới</summary>
+    public async Task<int> MoveToRenewalAsync(Contract renewed)
+    {
+        if (renewed.RenewedFromId is not int old) return 0;
+        var n = await _db.CustomerAssets.Where(a => a.ServiceContractId == old).ExecuteUpdateAsync(s => s.SetProperty(a => a.ServiceContractId, renewed.Id));
+        return n;
+    }
+
     /// <summary>Ghi nhận một lần bảo trì / sửa chữa / bảo hành; bảo trì định kỳ thì tính lại ngày bảo trì kế tiếp</summary>
     public async Task RecordVisitAsync(CustomerAsset a, AssetVisit v, int? userId)
     {
         v.AssetId = a.Id; v.CreatedById = userId; v.CreatedAt = DateTime.Now;
+        // Thiết bị đang trong hợp đồng dịch vụ (vào ngày thực hiện) → lần này tính theo hợp đồng
+        if (await CoverageAsync(a, v.VisitDate) is { } cov && v.Kind is AssetVisitKind.Maintenance or AssetVisitKind.Repair or AssetVisitKind.Inspection)
+        {
+            v.ContractId = cov.Contract.Id;
+            if (cov.Quota.HasValue && cov.Used + 1 > cov.Quota.Value)
+            {
+                var owner = await _db.Customers.IgnoreQueryFilters().Where(c => c.Id == a.CustomerId).Select(c => c.OwnerId).FirstOrDefaultAsync();
+                _notify.Add(owner, "renewal", I18n.T("{0}: lần bảo trì thứ {1} vượt {2} lần / năm của hợp đồng {3} – cân nhắc tính phí", a.Name, cov.Used + 1, cov.Quota.Value, cov.Contract.Number), $"/Assets/Details/{a.Id}");
+            }
+        }
         _db.AssetVisits.Add(v);
         if (v.Kind is AssetVisitKind.Maintenance or AssetVisitKind.Inspection)
         {

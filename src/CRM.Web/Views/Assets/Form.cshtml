@@ -18,6 +18,7 @@
         <div class="col-md-3"><label asp-for="WarrantyEnd" class="form-label"></label><input asp-for="WarrantyEnd" type="date" id="warranty" class="form-control" /></div>
         <div class="col-md-3"><label asp-for="MaintenanceMonths" class="form-label"></label><input asp-for="MaintenanceMonths" id="maint" type="number" min="1" max="120" class="form-control" placeholder="@T("Không bảo trì")" /></div>
         <div class="col-md-3"><label asp-for="NextMaintenanceDate" class="form-label"></label><input asp-for="NextMaintenanceDate" type="date" class="form-control" /><div class="form-text">@T("Trống = tự tính theo chu kỳ")</div></div>
+        @if (((SelectList)ViewBag.Contracts).Any()) { <div class="col-md-6"><label asp-for="ServiceContractId" class="form-label"></label><select asp-for="ServiceContractId" class="form-select" asp-items="ViewBag.Contracts"><option value="">@T("-- Không --")</option></select><div class="form-text">@T("Phiếu hỗ trợ của thiết bị áp SLA của hợp đồng; lần bảo trì tính vào số lần của hợp đồng.")</div></div> }
         <div class="col-12"><label asp-for="Notes" class="form-label"></label><input asp-for="Notes" class="form-control" /></div>
         @if (Model.Id != 0) { <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" asp-for="IsRetired" /><label class="form-check-label" asp-for="IsRetired"></label></div></div> }
     </div>

@@ -1,0 +1,23 @@
+@model List<Complaint>
+@{ ViewData["Title"] = T("Khiếu nại"); var refunds = (Dictionary<int, List<Refund>>)ViewBag.Refunds; }
+<div class="d-flex align-items-center mb-3"><h4 class="mb-0">@T("Khiếu nại")</h4>
+    <a asp-action="NewTicket" asp-route-subject="@T("Khiếu nại: ")" class="btn btn-sm btn-primary ms-auto">@T("+ Gửi khiếu nại")</a></div>
+<div class="card"><div class="card-body p-0 table-responsive">
+<table class="table mb-0" data-no-grid>
+    <thead><tr><th>@T("Số khiếu nại")</th><th>@T("Nội dung")</th><th>@T("Ngày gửi")</th><th>@T("Trạng thái")</th><th>@T("Kết quả xử lý")</th></tr></thead>
+    <tbody>
+    @foreach (var c in Model)
+    {
+        <tr>
+            <td class="fw-semibold">@c.Number</td><td>@c.Subject</td><td>@c.CreatedAt.ToDate()</td>
+            <td><span class="badge @(c.IsOpen ? "bg-warning text-dark" : c.Status == ComplaintStatus.Resolved ? "bg-success" : "text-bg-secondary")">@c.Status.GetDisplayName()</span></td>
+            <td class="small">@if (c.Resolution != ComplaintResolution.None) { <div>@c.Resolution.GetDisplayName()</div> }
+                @if (!c.IsOpen && !string.IsNullOrEmpty(c.ResolutionNote)) { <div class="text-muted">@c.ResolutionNote</div> }
+                @if (refunds.TryGetValue(c.Id, out var rs)) { foreach (var r in rs) { <div>@T("Hoàn {0} đ – {1}", r.Amount.ToMoney(), r.Status == RefundStatus.Paid ? T("đã chuyển {0}", r.PaidAt?.ToDate() ?? "") : T("đang xử lý"))</div> } }</td>
+        </tr>
+    }
+    @if (!Model.Any()) { <tr><td colspan="5" class="text-center text-muted p-4">@T("Chưa có khiếu nại.")</td></tr> }
+    </tbody>
+</table>
+</div></div>
+<div class="small text-muted mt-2">@T("Khiếu nại gửi qua mục Yêu cầu hỗ trợ; nhân viên tiếp nhận và cập nhật kết quả tại đây.")</div>

@@ -196,16 +196,17 @@ public class PortalController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> NewTicket(string? subject)
+    public async Task<IActionResult> NewTicket(string? subject, int? assetId)
     {
         var c = await CurrentAsync();
         if (c == null) return ToLogin();
         ViewBag.Subject = subject?.Length > 200 ? subject[..200] : subject;
+        ViewBag.AssetId = assetId.HasValue && await _db.CustomerAssets.AnyAsync(a => a.Id == assetId && a.CustomerId == c.CustomerId) ? assetId : null;
         return View();
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> NewTicket(string? subject, string? description, string? category)
+    public async Task<IActionResult> NewTicket(string? subject, string? description, string? category, int? assetId)
     {
         var c = await CurrentAsync();
         if (c == null) return ToLogin();
@@ -224,6 +225,8 @@ public class PortalController : Controller
             Channel = TicketChannel.Web, Priority = TicketPriority.Normal, Status = TicketStatus.New, CreatedAt = DateTime.Now,
             Category = string.IsNullOrWhiteSpace(category) ? null : Cut(category, 100)
         };
+        t.AssetId = assetId;
+        await HttpContext.RequestServices.GetRequiredService<AssetCareService>().AttachTicketAsync(t);   // thiết bị của khách, trong hợp đồng dịch vụ → SLA hợp đồng
         t.ApplySla();
         t.Comments.Add(new TicketComment { Body = I18n.T("Khách hàng gửi yêu cầu qua cổng khách hàng ({0}).", c.FullName), IsSystem = true, IsInternal = true, CreatedAt = DateTime.Now });
         _db.Tickets.Add(t);
@@ -270,13 +273,31 @@ public class PortalController : Controller
         return RedirectToAction(nameof(Ticket), new { id });
     }
 
+    // ======================= Khiếu nại =======================
+
+    public async Task<IActionResult> Complaints()
+    {
+        var c = await CurrentAsync();
+        if (c == null) return ToLogin();
+        var list = await _db.Complaints.AsNoTracking().Where(x => x.CustomerId == c.CustomerId).OrderByDescending(x => x.Id).Take(50).ToListAsync();
+        var ids = list.Select(x => x.Id).ToList();
+        ViewBag.Refunds = (await _db.Refunds.AsNoTracking().Where(r => r.ComplaintId != null && ids.Contains(r.ComplaintId.Value) && r.Status != RefundStatus.Cancelled).ToListAsync())
+            .GroupBy(r => r.ComplaintId!.Value).ToDictionary(g => g.Key, g => g.ToList());
+        return View(list);
+    }
+
     // ======================= Thiết bị & bảo hành =======================
 
     public async Task<IActionResult> Assets()
     {
         var c = await CurrentAsync();
         if (c == null) return ToLogin();
-        return View(await _db.CustomerAssets.AsNoTracking().Where(a => a.CustomerId == c.CustomerId && !a.IsRetired).OrderBy(a => a.Name).ToListAsync());
+        var assets = await _db.CustomerAssets.AsNoTracking().Where(a => a.CustomerId == c.CustomerId && !a.IsRetired).OrderBy(a => a.Name).ToListAsync();
+        var care = HttpContext.RequestServices.GetRequiredService<AssetCareService>();
+        var cov = new Dictionary<int, AssetCareService.Coverage>();
+        foreach (var a in assets.Where(a => a.ServiceContractId.HasValue)) if (await care.CoverageAsync(a) is { } x) cov[a.Id] = x;
+        ViewBag.Coverage = cov;
+        return View(assets);
     }
 
     // ======================= Báo giá: xem, chấp nhận (ký), từ chối =======================

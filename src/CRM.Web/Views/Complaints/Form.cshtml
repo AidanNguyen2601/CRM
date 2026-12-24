@@ -1,0 +1,35 @@
+@model Complaint
+@{ ViewData["Title"] = Model.Id == 0 ? T("Thêm khiếu nại") : T("Sửa khiếu nại {0}", Model.Number); }
+<div class="card" style="max-width:980px"><div class="card-body">
+<form asp-action="Save" method="post">
+    <input type="hidden" asp-for="Id" /><input type="hidden" asp-for="TicketId" />
+    <div asp-validation-summary="All" class="text-danger small mb-2"></div>
+    <div class="row g-3">
+        <div class="col-md-6"><label asp-for="CustomerId" class="form-label"></label><select asp-for="CustomerId" class="form-select" asp-items="ViewBag.Customers"><option value="">--</option></select></div>
+        <div class="col-md-6"><label asp-for="ContactId" class="form-label"></label><select asp-for="ContactId" class="form-select" asp-items="ViewBag.Contacts"><option value="">@T("-- Không --")</option></select></div>
+        <div class="col-12"><label asp-for="Subject" class="form-label"></label><input asp-for="Subject" class="form-control" /></div>
+        <div class="col-12"><label asp-for="Description" class="form-label"></label><textarea asp-for="Description" rows="4" class="form-control"></textarea></div>
+        <div class="col-md-4"><label asp-for="Category" class="form-label"></label><select asp-for="Category" class="form-select" asp-items="Html.GetEnumSelectList<ComplaintCategory>()"></select></div>
+        <div class="col-md-4"><label asp-for="Severity" class="form-label"></label><select asp-for="Severity" class="form-select" asp-items="Html.GetEnumSelectList<ComplaintSeverity>()"></select></div>
+        <div class="col-md-4"><label asp-for="DueDate" class="form-label"></label><input asp-for="DueDate" type="date" class="form-control" /></div>
+        <div class="col-md-4"><label asp-for="InvoiceId" class="form-label"></label><select asp-for="InvoiceId" class="form-select" asp-items="ViewBag.Invoices"><option value="">@T("-- Không --")</option></select></div>
+        <div class="col-md-4"><label asp-for="AssetId" class="form-label"></label><select asp-for="AssetId" class="form-select" asp-items="ViewBag.Assets"><option value="">@T("-- Không --")</option></select></div>
+        <div class="col-md-4"><label asp-for="ProductId" class="form-label"></label><select asp-for="ProductId" class="form-select" asp-items="ViewBag.Products"><option value="">@T("-- Không --")</option></select></div>
+        <div class="col-md-6"><label asp-for="OwnerId" class="form-label"></label><select asp-for="OwnerId" class="form-select" asp-items="ViewBag.Owners"></select></div>
+        <div class="col-md-6"><label asp-for="RootCause" class="form-label"></label><input asp-for="RootCause" class="form-control" placeholder="@T("Điền khi đã xác định (vd. lỗi linh kiện lô 12/2026)")" /></div>
+    </div>
+    <div class="mt-4"><button class="btn btn-primary">@T("Lưu")</button> <a asp-action="Index" class="btn btn-light">@T("Hủy")</a></div>
+</form>
+</div></div>
+@section Scripts {
+<script>
+(function () {
+    const cust = document.getElementById('CustomerId'), sel = { contacts: 'ContactId', invoices: 'InvoiceId', assets: 'AssetId' };
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    cust.addEventListener('change', async () => {
+        const r = cust.value ? await (await fetch('@Url.Action("CustomerRefs")?customerId=' + encodeURIComponent(cust.value))).json() : { contacts: [], invoices: [], assets: [] };
+        for (const [k, id] of Object.entries(sel)) { const el = document.getElementById(id); el.innerHTML = el.options[0].outerHTML + r[k].map(x => '<option value="' + x.id + '">' + esc(x.name) + '</option>').join(''); }
+    });
+})();
+</script>
+}

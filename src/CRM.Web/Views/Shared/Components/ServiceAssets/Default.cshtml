@@ -1,0 +1,37 @@
+@model CRM.Web.ViewComponents.ServiceAssetsModel
+@{ var c = Model.Contract; var quota = c.ServiceVisitsPerYear; }
+<div class="card mb-3 no-print"><div class="card-header d-flex flex-wrap gap-2 align-items-center">
+    <span>@Icon("product") @T("Thiết bị theo hợp đồng dịch vụ")</span>
+    <span class="small text-muted">@(Model.SlaName != null ? T("SLA: {0}", Model.SlaName) : T("SLA theo khách hàng / mặc định"))@(quota.HasValue ? " · " + T("{0} lần bảo trì / năm / thiết bị", quota) : "")</span>
+    @if (!Model.InForce) { <span class="badge text-bg-secondary ms-auto">@T("Hợp đồng chưa / hết hiệu lực – phiếu hỗ trợ không áp SLA hợp đồng")</span> }
+    else { <span class="small text-muted ms-auto">@T("Năm hợp đồng {0} – {1}", Model.YearFrom.ToDate(), Model.YearTo.ToDate())</span> }
+</div>
+    <div class="card-body p-0 table-responsive"><table class="table table-sm mb-0 align-middle">
+        <thead><tr><th>@T("Thiết bị")</th><th>@T("Bảo hành")</th><th>@T("Bảo trì kế tiếp")</th><th class="text-end">@T("Đã bảo trì năm nay")</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var (a, used) in Model.Linked)
+        {
+            <tr>
+                <td><a asp-controller="Assets" asp-action="Details" asp-route-id="@a.Id">@a.Name</a>@if (!string.IsNullOrEmpty(a.SerialNumber)) { <span class="small text-muted font-monospace"> @a.SerialNumber</span> }</td>
+                <td class="small">@(a.WarrantyEnd.HasValue ? (a.UnderWarranty ? T("đến {0}", a.WarrantyEnd.Value.ToDate()) : T("hết hạn {0}", a.WarrantyEnd.Value.ToDate())) : "—")</td>
+                <td class="small">@(a.NextMaintenanceDate?.ToDate() ?? "—")</td>
+                <td class="text-end @(quota.HasValue && used > quota ? "text-danger fw-semibold" : "")">@used@(quota.HasValue ? " / " + quota : "")</td>
+                <td class="text-end"><form asp-controller="Assets" asp-action="UnlinkContract" asp-route-id="@a.Id" method="post" class="d-inline"><input type="hidden" name="contractId" value="@c.Id" /><button class="btn btn-sm btn-link text-danger p-0">@T("Gỡ")</button></form></td>
+            </tr>
+        }
+        @if (!Model.Linked.Any()) { <tr><td colspan="5" class="text-muted small p-3">@T("Chưa gắn thiết bị nào – phiếu hỗ trợ của thiết bị gắn hợp đồng sẽ áp SLA của hợp đồng.")</td></tr> }
+        </tbody>
+    </table></div>
+    @if (Model.Available.Any())
+    {
+        <div class="card-body border-top">
+            <form asp-controller="Assets" asp-action="LinkContract" method="post" class="d-flex flex-wrap gap-2 align-items-center">
+                <input type="hidden" name="contractId" value="@c.Id" />
+                <select name="assetIds" multiple class="form-select form-select-sm" style="max-width:420px" size="@Math.Min(5, Model.Available.Count)">
+                    @foreach (var a in Model.Available) { <option value="@a.Id">@a.Name@(string.IsNullOrEmpty(a.SerialNumber) ? "" : " (" + a.SerialNumber + ")")@(a.ServiceContractId.HasValue ? " – " + T("đang ở hợp đồng khác") : "")</option> }
+                </select>
+                <button class="btn btn-sm btn-outline-primary">@T("Gắn vào hợp đồng")</button>
+            </form>
+        </div>
+    }
+</div>

@@ -62,6 +62,7 @@ public class CustomersController : CrmControllerBase
         ViewBag.Nps = await Db.NpsResponses.Where(r => r.CustomerId == id && r.Score != null).OrderByDescending(r => r.RespondedAt).Select(r => r.Score).FirstOrDefaultAsync();
         if (c.LoyaltyTierId != null || c.LoyaltyPoints > 0) { var ls = await loyalty.SettingsAsync(); ViewBag.Loyalty = ls; ViewBag.LoyaltyTier = ls.TierById(c.LoyaltyTierId); ViewBag.LoyaltyNext = ls.NextTier(c.LoyaltyLifetime); }
         ViewBag.LoyaltyPoints = c.LoyaltyPoints; ViewBag.LoyaltyLifetime = c.LoyaltyLifetime;
+        ViewBag.Complaints = await Db.Complaints.AsNoTracking().Where(x => x.CustomerId == id).OrderByDescending(x => x.Id).Take(5).ToListAsync();
         ViewBag.Assets = await Db.CustomerAssets.AsNoTracking().Where(a => a.CustomerId == id && !a.IsRetired).OrderBy(a => a.NextMaintenanceDate ?? a.WarrantyEnd).Take(10).ToListAsync();
         ViewBag.ReferredBy = c.ReferredById.HasValue ? await Db.Customers.IgnoreQueryFilters().AsNoTracking().Where(x => x.Id == c.ReferredById).Select(x => new { x.Id, x.Name }).FirstOrDefaultAsync() : null;
         ViewBag.ReferredCustomers = await Db.Customers.IgnoreQueryFilters().AsNoTracking().Where(x => x.ReferredById == id).OrderByDescending(x => x.CreatedAt).Take(20).Select(x => new { x.Id, x.Name }).ToListAsync();

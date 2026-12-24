@@ -36,6 +36,8 @@
 
         <div class="col-md-6"><label asp-for="ContractId" class="form-label"></label>
             <select asp-for="ContractId" class="form-select" asp-items="ViewBag.Contracts"><option value="">@T("-- Không --")</option></select></div>
+        <div class="col-md-6"><label asp-for="AssetId" class="form-label"></label>
+            <select asp-for="AssetId" class="form-select" asp-items="ViewBag.Assets"><option value="">@T("-- Không --")</option></select><div class="form-text">@T("Thiết bị trong hợp đồng dịch vụ còn hiệu lực: phiếu tự gắn hợp đồng và áp SLA của hợp đồng.")</div></div>
         <div class="col-md-6"><label asp-for="ProductId" class="form-label"></label>
             <select asp-for="ProductId" class="form-select" asp-items="ViewBag.Products"><option value="">@T("-- Không --")</option></select></div>
     </div>
@@ -48,17 +50,18 @@
 <script>
     (function () {
         const cust = document.getElementById('CustomerId'), contact = document.getElementById('ContactId'),
-              contract = document.getElementById('ContractId'), hint = document.getElementById('openHint'),
+              contract = document.getElementById('ContractId'), hint = document.getElementById('openHint'), asset = document.getElementById('AssetId'),
               prio = document.getElementById('Priority'), sla = document.getElementById('slaHint');
-        const blankContact = contact.options[0].outerHTML, blankContract = contract.options[0].outerHTML;
+        const blankContact = contact.options[0].outerHTML, blankContract = contract.options[0].outerHTML, blankAsset = asset.options[0].outerHTML;
         const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
         // Khách hàng → nạp người liên hệ, hợp đồng; báo nếu khách đang có phiếu mở
         cust.addEventListener('change', async () => {
-            contact.innerHTML = blankContact; contract.innerHTML = blankContract; hint.textContent = '';
+            contact.innerHTML = blankContact; contract.innerHTML = blankContract; asset.innerHTML = blankAsset; hint.textContent = '';
             if (!cust.value) return;
             const r = await (await fetch('@Url.Action("CustomerRefs")?customerId=' + encodeURIComponent(cust.value))).json();
             contact.innerHTML = blankContact + r.contacts.map(c => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join('');
             contract.innerHTML = blankContract + r.contracts.map(c => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join('');
+            asset.innerHTML = blankAsset + (r.assets || []).map(a => '<option value="' + a.id + '">' + esc(a.name) + '</option>').join('');
             if (r.openTickets > 0) hint.textContent = (@Json.Serialize(T("Khách hàng đang có {0} phiếu hỗ trợ chưa xong — kiểm tra tránh tạo trùng.", "#"))).replace('#', r.openTickets);
         });
         // Gợi ý SLA theo độ ưu tiên

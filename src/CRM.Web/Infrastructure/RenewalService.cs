@@ -112,7 +112,7 @@ public class RenewalService
             CustomerId = src.CustomerId, ContactId = src.ContactId, OpportunityId = src.RenewalOpportunityId ?? src.OpportunityId,
             StartDate = start, EndDate = start.Add(term), VatPercent = src.VatPercent, PaymentTerms = src.PaymentTerms, Notes = src.Notes,
             OwnerId = src.OwnerId ?? actorId, Status = ContractStatus.Draft, BillingCycle = src.BillingCycle, RecurringAmount = src.RecurringAmount,
-            NextBillingDate = src.BillingCycle != BillingCycle.None ? start : null, RenewalNoticeDays = src.RenewalNoticeDays, RenewedFromId = src.Id,
+            NextBillingDate = src.BillingCycle != BillingCycle.None ? start : null, RenewalNoticeDays = src.RenewalNoticeDays, RenewedFromId = src.Id, SlaPolicyId = src.SlaPolicyId, ServiceVisitsPerYear = src.ServiceVisitsPerYear,
             CreatedAt = DateTime.Now,
             Lines = src.Lines.OrderBy(l => l.SortOrder).Select(l => new ContractLine
             {

@@ -111,6 +111,8 @@ public class TicketsController : CrmControllerBase
         var vars = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase) { ["KhachHang"] = t.Customer?.Name, ["NguoiLienHe"] = t.Contact?.FullName ?? t.Customer?.Name, ["SoPhieu"] = t.Number };
         ViewBag.KbTemplates = articles.Where(a => a.IsTemplate).OrderBy(a => a.Title).Select(a => new { a.Id, a.Title, Body = EmailService.Merge(a.Body, vars) }).ToList();
         ViewBag.CustomerEmail = t.Contact?.Email ?? t.ReporterEmail ?? t.Customer?.Email;
+        ViewBag.Asset = t.AssetId.HasValue ? await Db.CustomerAssets.AsNoTracking().FirstOrDefaultAsync(a => a.Id == t.AssetId) : null;
+        ViewBag.Complaint = await Db.Complaints.AsNoTracking().Where(c => c.TicketId == id).Select(c => new { c.Id, c.Number }).FirstOrDefaultAsync();
         await LoadAgentsAsync(t.OwnerId);
         return View(t);
     }
@@ -242,11 +244,12 @@ public class TicketsController : CrmControllerBase
     private static IQueryable<Ticket> OpenTickets(IQueryable<Ticket> q) =>
         q.Where(t => t.Status == TicketStatus.New || t.Status == TicketStatus.InProgress || t.Status == TicketStatus.WaitingCustomer);
 
-    public async Task<IActionResult> Create(int? customerId, int? contractId, int? contactId)
+    public async Task<IActionResult> Create(int? customerId, int? contractId, int? contactId, int? assetId)
     {
+        if (assetId.HasValue && !customerId.HasValue) customerId = await Db.CustomerAssets.Where(a => a.Id == assetId).Select(a => (int?)a.CustomerId).FirstOrDefaultAsync();
         var t = new Ticket
         {
-            CustomerId = customerId, ContractId = contractId, ContactId = contactId,
+            CustomerId = customerId, ContractId = contractId, ContactId = contactId, AssetId = assetId,
             OwnerId = User.IsSupportDesk() ? CurrentUserId : null
         };
         if (contractId.HasValue && !customerId.HasValue)
@@ -325,6 +328,7 @@ public class TicketsController : CrmControllerBase
             }
             t.UpdatedAt = DateTime.Now;
         }
+        await HttpContext.RequestServices.GetRequiredService<AssetCareService>().AttachTicketAsync(t);   // thiết bị trong hợp đồng dịch vụ → áp SLA hợp đồng
         await TicketWork.SyncAsync(Db, t, resetDue);
         await Db.SaveChangesAsync();
         if (model.Id == 0 && t.OwnerId.HasValue) { NotifyAssigned(t); await Db.SaveChangesAsync(); }
@@ -522,7 +526,9 @@ public class TicketsController : CrmControllerBase
             .Select(c => new { id = c.Id, name = c.Number + " – " + c.Title }).ToListAsync();
         var openTickets = await Db.Tickets.CountAsync(x => x.CustomerId == customerId
             && (x.Status == TicketStatus.New || x.Status == TicketStatus.InProgress || x.Status == TicketStatus.WaitingCustomer));
-        return Json(new { contacts, contracts, openTickets });
+        var assets = await Db.CustomerAssets.Where(a => a.CustomerId == customerId && !a.IsRetired).OrderBy(a => a.Name)
+            .Select(a => new { id = a.Id, name = a.Name + (a.SerialNumber != null ? " (" + a.SerialNumber + ")" : ""), contractId = a.ServiceContractId }).ToListAsync();
+        return Json(new { contacts, contracts, openTickets, assets });
     }
 
     // ---------- Hàm phụ ----------
@@ -531,6 +537,7 @@ public class TicketsController : CrmControllerBase
     {
         to.Subject = from.Subject; to.Description = from.Description?.Trim();
         to.CustomerId = from.CustomerId; to.ContactId = from.ContactId; to.ContractId = from.ContractId; to.ProductId = from.ProductId;
+        to.AssetId = from.AssetId;
         to.Channel = from.Channel; to.Category = string.IsNullOrWhiteSpace(from.Category) ? null : from.Category.Trim();
         to.Priority = from.Priority;
     }
@@ -596,6 +603,10 @@ public class TicketsController : CrmControllerBase
             ? await Db.Contacts.Where(c => c.CustomerId == t.CustomerId).OrderBy(c => c.FullName)
                 .Select(c => new { c.Id, Name = c.FullName + (c.JobTitle != null ? " (" + c.JobTitle + ")" : "") }).ToListAsync()
             : new(), "Id", "Name", t.ContactId);
+        ViewBag.Assets = new SelectList(t.CustomerId.HasValue
+            ? await Db.CustomerAssets.Where(a => a.CustomerId == t.CustomerId && !a.IsRetired).OrderBy(a => a.Name)
+                .Select(a => new { a.Id, Name = a.Name + (a.SerialNumber != null ? " (" + a.SerialNumber + ")" : "") }).ToListAsync()
+            : new(), "Id", "Name", t.AssetId);
         ViewBag.Contracts = new SelectList(t.CustomerId.HasValue
             ? await Db.Contracts.Where(c => c.CustomerId == t.CustomerId && c.Status != ContractStatus.Cancelled && (c.Status != ContractStatus.Draft || c.Id == t.ContractId))
                 .OrderByDescending(c => c.SignDate).Select(c => new { c.Id, Name = c.Number + " – " + c.Title }).ToListAsync()
