@@ -1,0 +1,33 @@
+@model CRM.Web.ViewComponents.ApprovalBoxModel
+@{
+    var r = Model.Latest;
+    var stale = r is { Status: ApprovalStatus.Approved } && r.Amount != Model.Amount;
+    var pending = r is { Status: ApprovalStatus.Pending };
+    var canSubmit = Model.Required && !Model.Approved && !pending;
+    var cls = Model.Approved ? "alert-success" : pending ? "alert-info" : Model.Required ? "alert-warning" : Model.WarnOnly ? "alert-warning" : "alert-light border";
+}
+<div class="alert @cls no-print">
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+        <b>@Icon("key") @Model.Kind.GetDisplayName()</b>
+        @if (Model.Message != null) { <span>@Model.Message</span> }
+        @if (r != null)
+        {
+            <a class="ms-auto small" asp-controller="Approvals" asp-action="Details" asp-route-id="@r.Id">
+                @if (pending) { @T("Đang chờ duyệt cấp {0}/{1}", r.CurrentLevel, r.Steps.Count) }
+                else if (Model.Approved) { @T("Đã duyệt đủ {0} cấp", r.Steps.Count) }
+                else if (stale) { @T("Đã duyệt với số tiền {0} đ – chứng từ đã thay đổi, cần gửi lại", r.Amount.ToMoney()) }
+                else { @r.Status.GetDisplayName() }
+            </a>
+        }
+    </div>
+    @if (Model.WarnOnly) { <div class="small mt-1">@T("Chế độ cảnh báo: vẫn phát hành / chốt được, nhưng nên báo quản lý.")</div> }
+    @if (r is { Status: ApprovalStatus.Rejected } && r.Steps.FirstOrDefault(s => s.Status == ApprovalStepStatus.Rejected)?.Comment is string why) { <div class="small mt-1">@T("Lý do từ chối: {0}", why)</div> }
+    @if (canSubmit)
+    {
+        <form asp-controller="Approvals" asp-action="Submit" method="post" class="mt-2 d-flex gap-2">
+            <input type="hidden" name="kind" value="@Model.Kind" /><input type="hidden" name="entityType" value="@Model.EntityType" /><input type="hidden" name="entityId" value="@Model.EntityId" />
+            <input name="reason" class="form-control form-control-sm" maxlength="1000" required placeholder="@T("Lý do / giải trình cho người duyệt")" />
+            <button class="btn btn-sm btn-primary text-nowrap">@T("Gửi duyệt") (@string.Join(" → ", Model.Levels.Select(l => string.IsNullOrEmpty(l) ? "…" : T(l))))</button>
+        </form>
+    }
+</div>

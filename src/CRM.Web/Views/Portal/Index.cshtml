@@ -4,6 +4,7 @@
     var open = (List<Ticket>)ViewBag.OpenTickets;
 }
 <h4 class="mb-3">@T("Xin chào {0}", Model.FullName)</h4>
+@if ((int)ViewBag.WaitingQuotes > 0) { <div class="alert alert-warning d-flex align-items-center">@T("Có {0} báo giá đang chờ Quý khách xem và phản hồi.", ViewBag.WaitingQuotes)<a asp-action="Quotes" class="btn btn-sm btn-primary ms-auto">@T("Xem báo giá")</a></div> }
 <div class="row g-3 mb-3">
     <div class="col-md-4"><div class="card stat h-100"><div class="label">@T("Yêu cầu đang xử lý")</div><div class="value">@open.Count(t => t.Status != TicketStatus.Resolved)</div></div></div>
     <div class="col-md-4"><div class="card stat h-100"><div class="label">@T("Công nợ cần thanh toán")</div><div class="value">@(((decimal)ViewBag.Outstanding).ToMoney()) đ</div></div></div>

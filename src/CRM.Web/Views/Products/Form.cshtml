@@ -30,6 +30,7 @@
     <h6 class="text-muted mt-4 mb-3">@T("Mô tả & bảo hành")</h6>
     <div class="row g-3">
         <div class="col-md-3"><label asp-for="WarrantyMonths" class="form-label"></label><input asp-for="WarrantyMonths" class="form-control" /><span asp-validation-for="WarrantyMonths" class="text-danger small"></span></div>
+        <div class="col-md-3"><label asp-for="MaintenanceMonths" class="form-label"></label><input asp-for="MaintenanceMonths" class="form-control" /><div class="form-text">@T("Hàng hoá có bảo hành / bảo trì: phát hành hoá đơn sẽ tạo thiết bị theo dõi cho khách")</div></div>
         <div class="col-md-9"><label asp-for="Specification" class="form-label"></label><input asp-for="Specification" class="form-control" /></div>
         <div class="col-12"><label asp-for="Description" class="form-label"></label><textarea asp-for="Description" class="form-control" rows="2"></textarea></div>
         <div class="col-12 form-check ms-2"><input asp-for="IsActive" class="form-check-input" /><label asp-for="IsActive" class="form-check-label"></label></div>

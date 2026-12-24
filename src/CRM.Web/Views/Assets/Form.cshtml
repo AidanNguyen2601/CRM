@@ -1,0 +1,42 @@
+@model CustomerAsset
+@{
+    ViewData["Title"] = Model.Id == 0 ? T("Thêm thiết bị") : T("Sửa thiết bị: {0}", Model.Name);
+    var terms = System.Text.Json.JsonSerializer.Serialize(ViewBag.ProductTerms);
+}
+<div class="card" style="max-width:900px"><div class="card-body">
+<form asp-action="Save" method="post">
+    <input type="hidden" asp-for="Id" />
+    <div asp-validation-summary="All" class="text-danger small mb-2"></div>
+    <div class="row g-3">
+        <div class="col-md-6"><label asp-for="CustomerId" class="form-label"></label><select asp-for="CustomerId" class="form-select" asp-items="ViewBag.Customers"><option value="">--</option></select></div>
+        <div class="col-md-6"><label asp-for="ProductId" class="form-label"></label><select asp-for="ProductId" id="product" class="form-select" asp-items="ViewBag.Products"><option value="">@T("-- Tự nhập --")</option></select></div>
+        <div class="col-md-6"><label asp-for="Name" class="form-label"></label><input asp-for="Name" id="name" class="form-control" /></div>
+        <div class="col-md-4"><label asp-for="SerialNumber" class="form-label"></label><input asp-for="SerialNumber" class="form-control font-monospace" /></div>
+        <div class="col-md-2"><label asp-for="Quantity" class="form-label"></label><input asp-for="Quantity" type="number" step="any" min="0.01" class="form-control" /></div>
+        <div class="col-md-6"><label asp-for="Location" class="form-label"></label><input asp-for="Location" class="form-control" /></div>
+        <div class="col-md-3"><label asp-for="InstalledAt" class="form-label"></label><input asp-for="InstalledAt" type="date" id="installed" class="form-control" /></div>
+        <div class="col-md-3"><label asp-for="WarrantyEnd" class="form-label"></label><input asp-for="WarrantyEnd" type="date" id="warranty" class="form-control" /></div>
+        <div class="col-md-3"><label asp-for="MaintenanceMonths" class="form-label"></label><input asp-for="MaintenanceMonths" id="maint" type="number" min="1" max="120" class="form-control" placeholder="@T("Không bảo trì")" /></div>
+        <div class="col-md-3"><label asp-for="NextMaintenanceDate" class="form-label"></label><input asp-for="NextMaintenanceDate" type="date" class="form-control" /><div class="form-text">@T("Trống = tự tính theo chu kỳ")</div></div>
+        <div class="col-12"><label asp-for="Notes" class="form-label"></label><input asp-for="Notes" class="form-control" /></div>
+        @if (Model.Id != 0) { <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" asp-for="IsRetired" /><label class="form-check-label" asp-for="IsRetired"></label></div></div> }
+    </div>
+    <div class="mt-4"><button class="btn btn-primary">@T("Lưu")</button> <a asp-action="Index" class="btn btn-light">@T("Hủy")</a></div>
+</form>
+</div></div>
+@section Scripts {
+<script>
+(function () {
+    // Chọn sản phẩm: điền sẵn tên, hạn bảo hành và chu kỳ bảo trì theo sản phẩm
+    const terms = @Html.Raw(terms), p = document.getElementById('product');
+    p.addEventListener('change', () => {
+        const t = terms.find(x => String(x.id) === p.value); const name = document.getElementById('name');
+        if (!name.value && p.value) name.value = p.options[p.selectedIndex].text.replace(/^[^–]+–\s*/, '');
+        if (!t) return;
+        const inst = document.getElementById('installed').value;
+        if (t.w && inst && !document.getElementById('warranty').value) { const d = new Date(inst); d.setMonth(d.getMonth() + t.w); d.setDate(d.getDate() - 1); document.getElementById('warranty').value = d.toISOString().slice(0, 10); }
+        if (t.m && !document.getElementById('maint').value) document.getElementById('maint').value = t.m;
+    });
+})();
+</script>
+}

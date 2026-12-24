@@ -1,0 +1,51 @@
+@model ApprovalRequest
+@{
+    ViewData["Title"] = Model.Title;
+    var canDecide = (bool)ViewBag.CanDecide;
+    var users = (Dictionary<int, string>)ViewBag.Users;
+    var me = User.GetUserId();
+    string StepBadge(ApprovalStepStatus s) => s switch { ApprovalStepStatus.Approved => "bg-success", ApprovalStepStatus.Rejected => "bg-danger", ApprovalStepStatus.Pending => "bg-warning text-dark", _ => "text-bg-light border" };
+    string Who(ApprovalStep s) => s.ApproverUserId is int u ? users.GetValueOrDefault(u, "") : s.ApproverRole == AppRoles.Admin ? T("Quản trị") : T("Quản lý đơn vị / cấp trên");
+}
+<div class="toolbar"><a asp-action="Index" class="small">← @T("Duyệt")</a>
+    <a class="btn btn-outline-secondary ms-auto" href="@ViewBag.EntityUrl">@T("Mở chứng từ")</a></div>
+<div class="row g-3">
+    <div class="col-lg-5"><div class="card"><div class="card-body">
+        <div class="small text-muted">@Model.Kind.GetDisplayName()</div>
+        <h5>@Model.Title</h5>
+        <div class="fs-4 fw-bold">@Model.Amount.ToMoney() đ</div>
+        <div class="small text-muted mb-2">@T("Gửi bởi {0} lúc {1}", Model.RequestedBy?.FullName ?? "", Model.RequestedAt.ToString("dd/MM/yyyy HH:mm"))</div>
+        @if (!string.IsNullOrEmpty(Model.Reason)) { <div class="border rounded p-2 small bg-light"><b>@T("Lý do / giải trình:")</b> @Model.Reason</div> }
+        <div class="mt-2">@Model.Status.GetDisplayName()@(Model.DecidedAt.HasValue ? " · " + Model.DecidedAt.Value.ToString("dd/MM/yyyy HH:mm") : "")</div>
+        @if (Model.Status == ApprovalStatus.Pending && (Model.RequestedById == me || User.SeesAll()))
+        {
+            <form asp-action="Cancel" asp-route-id="@Model.Id" method="post" class="mt-2" data-confirm="@T("Rút lại đề nghị này?")"><button class="btn btn-sm btn-outline-danger">@T("Rút lại đề nghị")</button></form>
+        }
+    </div></div></div>
+    <div class="col-lg-7">
+        <div class="card mb-3"><div class="card-header">@T("Các cấp duyệt")</div>
+            <ul class="list-group list-group-flush">
+                @foreach (var s in Model.Steps.OrderBy(s => s.Level))
+                {
+                    <li class="list-group-item">
+                        <div class="d-flex gap-2 align-items-center"><span class="badge rounded-pill text-bg-dark">@s.Level</span>
+                            <span class="fw-semibold">@(string.IsNullOrEmpty(s.Label) ? Who(s) : T(s.Label))</span><span class="small text-muted">@Who(s)</span>
+                            <span class="badge ms-auto @StepBadge(s.Status)">@s.Status.GetDisplayName()</span></div>
+                        @if (s.DecidedById.HasValue) { <div class="small text-muted mt-1">@users.GetValueOrDefault(s.DecidedById.Value, "") · @s.DecidedAt?.ToString("dd/MM/yyyy HH:mm")</div> }
+                        @if (!string.IsNullOrEmpty(s.Comment)) { <div class="small mt-1">@s.Comment</div> }
+                    </li>
+                }
+            </ul>
+        </div>
+        @if (canDecide)
+        {
+            <div class="card"><div class="card-header">@T("Ý kiến của bạn (cấp {0}/{1})", Model.CurrentLevel, Model.Steps.Count)</div><div class="card-body">
+                <form asp-action="Decide" asp-route-id="@Model.Id" method="post">
+                    <textarea name="comment" class="form-control mb-2" rows="3" maxlength="1000" placeholder="@T("Ý kiến (bắt buộc khi từ chối)")"></textarea>
+                    <button name="approve" value="true" class="btn btn-success">@T("Duyệt")</button>
+                    <button name="approve" value="false" class="btn btn-outline-danger">@T("Từ chối")</button>
+                </form>
+            </div></div>
+        }
+    </div>
+</div>

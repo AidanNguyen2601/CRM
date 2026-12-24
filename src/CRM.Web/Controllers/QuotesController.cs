@@ -34,6 +34,8 @@ public class QuotesController : CrmControllerBase
         ViewBag.CanApproveDiscount = q.ApprovalStatus == QuoteApproval.Pending && PricingService.CanApprove(User, policy, q.EffectiveDiscount)
             && (q.OwnerId != CurrentUserId || User.IsInRole(AppRoles.Admin));
         ViewBag.ApprovedBy = q.DiscountApprovedById.HasValue ? await Db.Users.Where(u => u.Id == q.DiscountApprovedById).Select(u => u.FullName).FirstOrDefaultAsync() : null;
+        ViewBag.Responses = (await Db.QuoteResponses.AsNoTracking().Where(r => r.QuoteId == id).OrderByDescending(r => r.Id).ToListAsync())
+            .Join(Db.Contacts.IgnoreQueryFilters().AsNoTracking().Where(c => c.CustomerId == q.CustomerId).Select(c => new { c.Id, c.FullName }).ToList(), r => r.ContactId, c => c.Id, (r, c) => (Response: r, Contact: c.FullName)).ToList();
         return View(q);
     }
 
@@ -208,24 +210,9 @@ public class QuotesController : CrmControllerBase
         var q = await Db.Quotes.FindAsync(id);
         if (q == null) return NotFound();
         if (!User.CanAccess(q)) return NotAllowed();
-        if (status is QuoteStatus.Sent or QuoteStatus.Accepted && q.ApprovalStatus is QuoteApproval.Pending or QuoteApproval.Rejected)
-        {
-            TempData["Error"] = I18n.T("Báo giá có chiết khấu vượt hạn mức chưa được duyệt – chưa thể gửi / chốt với khách hàng.");
-            return RedirectToAction(nameof(Details), new { id });
-        }
-        q.Status = status;
-        var voucherError = await HttpContext.RequestServices.GetRequiredService<VoucherService>().SyncAsync(q, CurrentUserId);
-        if (voucherError != null) TempData["Error"] = voucherError;
-        if (status == QuoteStatus.Accepted && q.OpportunityId.HasValue)
-        {
-            var o = await Db.Opportunities.FindAsync(q.OpportunityId);
-            if (o != null && !o.IsClosed)
-            {
-                o.Amount = q.Total - q.VatAmount; // doanh thu trước thuế
-                if (o.Stage < OpportunityStage.Negotiation) { o.Stage = OpportunityStage.Negotiation; o.Probability = (int)o.Stage; }
-            }
-        }
-        await Db.SaveChangesAsync();
+        var r = await HttpContext.RequestServices.GetRequiredService<QuoteWorkflow>().SetStatusAsync(q, status, CurrentUserId);
+        if (!r.Ok) { TempData["Error"] = r.Error; return RedirectToAction(nameof(Details), new { id }); }
+        if (r.Warning != null) TempData["Error"] = r.Warning;
         TempData["Success"] = I18n.T("Báo giá {0}: {1}.", q.Number, status.GetDisplayName());
         return RedirectToAction(nameof(Details), new { id });
     }

@@ -67,6 +67,16 @@
     </div></div>
 </div>
 
+@if (ViewBag.Referral is ReferralSettings refCfg)
+{
+    <div class="card mb-3 border-primary"><div class="card-header">@T("Giới thiệu bạn bè")</div><div class="card-body">
+        <div class="d-flex flex-wrap gap-3 align-items-center">
+            <div>@T("Mã giới thiệu của Quý khách:") <span class="fs-5 fw-bold font-monospace">@Model.Code</span></div>
+            <div class="small text-muted ms-auto">@T("Đã giới thiệu {0} khách · nhận thưởng {1} lần", ViewBag.ReferredCount, ViewBag.ReferralRewards)</div>
+        </div>
+        <div class="small mt-1">@T("Người được giới thiệu báo mã này khi liên hệ. Khi họ thanh toán đơn hàng đầu tiên, Quý khách nhận{0}.", refCfg.RewardPoints > 0 ? " " + T("{0} điểm thưởng", refCfg.RewardPoints) + (refCfg.RewardPromotionId.HasValue ? " " + T("và một voucher") : "") : refCfg.RewardPromotionId.HasValue ? " " + T("một voucher") : " " + T("quà tri ân"))</div>
+    </div></div>
+}
 <div class="card mb-3"><div class="card-header">@T("Voucher của Quý khách")</div>
     <div class="card-body p-0 table-responsive"><table class="table mb-0" data-no-grid>
         <thead><tr><th>@T("Mã voucher")</th><th>@T("Ưu đãi")</th><th>@T("Hạn dùng")</th><th>@T("Trạng thái")</th></tr></thead>

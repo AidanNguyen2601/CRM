@@ -1,0 +1,61 @@
+@{
+    ViewData["Title"] = T("Nhập sao kê ngân hàng");
+    var s = (CRM.Web.Controllers.BankUploadSession)ViewBag.Session;
+    var m = (BankColumnMap)ViewBag.Map;
+    var lines = (List<BankLine>)ViewBag.Lines;
+    var headers = (string[])ViewBag.Headers;
+    var maxCols = s.Rows.Count == 0 ? 0 : s.Rows.Max(r => r.Length);
+    string ColName(int c) => c < headers.Length && !string.IsNullOrWhiteSpace(headers[c]) ? headers[c] : T("Cột {0}", c + 1);
+    var fields = new[]
+    {
+        ("Date", T("Ngày giao dịch"), m.Date, true), ("Credit", T("Số tiền vào (ghi có)"), m.Credit, true), ("Debit", T("Số tiền ra (ghi nợ)"), m.Debit, false),
+        ("Description", T("Nội dung chuyển khoản"), m.Description, false), ("Reference", T("Số tham chiếu"), m.Reference, false),
+        ("PayerName", T("Tên người chuyển"), m.PayerName, false), ("PayerAccount", T("Tài khoản người chuyển"), m.PayerAccount, false)
+    };
+}
+<div class="toolbar"><a asp-action="Index" class="small">← @T("Đối soát ngân hàng")</a></div>
+<div class="card mb-3"><div class="card-header">@T("File: {0}", s.FileName) · @T("{0} dòng", s.Rows.Count)</div><div class="card-body">
+    @if (!m.IsUsable) { <div class="alert alert-warning">@T("Không tự nhận ra cột ngày / số tiền – vui lòng chọn dòng tiêu đề và các cột bên dưới.")</div> }
+    <form method="get" asp-action="Preview" class="row g-2 align-items-end">
+        <input type="hidden" name="key" value="@s.Key" />
+        <div class="col-md-2"><label class="form-label small">@T("Dòng tiêu đề")</label>
+            <select name="HeaderRow" class="form-select form-select-sm">
+                @for (var r = 0; r < Math.Min(30, s.Rows.Count); r++) { <option value="@r" selected="@(r == m.HeaderRow)">@T("Dòng {0}", r + 1): @string.Join(" | ", s.Rows[r].Where(x => !string.IsNullOrWhiteSpace(x)).Take(4))</option> }
+            </select></div>
+        @foreach (var (name, label, value, required) in fields)
+        {
+            <div class="col-md-2"><label class="form-label small">@label@(required ? " *" : "")</label>
+                <select name="@name" class="form-select form-select-sm">
+                    <option value="-1">@T("(không có)")</option>
+                    @for (var c = 0; c < maxCols; c++) { <option value="@c" selected="@(c == value)">@ColName(c)</option> }
+                </select></div>
+        }
+        <div class="col-md-2"><button class="btn btn-sm btn-outline-primary w-100">@T("Đọc lại theo cột đã chọn")</button></div>
+    </form>
+    <div class="form-text">@T("Sao kê chỉ có một cột số tiền: chọn cột đó làm \"Số tiền vào\", dòng số âm (tiền ra) sẽ được bỏ qua.")</div>
+</div></div>
+
+<div class="card mb-3"><div class="card-header d-flex align-items-center">
+    <span>@T("{0} khoản tiền vào sẽ được nhập", lines.Count) · @lines.Sum(l => l.Amount).ToMoney() đ</span>
+    @if (lines.Any())
+    {
+        <form asp-action="Import" method="post" class="ms-auto d-flex gap-2">
+            <input type="hidden" name="key" value="@s.Key" />
+            @foreach (var (name, _, value, _) in fields) { <input type="hidden" name="@name" value="@value" /> }
+            <input type="hidden" name="HeaderRow" value="@m.HeaderRow" />
+            <input name="account" value="@s.Account" class="form-control form-control-sm" style="width:220px" placeholder="@T("Tài khoản ngân hàng (tuỳ chọn)")" maxlength="100" />
+            <button class="btn btn-sm btn-primary">@T("Nhập và tự khớp")</button>
+        </form>
+    }
+</div>
+<div class="card-body p-0 table-responsive"><table class="table table-sm mb-0">
+    <thead><tr><th>@T("Ngày")</th><th class="money">@T("Số tiền")</th><th>@T("Người chuyển")</th><th>@T("Nội dung")</th><th>@T("Số tham chiếu")</th></tr></thead>
+    <tbody>
+    @foreach (var l in lines.Take(30))
+    {
+        <tr><td class="text-nowrap">@l.Date.ToDate()</td><td class="money">@l.Amount.ToMoney()</td><td class="small">@l.PayerName</td><td class="small">@l.Description</td><td class="small">@l.Reference</td></tr>
+    }
+    @if (lines.Count > 30) { <tr><td colspan="5" class="text-muted small">@T("… và {0} dòng nữa", lines.Count - 30)</td></tr> }
+    @if (!lines.Any()) { <tr><td colspan="5" class="text-muted p-3">@T("Chưa đọc được dòng tiền vào nào.")</td></tr> }
+    </tbody>
+</table></div></div>

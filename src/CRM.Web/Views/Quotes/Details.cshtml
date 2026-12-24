@@ -20,6 +20,21 @@
     }
     <button class="btn btn-outline-secondary @(blocked ? "ms-auto" : "")" onclick="window.print()">@T("In")</button>
 </div>
+@await Component.InvokeAsync("ApprovalBox", new { type = "Quote", id = Model.Id })
+@foreach (var (resp, who) in (List<(QuoteResponse Response, string Contact)>)ViewBag.Responses)
+{
+    <div class="alert @(resp.Accepted ? "alert-success" : "alert-secondary") no-print small">
+        <b>@(resp.Accepted ? T("Khách chấp nhận trực tuyến") : T("Khách từ chối trực tuyến"))</b> · @resp.CreatedAt.ToString("dd/MM/yyyy HH:mm") · @who
+        @if (resp.Accepted)
+        {
+            <span>· @T("Người ký: {0}", resp.SignerName ?? "")@(string.IsNullOrEmpty(resp.SignerTitle) ? "" : " – " + resp.SignerTitle)</span>
+            <span>· @(resp.OtpVerified ? T("đã xác nhận OTP email") : T("không có OTP (chưa cấu hình gửi thư)"))</span>
+            @if (resp.SignatureAttachmentId.HasValue) { <a asp-controller="Attachments" asp-action="Get" asp-route-id="@resp.SignatureAttachmentId" target="_blank">· @T("Xem chữ ký")</a> }
+        }
+        else { <div>@T("Lý do: {0}", resp.Reason ?? "")</div> }
+        <span class="text-muted">· IP @resp.IpAddress · @T("Tổng thanh toán lúc phản hồi {0} đ", resp.Total.ToMoney())</span>
+    </div>
+}
 @if (Model.ApprovalStatus != QuoteApproval.None)
 {
     var css = Model.ApprovalStatus switch { QuoteApproval.Pending => "warning", QuoteApproval.Approved => "success", _ => "danger" };

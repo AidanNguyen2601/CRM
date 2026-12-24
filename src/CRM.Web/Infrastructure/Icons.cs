@@ -145,6 +145,10 @@ public static class Icons
         "Tasks" => "kanban",
         "Notifications" => "bell",
         "Promotions" => "star",
+        "BankRecon" => "receivable",
+        "Approvals" => "key",
+        "Referrals" => "users",
+        "Assets" => "product",
         "Campaigns" => action == "Segment" ? "target" : "campaign",
         "Account" => "key",
         _ => null

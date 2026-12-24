@@ -217,12 +217,16 @@ public class InvoicesController : CrmControllerBase
         if (inv == null) return NotFound();
         if (!User.CanAccess(inv)) return NotAllowed();
         if (!inv.IsEditable || inv.Lines.Count == 0) return BadRequest();
+        var (allowed, warning) = await HttpContext.RequestServices.GetRequiredService<CreditService>().GateAsync(inv.CustomerId, inv.Total, nameof(Invoice), inv.Id, false);
+        if (!allowed) { TempData["Error"] = warning; return RedirectToAction(nameof(Details), new { id }); }
+        if (warning != null) TempData["Error"] = warning;
         inv.Status = InvoiceStatus.Issued;
         inv.IssuedAt = DateTime.Now;
         await HttpContext.RequestServices.GetRequiredService<VoucherService>().MarkUsedAsync(invoiceId: inv.Id);
         inv.ApplyPayments(await Db.Payments.Where(p => p.InvoiceId == id).SumAsync(p => (decimal?)p.Amount) ?? 0);
         await Db.SaveChangesAsync();
-        TempData["Success"] = I18n.T("Đã phát hành hoá đơn {0}.", inv.FullNumber);
+        var assets = await HttpContext.RequestServices.GetRequiredService<AssetCareService>().CreateFromInvoiceAsync(inv, CurrentUserId);
+        TempData["Success"] = I18n.T("Đã phát hành hoá đơn {0}.", inv.FullNumber) + (assets > 0 ? " " + I18n.T("Tạo {0} thiết bị theo dõi bảo hành / bảo trì.", assets) : "");
         return RedirectToAction(nameof(Details), new { id });
     }
 

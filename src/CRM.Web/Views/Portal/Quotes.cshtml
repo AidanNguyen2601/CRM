@@ -1,0 +1,21 @@
+@model List<Quote>
+@{ ViewData["Title"] = T("Báo giá"); }
+<h4 class="mb-3">@T("Báo giá")</h4>
+<div class="card"><div class="card-body p-0 table-responsive">
+<table class="table mb-0" data-no-grid>
+    <thead><tr><th>@T("Số báo giá")</th><th>@T("Ngày")</th><th>@T("Hiệu lực đến")</th><th class="money">@T("Tổng thanh toán")</th><th>@T("Trạng thái")</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var q in Model)
+    {
+        var waiting = q.Status == QuoteStatus.Sent && q.ValidUntil.Date >= DateTime.Today;
+        <tr class="@(waiting ? "table-warning" : "")">
+            <td><a asp-action="Quote" asp-route-id="@q.Id" class="fw-semibold">@q.Number</a></td><td>@q.QuoteDate.ToDate()</td>
+            <td class="@(q.Status == QuoteStatus.Sent && !waiting ? "text-danger" : "")">@q.ValidUntil.ToDate()</td>
+            <td class="money">@q.Total.ToMoney()</td><td><partial name="_Badge" model="q.Status" /></td>
+            <td>@if (waiting) { <a asp-action="Quote" asp-route-id="@q.Id" class="btn btn-sm btn-primary">@T("Xem và phản hồi")</a> }</td>
+        </tr>
+    }
+    @if (!Model.Any()) { <tr><td colspan="6" class="text-center text-muted p-4">@T("Chưa có báo giá.")</td></tr> }
+    </tbody>
+</table>
+</div></div>

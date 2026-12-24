@@ -1236,6 +1236,205 @@ public static class SchemaUpgrader
             IF COL_LENGTH(N'dbo.LoyaltyTransactions', N'VoucherId') IS NULL
                 ALTER TABLE [dbo].[LoyaltyTransactions] ADD [VoucherId] int NULL;
             """;
+
+        // ---------- Đối soát ngân hàng ----------
+        yield return """
+            IF OBJECT_ID(N'[dbo].[BankStatements]', N'U') IS NULL
+                CREATE TABLE [dbo].[BankStatements] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_BankStatements] PRIMARY KEY,
+                    [FileName] nvarchar(255) NOT NULL,
+                    [BankAccount] nvarchar(100) NULL,
+                    [FromDate] datetime2 NULL,
+                    [ToDate] datetime2 NULL,
+                    [LineCount] int NOT NULL,
+                    [DuplicateCount] int NOT NULL,
+                    [ImportedById] int NULL,
+                    [ImportedAt] datetime2 NOT NULL
+                );
+            IF OBJECT_ID(N'[dbo].[BankTransactions]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[BankTransactions] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_BankTransactions] PRIMARY KEY,
+                    [StatementId] int NOT NULL CONSTRAINT [FK_BankTransactions_BankStatements_StatementId] REFERENCES [dbo].[BankStatements] ([Id]),
+                    [TxDate] datetime2 NOT NULL,
+                    [Amount] decimal(18,0) NOT NULL,
+                    [Description] nvarchar(500) NULL,
+                    [Reference] nvarchar(100) NULL,
+                    [PayerName] nvarchar(200) NULL,
+                    [PayerAccount] nvarchar(50) NULL,
+                    [Fingerprint] nvarchar(64) NOT NULL,
+                    [Status] int NOT NULL,
+                    [InvoiceId] int NULL,
+                    [CustomerId] int NULL,
+                    [MatchScore] int NOT NULL,
+                    [MatchNote] nvarchar(300) NULL,
+                    [PaymentId] int NULL,
+                    [ProcessedById] int NULL,
+                    [ProcessedAt] datetime2 NULL
+                );
+                CREATE UNIQUE INDEX [IX_BankTransactions_Fingerprint] ON [dbo].[BankTransactions] ([Fingerprint]);
+                CREATE INDEX [IX_BankTransactions_StatementId] ON [dbo].[BankTransactions] ([StatementId]);
+                CREATE INDEX [IX_BankTransactions_Status] ON [dbo].[BankTransactions] ([Status]);
+                CREATE INDEX [IX_BankTransactions_PaymentId] ON [dbo].[BankTransactions] ([PaymentId]);
+            END
+            """;
+
+        // ---------- Hạn mức tín dụng & luồng duyệt nhiều cấp ----------
+        yield return """
+            IF COL_LENGTH(N'dbo.Customers', N'CreditLimit') IS NULL
+                ALTER TABLE [dbo].[Customers] ADD [CreditLimit] decimal(18,0) NULL, [CreditDays] int NULL;
+            IF OBJECT_ID(N'[dbo].[ApprovalRequests]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[ApprovalRequests] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_ApprovalRequests] PRIMARY KEY,
+                    [Kind] int NOT NULL,
+                    [EntityType] nvarchar(30) NOT NULL,
+                    [EntityId] int NOT NULL,
+                    [Title] nvarchar(300) NOT NULL,
+                    [Amount] decimal(18,0) NOT NULL,
+                    [BranchId] int NOT NULL,
+                    [Reason] nvarchar(1000) NULL,
+                    [Status] int NOT NULL,
+                    [CurrentLevel] int NOT NULL,
+                    [RequestedById] int NULL CONSTRAINT [FK_ApprovalRequests_Users_RequestedById] REFERENCES [dbo].[Users] ([Id]),
+                    [RequestedAt] datetime2 NOT NULL,
+                    [DecidedAt] datetime2 NULL
+                );
+                CREATE INDEX [IX_ApprovalRequests_EntityType_EntityId] ON [dbo].[ApprovalRequests] ([EntityType], [EntityId]);
+                CREATE INDEX [IX_ApprovalRequests_Status] ON [dbo].[ApprovalRequests] ([Status]);
+                CREATE INDEX [IX_ApprovalRequests_RequestedById] ON [dbo].[ApprovalRequests] ([RequestedById]);
+            END
+            IF OBJECT_ID(N'[dbo].[ApprovalSteps]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[ApprovalSteps] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_ApprovalSteps] PRIMARY KEY,
+                    [RequestId] int NOT NULL CONSTRAINT [FK_ApprovalSteps_ApprovalRequests_RequestId] REFERENCES [dbo].[ApprovalRequests] ([Id]),
+                    [Level] int NOT NULL,
+                    [Label] nvarchar(100) NULL,
+                    [ApproverRole] nvarchar(20) NULL,
+                    [ApproverUserId] int NULL,
+                    [Status] int NOT NULL,
+                    [DecidedById] int NULL,
+                    [DecidedAt] datetime2 NULL,
+                    [Comment] nvarchar(1000) NULL
+                );
+                CREATE INDEX [IX_ApprovalSteps_RequestId] ON [dbo].[ApprovalSteps] ([RequestId]);
+            END
+            IF OBJECT_ID(N'[dbo].[ApprovalDelegations]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[ApprovalDelegations] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_ApprovalDelegations] PRIMARY KEY,
+                    [FromUserId] int NOT NULL CONSTRAINT [FK_ApprovalDelegations_Users_FromUserId] REFERENCES [dbo].[Users] ([Id]),
+                    [ToUserId] int NOT NULL CONSTRAINT [FK_ApprovalDelegations_Users_ToUserId] REFERENCES [dbo].[Users] ([Id]),
+                    [FromDate] datetime2 NOT NULL,
+                    [ToDate] datetime2 NOT NULL,
+                    [Note] nvarchar(300) NULL,
+                    [CreatedAt] datetime2 NOT NULL
+                );
+                CREATE INDEX [IX_ApprovalDelegations_FromUserId] ON [dbo].[ApprovalDelegations] ([FromUserId]);
+                CREATE INDEX [IX_ApprovalDelegations_ToUserId] ON [dbo].[ApprovalDelegations] ([ToUserId]);
+            END
+            """;
+
+        // ---------- Khách chấp nhận báo giá trên cổng ----------
+        yield return """
+            IF OBJECT_ID(N'[dbo].[QuoteResponses]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[QuoteResponses] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_QuoteResponses] PRIMARY KEY,
+                    [QuoteId] int NOT NULL CONSTRAINT [FK_QuoteResponses_Quotes_QuoteId] REFERENCES [dbo].[Quotes] ([Id]),
+                    [ContactId] int NOT NULL,
+                    [Accepted] bit NOT NULL,
+                    [SignerName] nvarchar(150) NULL,
+                    [SignerTitle] nvarchar(150) NULL,
+                    [SignatureAttachmentId] int NULL,
+                    [OtpVerified] bit NOT NULL,
+                    [Reason] nvarchar(1000) NULL,
+                    [Total] decimal(18,0) NOT NULL,
+                    [IpAddress] nvarchar(64) NULL,
+                    [UserAgent] nvarchar(300) NULL,
+                    [CreatedAt] datetime2 NOT NULL
+                );
+                CREATE INDEX [IX_QuoteResponses_QuoteId] ON [dbo].[QuoteResponses] ([QuoteId]);
+            END
+            """;
+
+        // ---------- Chương trình giới thiệu ----------
+        yield return """
+            IF COL_LENGTH(N'dbo.Customers', N'ReferredById') IS NULL
+            BEGIN
+                ALTER TABLE [dbo].[Customers] ADD [ReferredById] int NULL;
+                EXEC(N'CREATE INDEX [IX_Customers_ReferredById] ON [dbo].[Customers] ([ReferredById])');
+            END
+            IF COL_LENGTH(N'dbo.Leads', N'ReferredById') IS NULL
+                ALTER TABLE [dbo].[Leads] ADD [ReferredById] int NULL;
+            IF OBJECT_ID(N'[dbo].[ReferralRewards]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[ReferralRewards] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_ReferralRewards] PRIMARY KEY,
+                    [ReferrerId] int NOT NULL,
+                    [ReferredId] int NOT NULL,
+                    [PaymentId] int NULL,
+                    [PaidAmount] decimal(18,0) NOT NULL,
+                    [Points] int NOT NULL,
+                    [VoucherId] int NULL,
+                    [Note] nvarchar(300) NULL,
+                    [CreatedAt] datetime2 NOT NULL
+                );
+                CREATE UNIQUE INDEX [IX_ReferralRewards_ReferredId] ON [dbo].[ReferralRewards] ([ReferredId]);
+                CREATE INDEX [IX_ReferralRewards_ReferrerId] ON [dbo].[ReferralRewards] ([ReferrerId]);
+            END
+            """;
+
+        // ---------- Bảo hành & bảo trì định kỳ ----------
+        yield return """
+            IF COL_LENGTH(N'dbo.Products', N'MaintenanceMonths') IS NULL
+                ALTER TABLE [dbo].[Products] ADD [MaintenanceMonths] int NULL;
+            IF OBJECT_ID(N'[dbo].[CustomerAssets]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[CustomerAssets] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_CustomerAssets] PRIMARY KEY,
+                    [CustomerId] int NOT NULL CONSTRAINT [FK_CustomerAssets_Customers_CustomerId] REFERENCES [dbo].[Customers] ([Id]),
+                    [ProductId] int NULL CONSTRAINT [FK_CustomerAssets_Products_ProductId] REFERENCES [dbo].[Products] ([Id]),
+                    [Name] nvarchar(200) NOT NULL,
+                    [SerialNumber] nvarchar(200) NULL,
+                    [Quantity] decimal(18,2) NOT NULL,
+                    [Location] nvarchar(200) NULL,
+                    [InvoiceId] int NULL,
+                    [ContractId] int NULL,
+                    [InstalledAt] datetime2 NOT NULL,
+                    [WarrantyEnd] datetime2 NULL,
+                    [MaintenanceMonths] int NULL,
+                    [NextMaintenanceDate] datetime2 NULL,
+                    [LastMaintenanceDate] datetime2 NULL,
+                    [MaintenanceTaskFor] datetime2 NULL,
+                    [WarrantyNotifiedAt] datetime2 NULL,
+                    [IsRetired] bit NOT NULL,
+                    [Notes] nvarchar(500) NULL,
+                    [CreatedById] int NULL,
+                    [CreatedAt] datetime2 NOT NULL
+                );
+                CREATE INDEX [IX_CustomerAssets_CustomerId] ON [dbo].[CustomerAssets] ([CustomerId]);
+                CREATE INDEX [IX_CustomerAssets_ProductId] ON [dbo].[CustomerAssets] ([ProductId]);
+                CREATE INDEX [IX_CustomerAssets_InvoiceId] ON [dbo].[CustomerAssets] ([InvoiceId]);
+                CREATE INDEX [IX_CustomerAssets_NextMaintenanceDate] ON [dbo].[CustomerAssets] ([NextMaintenanceDate]);
+            END
+            IF OBJECT_ID(N'[dbo].[AssetVisits]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[AssetVisits] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_AssetVisits] PRIMARY KEY,
+                    [AssetId] int NOT NULL CONSTRAINT [FK_AssetVisits_CustomerAssets_AssetId] REFERENCES [dbo].[CustomerAssets] ([Id]),
+                    [VisitDate] datetime2 NOT NULL,
+                    [Kind] int NOT NULL,
+                    [Notes] nvarchar(1000) NULL,
+                    [Cost] decimal(18,0) NOT NULL,
+                    [TicketId] int NULL,
+                    [CreatedById] int NULL,
+                    [CreatedAt] datetime2 NOT NULL
+                );
+                CREATE INDEX [IX_AssetVisits_AssetId] ON [dbo].[AssetVisits] ([AssetId]);
+            END
+            """;
     }
 
     private static readonly string[] Steps =

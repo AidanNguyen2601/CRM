@@ -1,0 +1,58 @@
+@model ApprovalPolicy
+@{
+    ViewData["Title"] = T("Cấu hình duyệt");
+    var credit = (CreditPolicy)ViewBag.Credit;
+    var users = ((IEnumerable<dynamic>)ViewBag.Users).ToList();
+    var admin = User.IsInRole(AppRoles.Admin);
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+    string Val(ApprovalLevelDef l) => l.UserId.HasValue ? "u:" + l.UserId : l.Role ?? AppRoles.Manager;
+}
+<div class="toolbar"><a asp-action="Index" class="small">← @T("Duyệt")</a></div>
+<form asp-action="SaveSettings" method="post">
+<fieldset disabled="@(!admin)">
+<div class="row g-3">
+    @foreach (var (key, title, hint, p, enabledName) in new[]
+    {
+        ("Contract", T("Duyệt ký hợp đồng"), T("Số tiền xét = giá trị hợp đồng. Hợp đồng đạt ngưỡng của cấp thấp nhất phải được duyệt đủ các cấp có ngưỡng ≤ giá trị mới ký được."), Model.Contract, "contractEnabled"),
+        ("Credit", T("Duyệt vượt hạn mức tín dụng"), T("Số tiền xét = phần công nợ vượt hạn mức (quá hạn mà chưa vượt hạn mức tính là 0)."), Model.Credit, "creditEnabled")
+    })
+    {
+        <div class="col-xl-6"><div class="card h-100"><div class="card-header">@title</div><div class="card-body">
+            <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" name="@enabledName" value="true" checked="@p.Enabled" id="@enabledName" /><input type="hidden" name="@enabledName" value="false" />
+                <label class="form-check-label" for="@enabledName">@T("Bật")</label></div>
+            <div class="small text-muted mb-2">@hint</div>
+            <table class="table table-sm align-middle" data-levels="@key">
+                <thead><tr><th>@T("Từ số tiền (đ)")</th><th>@T("Người duyệt")</th><th>@T("Tên cấp")</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var l in p.Levels.Append(new ApprovalLevelDef { MinAmount = -1 }))
+                {
+                    var blank = l.MinAmount < 0;
+                    <tr>
+                        <td><input type="hidden" name="kind" value="@key" /><input name="minAmount" type="number" min="0" step="1000000" class="form-control form-control-sm" value="@(blank ? "" : l.MinAmount.ToString("0", inv))" /></td>
+                        <td><select name="approver" class="form-select form-select-sm">
+                            <option value="">@(blank ? T("-- thêm cấp --") : T("(xóa cấp)"))</option>
+                            <option value="@AppRoles.Manager" selected="@(!blank && Val(l) == AppRoles.Manager)">@T("Quản lý đơn vị / cấp trên")</option>
+                            <option value="@AppRoles.Admin" selected="@(!blank && Val(l) == AppRoles.Admin)">@T("Quản trị")</option>
+                            @foreach (var u in users) { <option value="u:@u.Id" selected="@(!blank && Val(l) == "u:" + u.Id)">@u.FullName</option> }
+                        </select></td>
+                        <td><input name="label" maxlength="100" class="form-control form-control-sm" value="@l.Label" placeholder="@T("vd. Giám đốc")" /></td>
+                        <td></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+            @if (key == "Credit")
+            {
+                <div class="form-check"><input class="form-check-input" type="checkbox" name="creditBlock" value="true" checked="@credit.Block" id="cb" /><input type="hidden" name="creditBlock" value="false" />
+                    <label class="form-check-label" for="cb">@T("Chặn phát hành hoá đơn khi khách vượt hạn mức (bỏ chọn: chỉ cảnh báo)")</label></div>
+                <div class="form-check"><input class="form-check-input" type="checkbox" name="creditQuotes" value="true" checked="@credit.CheckQuotes" id="cq" /><input type="hidden" name="creditQuotes" value="false" />
+                    <label class="form-check-label" for="cq">@T("Xét cả khi khách chấp nhận báo giá")</label></div>
+                <div class="form-text">@T("Hạn mức công nợ và số ngày quá hạn tối đa đặt ở hồ sơ từng khách hàng.")</div>
+            }
+        </div></div></div>
+    }
+</div>
+@if (admin) { <div class="mt-3"><button class="btn btn-primary">@T("Lưu")</button></div> }
+else { <div class="mt-3 text-muted small">@T("Chỉ quản trị thay đổi được cấu hình duyệt.")</div> }
+</fieldset>
+</form>

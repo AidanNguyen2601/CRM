@@ -1,0 +1,33 @@
+@model List<CRM.Web.Controllers.ApprovalsController.CreditRow>
+@{
+    ViewData["Title"] = T("Hạn mức tín dụng");
+    var risky = (bool)ViewBag.Risky;
+}
+<div class="toolbar">
+    <a asp-action="Index" class="small">← @T("Duyệt")</a>
+    <div class="btn-group btn-group-sm ms-3">
+        <a class="btn btn-outline-secondary @(!risky ? "active" : "")" asp-action="Credit">@T("Tất cả khách có công nợ / hạn mức")</a>
+        <a class="btn btn-outline-secondary @(risky ? "active" : "")" asp-action="Credit" asp-route-risky="true">@T("Vượt / gần chạm hạn mức")</a>
+    </div>
+    <span class="ms-auto small text-muted">@T("Đặt hạn mức ở hồ sơ khách hàng (Sửa → Hạn mức công nợ).")</span>
+</div>
+<div class="card"><div class="card-body p-0 table-responsive">
+<table class="table table-hover mb-0 align-middle">
+    <thead><tr><th>@T("Khách hàng")</th><th class="money">@T("Công nợ")</th><th class="money">@T("Hạn mức")</th><th style="width:160px">@T("Đã dùng")</th><th class="text-end">@T("Quá hạn lâu nhất")</th><th>@T("Trạng thái")</th></tr></thead>
+    <tbody>
+    @foreach (var r in Model)
+    {
+        var pc = (double)Math.Min(r.UsedPercent ?? 0, 100);
+        <tr>
+            <td><a asp-controller="Customers" asp-action="Details" asp-route-id="@r.Id">@r.Name</a><div class="small text-muted">@r.Code</div></td>
+            <td class="money">@r.Exposure.ToMoney()</td>
+            <td class="money">@(r.Limit?.ToMoney() ?? "—")</td>
+            <td>@if (r.UsedPercent.HasValue) { <div class="kpi-bar"><div style="width:@pc.ToString("0", System.Globalization.CultureInfo.InvariantCulture)%; background:@(r.UsedPercent >= 100 ? "#dc3545" : r.UsedPercent >= 80 ? "#fd7e14" : "#198754")"></div></div><div class="small text-muted">@r.UsedPercent.Value.ToString("0")%</div> }</td>
+            <td class="text-end @(r.Days.HasValue && r.MaxDays > r.Days ? "text-danger fw-semibold" : "")">@(r.MaxDays > 0 ? T("{0} ngày", r.MaxDays) : "—")@(r.Days.HasValue ? " / " + T("tối đa {0}", r.Days) : "")</td>
+            <td>@if (r.Over) { <span class="badge bg-danger">@T("Vượt hạn mức")</span> } else if (r.UsedPercent >= 80) { <span class="badge bg-warning text-dark">@T("Gần chạm")</span> } else if (r.Limit.HasValue || r.Days.HasValue) { <span class="badge bg-success">@T("Trong hạn mức")</span> } else { <span class="badge text-bg-light border">@T("Chưa đặt hạn mức")</span> }</td>
+        </tr>
+    }
+    @if (!Model.Any()) { <tr><td colspan="6" class="text-center text-muted p-4">@T("Không có khách hàng phù hợp.")</td></tr> }
+    </tbody>
+</table>
+</div></div>

@@ -127,6 +127,7 @@ public class PaymentsController : CrmControllerBase
         await Db.SaveChangesAsync();
         if (inv != null) await RefreshInvoiceAsync(inv.Id);
         var earned = await _loyalty.EarnForPaymentAsync(p);
+        await HttpContext.RequestServices.GetRequiredService<ReferralService>().OnPaymentAsync(p);
         try { await _plans.AfterPaymentAsync(p); }   // lịch thanh toán hợp đồng: gửi phiếu thu cho khách nếu bật (lỗi email không làm hỏng việc ghi phiếu thu)
         catch (Exception ex) { HttpContext.RequestServices.GetRequiredService<ILogger<PaymentsController>>().LogWarning(ex, "Không gửi được phiếu thu theo lịch thanh toán"); }
 
@@ -147,6 +148,8 @@ public class PaymentsController : CrmControllerBase
         await DeleteAttachmentsAsync(AttachmentTarget.Payment, p.Id);
         await _loyalty.ReverseForPaymentAsync(p.Id);
         if (invoiceId.HasValue) await RefreshInvoiceAsync(invoiceId.Value);
+        // Giao dịch sao kê đã ghi phiếu này quay lại chờ xử lý (khớp lại sau khi hoá đơn đã cập nhật số đã thu)
+        await HttpContext.RequestServices.GetRequiredService<BankReconService>().ReleasePaymentAsync(p.Id);
         TempData["Success"] = I18n.T("Đã xóa phiếu thu {0}.", p.Number);
         return RedirectToAction(nameof(Index));
     }
@@ -159,14 +162,7 @@ public class PaymentsController : CrmControllerBase
         await Db.SaveChangesAsync();
     }
 
-    private async Task<string> NextNumberAsync()
-    {
-        var prefix = $"PT-{DateTime.Today:yyyy}-";
-        var n = await Db.Payments.IgnoreQueryFilters().CountAsync(x => x.Number.StartsWith(prefix)) + 1;
-        string no;
-        do no = $"{prefix}{n++:0000}"; while (await Db.Payments.IgnoreQueryFilters().AnyAsync(x => x.Number == no));
-        return no;
-    }
+    private Task<string> NextNumberAsync() => PaymentNumbers.NextAsync(Db);
 
     private async Task LoadLookups(Payment p)
     {

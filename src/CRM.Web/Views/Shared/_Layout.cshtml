@@ -70,6 +70,7 @@
                             @if (User.SeesAll() && Perms.CanController(User, "WebForms")) { <a class="@Active("WebForms")" asp-controller="WebForms" asp-action="Index">@Icon("globe")<span>@T("Form thu lead website")</span></a> }
                             @if (User.SeesAll() && Perms.CanController(User, "Journeys")) { <a class="@Active("Journeys")" asp-controller="Journeys" asp-action="Index">@Icon("send")<span>@T("Hành trình tự động")</span></a> }
                             @if (User.SeesAll() && Perms.CanController(User, "Promotions")) { <a class="@Active("Promotions")" asp-controller="Promotions" asp-action="Index">@Icon("star")<span>@T("Khuyến mãi & voucher")</span></a> }
+                            @if (Perms.CanController(User, "Referrals")) { <a class="@Active("Referrals")" asp-controller="Referrals" asp-action="Index">@Icon("users")<span>@T("Chương trình giới thiệu")</span></a> }
                         </div></div>
                     </div>
                     <div class="nav-block hnav-item" data-nav="ops-finance">
@@ -80,6 +81,8 @@
                             @if (Perms.CanController(User, "PaymentPlans")) { <a class="@Active("PaymentPlans")" asp-controller="PaymentPlans" asp-action="Index">@Icon("receivable")<span>@T("Lịch thu tiền theo hợp đồng")</span></a> }
                             @if (Perms.CanController(User, "Invoices")) { <a class="@Active("Invoices")" asp-controller="Invoices" asp-action="Index">@Icon("invoice")<span>@L("Hoá đơn", "Invoices")</span></a> }
                             @if (Perms.CanController(User, "Payments")) { <a class="@Active("Payments")" asp-controller="Payments" asp-action="Index">@Icon("wallet")<span>@T("Thanh toán")</span></a> }
+                            @if (User.SeesAll() && Perms.CanController(User, "BankRecon")) { <a class="@Active("BankRecon")" asp-controller="BankRecon" asp-action="Index">@Icon("receivable")<span>@T("Đối soát ngân hàng")</span></a> }
+                            @if (Perms.CanController(User, "Approvals")) { <a class="@Active("Approvals")" asp-controller="Approvals" asp-action="Index">@Icon("key")<span>@T("Duyệt")</span></a> }
                         </div></div>
                     </div>
                     <div class="nav-block hnav-item" data-nav="ops-support">
@@ -87,6 +90,7 @@
                         <div class="nav-items"><div class="nav-inner">
                             @if (Perms.CanController(User, "Inbox")) { <a class="@Active("Inbox")" asp-controller="Inbox" asp-action="Index">@Icon("email")<span>@T("Hộp thư")</span></a> }
                             @if (Perms.CanController(User, "Tickets")) { <a class="@(ctrl == "Tickets" && act != "Workload" ? "active" : "")" asp-controller="Tickets" asp-action="Index">@Icon("support")<span>@T("Phiếu hỗ trợ")</span></a> }
+                            @if (Perms.CanController(User, "Assets")) { <a class="@Active("Assets")" asp-controller="Assets" asp-action="Index">@Icon("product")<span>@T("Thiết bị & bảo hành")</span></a> }
                             @if (User.IsSupportDesk())
                             {
                                 @if (Perms.CanController(User, "Tickets")) { <a class="@Active("Tickets", "Workload")" asp-controller="Tickets" asp-action="Workload">@Icon("users")<span>@T("Phân công việc")</span></a> }

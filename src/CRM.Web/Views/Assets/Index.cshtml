@@ -1,0 +1,38 @@
+@model PagedList<CustomerAsset>
+@{
+    ViewData["Title"] = T("Thiết bị & bảo hành");
+    var counts = (Dictionary<string, int>)ViewBag.Counts;
+    var filter = (string?)ViewBag.Filter;
+    var today = DateTime.Today;
+}
+<div class="toolbar">
+    <div class="btn-group btn-group-sm">
+        @foreach (var (k, label) in new[] { ("", T("Đang theo dõi")), ("due", T("Bảo trì trong 30 ngày")), ("expiring", T("Hết bảo hành trong 60 ngày")), ("warranty", T("Còn bảo hành")), ("expired", T("Hết bảo hành")), ("retired", T("Ngừng theo dõi")) })
+        {
+            var n = k switch { "" => counts["all"], "due" => counts["due"], "expiring" => counts["expiring"], "warranty" => counts["warranty"], _ => (int?)null };
+            <a class="btn btn-outline-secondary @((filter ?? "") == k ? "active" : "")" asp-action="Index" asp-route-filter="@(k == "" ? null : k)">@label@(n.HasValue ? $" ({n})" : "")</a>
+        }
+    </div>
+    <form method="get" class="d-flex gap-2 ms-auto"><input type="hidden" name="filter" value="@filter" /><input name="q" value="@ViewBag.Q" class="form-control form-control-sm" placeholder="@T("Tên, serial, khách hàng...")" /><button class="btn btn-sm btn-outline-primary">@T("Tìm")</button></form>
+    <a class="btn btn-sm btn-primary" asp-action="Create">@T("+ Thiết bị")</a>
+</div>
+<div class="card"><div class="card-body p-0 table-responsive">
+<table class="table table-hover mb-0 align-middle">
+    <thead><tr><th>@T("Thiết bị")</th><th>@T("Khách hàng")</th><th>@T("Bàn giao")</th><th>@T("Bảo hành")</th><th>@T("Bảo trì kế tiếp")</th></tr></thead>
+    <tbody>
+    @foreach (var a in Model.Items)
+    {
+        <tr class="@(a.IsRetired ? "text-muted" : "")">
+            <td><a asp-action="Details" asp-route-id="@a.Id" class="fw-semibold">@a.Name</a>@if (a.Quantity != 1) { <span class="small text-muted"> × @a.Quantity.ToString("0.##")</span> }
+                @if (!string.IsNullOrEmpty(a.SerialNumber)) { <div class="small text-muted font-monospace">@a.SerialNumber</div> }</td>
+            <td><a asp-controller="Customers" asp-action="Details" asp-route-id="@a.CustomerId">@a.Customer?.Name</a></td>
+            <td class="small">@a.InstalledAt.ToDate()</td>
+            <td class="small">@if (a.WarrantyEnd.HasValue) { <span class="@(a.WarrantyEnd < today ? "text-muted" : a.WarrantyEnd <= today.AddDays(60) ? "text-warning fw-semibold" : "text-success")">@(a.WarrantyEnd < today ? T("hết hạn {0}", a.WarrantyEnd.Value.ToDate()) : T("đến {0}", a.WarrantyEnd.Value.ToDate()))</span> } else { <span>—</span> }</td>
+            <td class="small">@if (a.NextMaintenanceDate.HasValue) { <span class="@(a.NextMaintenanceDate < today ? "text-danger fw-semibold" : a.NextMaintenanceDate <= today.AddDays(30) ? "text-warning fw-semibold" : "")">@a.NextMaintenanceDate.Value.ToDate()</span> <span class="text-muted">· @T("mỗi {0} tháng", a.MaintenanceMonths ?? 0)</span> } else { <span>—</span> }</td>
+        </tr>
+    }
+    @if (!Model.Items.Any()) { <tr><td colspan="5" class="text-center text-muted p-4">@T("Chưa có thiết bị. Đặt \"Bảo hành (tháng)\" / \"Bảo trì mỗi (tháng)\" cho hàng hoá – phát hành hoá đơn sẽ tự tạo thiết bị cho khách.")</td></tr> }
+    </tbody>
+</table>
+</div></div>
+<partial name="_Pager" model="Model" />

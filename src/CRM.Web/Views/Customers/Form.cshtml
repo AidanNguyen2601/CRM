@@ -34,6 +34,12 @@
         <div class="col-md-5"><label asp-for="Address" class="form-label"></label><input asp-for="Address" class="form-control" /></div>
         <div class="col-md-3"><label asp-for="City" class="form-label"></label><select asp-for="City" class="form-select" asp-items="Catalogs.Options(CatalogGroup.City, Model.City)"><option value="">--</option></select></div>
         <div class="col-md-3 biz-only"><label asp-for="EmployeeCount" class="form-label"></label><input asp-for="EmployeeCount" class="form-control" /></div>
+        <div class="col-md-3"><label asp-for="ReferrerCode" class="form-label"></label><input asp-for="ReferrerCode" class="form-control text-uppercase" maxlength="30" placeholder="@T("Mã khách hàng đã giới thiệu")" /><span asp-validation-for="ReferrerCode" class="text-danger small"></span></div>
+        @if (User.SeesAll())
+        {
+            <div class="col-md-3"><label asp-for="CreditLimit" class="form-label"></label><input asp-for="CreditLimit" type="number" min="0" step="1000000" class="form-control" placeholder="@T("Không giới hạn")" /><div class="form-text">@T("Tổng công nợ tối đa (đồng)")</div></div>
+            <div class="col-md-3"><label asp-for="CreditDays" class="form-label"></label><input asp-for="CreditDays" type="number" min="0" class="form-control" placeholder="@T("Không xét")" /><div class="form-text">@T("Có hoá đơn quá hạn lâu hơn thì không bán thêm")</div></div>
+        }
         @if (User.SeesAll()) { <div class="col-md-3"><label asp-for="PriceListId" class="form-label"></label><select asp-for="PriceListId" class="form-select" asp-items="ViewBag.PriceLists"><option value="">@T("-- Giá bán chuẩn --")</option></select></div> }
         @if (User.SeesAll() && ((SelectList)ViewBag.SlaPolicies).Any()) { <div class="col-md-3"><label asp-for="SlaPolicyId" class="form-label"></label><select asp-for="SlaPolicyId" class="form-select" asp-items="ViewBag.SlaPolicies"><option value="">@T("-- Theo chính sách mặc định --")</option></select></div> }
         @if (User.SeesAll()) { <div class="col-md-4"><label asp-for="OwnerId" class="form-label"></label><select asp-for="OwnerId" class="form-select" asp-items="ViewBag.Owners"></select></div> }
