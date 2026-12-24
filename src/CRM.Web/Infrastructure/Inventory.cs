@@ -22,7 +22,7 @@ public class InventoryService
     private readonly CrmDbContext _db;
     public InventoryService(CrmDbContext db) => _db = db;
 
-    public static string Prefix(StockDocKind k) => k switch { StockDocKind.Receipt => "NK", StockDocKind.Issue => "XK", StockDocKind.Adjustment => "KK", StockDocKind.Return => "TH", _ => "CK" };
+    public static string Prefix(StockDocKind k) => k switch { StockDocKind.Receipt => "NK", StockDocKind.Issue => "XK", StockDocKind.Adjustment => "KK", StockDocKind.Return => "TH", StockDocKind.SupplierReturn => "TN", _ => "CK" };
 
     public async Task<string> NextDocNumberAsync(StockDocKind kind)
     {
@@ -102,7 +102,7 @@ public class InventoryService
 
         var on = await OnHandAsync(ids, doc.WarehouseId);
         decimal Here(int p) => on.GetValueOrDefault((p, doc.WarehouseId));
-        if (doc.Kind is StockDocKind.Issue or StockDocKind.Transfer)
+        if (doc.Kind is StockDocKind.Issue or StockDocKind.Transfer or StockDocKind.SupplierReturn)
         {
             var short_ = doc.Lines.GroupBy(l => l.ProductId).Where(g => g.Sum(l => l.Quantity) > Here(g.Key))
                 .Select(g => I18n.T("{0} (tồn {1}, cần {2})", products[g.Key].Name, Here(g.Key).ToQty(), g.Sum(l => l.Quantity).ToQty())).ToList();
@@ -139,6 +139,7 @@ public class InventoryService
                 StockDocKind.Issue => (StockMoveKind.Issue, -1),
                 StockDocKind.Transfer => (StockMoveKind.TransferOut, -1),
                 StockDocKind.Return => (StockMoveKind.Return, 1),
+                StockDocKind.SupplierReturn => (StockMoveKind.SupplierReturn, -1),
                 _ => (StockMoveKind.Adjustment, 1)
             };
             Move(doc.WarehouseId, l.ProductId, sign * l.Quantity, kind, doc.DocDate, doc.Number, userId, docId: doc.Id);

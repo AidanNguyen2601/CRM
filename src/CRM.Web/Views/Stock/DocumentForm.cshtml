@@ -8,9 +8,15 @@
     var lines = Model.Lines.Count > 0 ? Model.Lines : new List<StockLineInput> { new() };
     var isAdj = Model.Kind == StockDocKind.Adjustment;
     var names = products.ToDictionary(p => p.Id, p => p.Code + " – " + p.Name);
+    var isSR = Model.Kind == StockDocKind.SupplierReturn;
+    var hasCost = Model.Kind == StockDocKind.Receipt || isSR;
+    var suppliers = ViewBag.Suppliers as List<KeyValuePair<int, string>> ?? new();
+    var poInfo = ViewBag.PoInfo as string;
+    var poRoom = ViewBag.PoRoom as Dictionary<int, decimal>;
 }
 <form asp-action="Create" method="post">
     <input type="hidden" asp-for="Kind" />
+    <input type="hidden" asp-for="PurchaseOrderId" />
     <div asp-validation-summary="ModelOnly" class="text-danger"></div>
     <div class="card mb-3"><div class="card-body row g-3">
         <div class="col-md-3"><label class="form-label">@(Model.Kind == StockDocKind.Transfer ? T("Kho chuyển") : T("Kho"))</label>
@@ -21,12 +27,20 @@
         }
         <div class="col-md-2"><label class="form-label">@T("Ngày chứng từ")</label><input type="date" name="DocDate" value="@Model.DocDate.ToString("yyyy-MM-dd")" class="form-control" /></div>
         @if (Model.Kind is StockDocKind.Receipt or StockDocKind.Issue) { <div class="col-md-4"><label class="form-label">@(Model.Kind == StockDocKind.Receipt ? T("Nhà cung cấp") : T("Người nhận / lý do xuất"))</label><input name="Partner" value="@Model.Partner" maxlength="200" class="form-control" /></div> }
+        @if (isSR)
+        {
+            <div class="col-md-4"><label class="form-label">@T("Nhà cung cấp")</label>
+                @if (Model.PurchaseOrderId.HasValue) { <input type="hidden" name="SupplierId" value="@Model.SupplierId" /><div class="form-control bg-light">@suppliers.FirstOrDefault(s => s.Key == Model.SupplierId).Value</div> }
+                else { <select name="SupplierId" class="form-select"><option value="">@T("-- Chọn nhà cung cấp --")</option>@foreach (var (id, name) in suppliers) { <option value="@id" selected="@(Model.SupplierId == id)">@name</option> }</select> }</div>
+            @if (Model.PurchaseOrderId.HasValue) { <div class="col-md-3 d-flex align-items-end small text-muted">@poInfo</div> }
+            else { <div class="col-md-2"><label class="form-label">@T("Thuế GTGT (%)")</label><select name="VatPercent" class="form-select">@foreach (var v in new[] { 0m, 5m, 8m, 10m }) { <option value="@v" selected="@(Model.VatPercent == v)">@v%</option> }</select></div> }
+        }
         <div class="col-12"><label class="form-label">@T("Ghi chú")</label><input name="Notes" value="@Model.Notes" maxlength="500" class="form-control" /></div>
     </div></div>
     <div class="card mb-3">
         <div class="card-header d-flex align-items-center">@T("Hàng hoá") @if (!isAdj) { <button type="button" class="btn btn-sm btn-outline-primary ms-auto" data-add-row="#slines">@T("+ Thêm dòng")</button> }</div>
         <div class="card-body p-0 table-responsive"><table class="table mb-0">
-            <thead><tr><th>@T("Hàng hoá")</th>@if (isAdj) { <th class="money">@T("Sổ sách")</th><th style="width:160px">@T("Thực tế")</th> } else { <th style="width:140px">@T("Số lượng")</th> }@if (Model.Kind == StockDocKind.Receipt) { <th style="width:170px">@T("Đơn giá nhập")</th> }@if (!isAdj) { <th style="width:36px"></th> }</tr></thead>
+            <thead><tr><th>@T("Hàng hoá")</th>@if (isAdj) { <th class="money">@T("Sổ sách")</th><th style="width:160px">@T("Thực tế")</th> } else { <th style="width:140px">@T("Số lượng")</th> }@if (hasCost) { <th style="width:170px">@(isSR ? T("Đơn giá trả") : T("Đơn giá nhập"))</th> }@if (poRoom != null) { <th class="money">@T("Còn được trả")</th> }@if (!isAdj) { <th style="width:36px"></th> }</tr></thead>
             <tbody id="slines" data-rows="Lines">
             @foreach (var l in lines)
             {
@@ -40,8 +54,8 @@
                     else
                     {
                         <td><select data-f="ProductId" class="form-select form-select-sm"><option value="0">@T("-- Chọn hàng --")</option>@foreach (var p in products) { <option value="@p.Id" selected="@(l.ProductId == p.Id)">@p.Code – @p.Name (@p.Unit)</option> }</select></td>
-                        <td><input data-f="Quantity" type="number" step="0.01" min="0" data-default="1" class="form-control form-control-sm" value="@(l.Quantity == 0 ? "1" : l.Quantity.ToString(inv))" /></td>
-                        @if (Model.Kind == StockDocKind.Receipt) { <td><input data-f="UnitCost" type="number" step="1" min="0" class="form-control form-control-sm" value="@l.UnitCost?.ToString(inv)" placeholder="@T("Để trống: giữ giá vốn")" /></td> }
+                        <td><input data-f="Quantity" type="number" step="0.01" min="0" data-default="1" class="form-control form-control-sm" value="@(l.Quantity == 0 && poRoom == null ? "1" : l.Quantity.ToString(inv))" /></td>
+                        @if (hasCost) { <td><input data-f="UnitCost" type="number" step="1" min="0" class="form-control form-control-sm" value="@l.UnitCost?.ToString(inv)" placeholder="@(isSR ? T("Để trống: theo giá vốn") : T("Để trống: giữ giá vốn"))" /></td> }@if (poRoom != null) { <td class="money">@poRoom.GetValueOrDefault(l.ProductId).ToQty()</td> }
                         <td><button type="button" class="btn btn-sm btn-link text-danger remove" title="@T("Xóa")">✕</button></td>
                     }
                 </tr>
@@ -50,6 +64,7 @@
         </table></div>
     </div>
     @if (Model.Kind == StockDocKind.Receipt) { <div class="small text-muted mb-2">@T("Có đơn giá nhập thì giá vốn sản phẩm được tính lại theo bình quân gia quyền trên tồn toàn công ty.")</div> }
+    @if (isSR) { <div class="small text-muted mb-2">@T("Xuất kho hàng trả nhà cung cấp và giảm công nợ phải trả theo giá trị hàng trả (gồm VAT). Theo đơn mua: giá mặc định = giá mua, không trả vượt số đã nhận.")</div> }
     @if (isAdj) { <div class="small text-muted mb-2">@T("Nhập số đếm thực tế; hệ thống ghi chênh lệch so với sổ sách (chỉ các dòng có chênh lệch).")</div> }
     <button class="btn btn-primary">@T("Ghi sổ")</button> <a asp-action="Index" class="btn btn-light">@T("Hủy")</a>
 </form>

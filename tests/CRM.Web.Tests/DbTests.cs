@@ -607,3 +607,84 @@ public class PurchasingTests
         Assert.Equal(1, (await t.Get<InventoryService>().OnHandAsync(new[] { Goods }))[(Goods, W2)]);
     }
 }
+
+public class SupplierReturnAndMarginTests
+{
+    private const int W = 1, Goods = 10, Sup = 5;
+
+    private static async Task<(TestDb, PurchaseOrder)> SetupAsync()
+    {
+        var t = new TestDb();
+        t.Db.Warehouses.Add(new Warehouse { Id = W, Code = "K1", Name = "Kho 1" });
+        t.Db.Products.Add(new Product { Id = Goods, Code = "MAY", Name = "Máy lọc", Type = ProductType.Goods, CostPrice = 0, Category = "Máy", IsActive = true });
+        t.Db.Suppliers.Add(new Supplier { Id = Sup, Code = "NCC1", Name = "Nhà cung cấp 1", PaymentTermDays = 30 });
+        var po = new PurchaseOrder { Number = "MH-1", SupplierId = Sup, WarehouseId = W, VatPercent = 10, Status = PurchaseStatus.Ordered };
+        po.Lines.Add(new PurchaseOrderLine { ProductId = Goods, Description = "Máy lọc", Quantity = 10, UnitPrice = 1_000_000, SortOrder = 1 });
+        po.Recalculate();
+        t.Db.PurchaseOrders.Add(po);
+        await t.Db.SaveChangesAsync();
+        var line = po.Lines.Single().Id;
+        Assert.Null((await t.Get<PurchaseService>().ReceiveAsync(po, W, DateTime.Today, new Dictionary<int, decimal> { [line] = 10 }, null, null, TestDb.Manager)).Error);
+        return (t, po);
+    }
+
+    [Fact]
+    public async Task Return_to_supplier_reduces_stock_and_payables()
+    {
+        var (t, po) = await SetupAsync();
+        using var _ = t;
+        var svc = t.Get<PurchaseService>();
+        Assert.Equal(11_000_000, (await svc.PayablesAsync()).Single().Balance);
+        Assert.NotNull((await svc.SupplierReturnAsync(Sup, po.Id, W, DateTime.Today, 0, new[] { new SupplierReturnLine(Goods, 11, null) }, null, TestDb.Manager)).Error);
+        var (doc, err) = await svc.SupplierReturnAsync(Sup, po.Id, W, DateTime.Today, 0, new[] { new SupplierReturnLine(Goods, 3, null) }, "Lỗi", TestDb.Manager);
+        Assert.Null(err);
+        Assert.StartsWith("TN-", doc!.Number);
+        Assert.Equal(3_300_000, doc.ReturnValue); // 3 × 1 triệu × VAT 10% của đơn
+        Assert.Equal(7, (await t.Get<InventoryService>().OnHandAsync(new[] { Goods }))[(Goods, W)]);
+        var pay = (await svc.PayablesAsync()).Single();
+        Assert.Equal((11_000_000m, 3_300_000m, 7_700_000m), (pay.Received, pay.Returned, pay.Balance));
+        Assert.NotNull((await svc.SupplierReturnAsync(Sup, po.Id, W, DateTime.Today, 0, new[] { new SupplierReturnLine(Goods, 8, null) }, null, TestDb.Manager)).Error); // còn 7 chưa trả
+
+        // Trả tiền rồi nhà cung cấp hoàn lại một phần (phiếu chi âm)
+        Assert.Null((await svc.PayAsync(Sup, po.Id, 11_000_000, DateTime.Today, null, null, null, TestDb.Manager)).Error);
+        Assert.Equal(-3_300_000, (await svc.PayablesAsync()).Single().Balance);
+        Assert.Null((await svc.SupplierRefundAsync(Sup, 3_300_000, DateTime.Today, "CK", null, null, TestDb.Manager)).Error);
+        Assert.Equal(0, (await svc.PayablesAsync()).Single().Balance);
+
+        // Hủy phiếu trả → hàng về lại kho, công nợ tăng lại
+        Assert.Null(await t.Get<InventoryService>().CancelAsync(doc, TestDb.Manager));
+        Assert.Equal(3_300_000, (await svc.PayablesAsync()).Single().Balance);
+    }
+
+    [Fact]
+    public async Task Gross_margin_uses_cost_fixed_on_invoice_and_stock_movement_balances()
+    {
+        var (t, _) = await SetupAsync();
+        using var __ = t;
+        Assert.Equal(1_000_000, (await t.Db.Products.FindAsync(Goods))!.CostPrice);
+        var inv = new Invoice { Id = 70, Symbol = "1C", Number = "70", CustomerId = TestDb.CustomerId, OwnerId = TestDb.Sales1, Status = InvoiceStatus.Issued, VatPercent = 10, BranchId = 1, InvoiceDate = DateTime.Today, VoucherDiscount = 500_000 };
+        inv.Lines.Add(new InvoiceLine { ProductId = Goods, Description = "Máy lọc", Quantity = 2, UnitPrice = 2_500_000, UnitCost = 1_200_000 });
+        inv.Lines.Add(new InvoiceLine { Description = "Lắp đặt", Quantity = 1, UnitPrice = 500_000 });
+        inv.Recalculate();
+        t.Db.Invoices.Add(inv);
+        await t.Db.SaveChangesAsync();
+        var ctx = new CRM.Web.Infrastructure.Reports.ReportContext { Db = t.Db, User = TestDb.User(TestDb.Admin, AppRoles.Admin), Filter = new() { From = DateTime.Today.AddDays(-1), To = DateTime.Today } };
+
+        var byProduct = await CRM.Web.Infrastructure.Reports.StandardReports.Find("gross-margin-product")!.Run(ctx);
+        // Voucher 500 nghìn trên tiền hàng 5,5 triệu phân bổ theo tỷ lệ: máy 5 triệu → 4.545.455; giá vốn 2 × 1,2 triệu (giá chốt, không phải 1 triệu hiện tại)
+        var may = byProduct.Rows.Single(r => (string?)r[0] == "MAY");
+        Assert.Equal(4_545_455m, may[4]);
+        Assert.Equal(2_400_000m, may[5]);
+        Assert.Equal(2_145_455m, may[6]);
+        var service = byProduct.Rows.Single(r => (string?)r[1] == "Lắp đặt");
+        Assert.Equal(0m, service[5]);
+
+        var byCategory = await CRM.Web.Infrastructure.Reports.StandardReports.Find("gross-margin-category")!.Run(ctx);
+        Assert.Equal(2, byCategory.Rows.Count);
+
+        var movement = await CRM.Web.Infrastructure.Reports.StandardReports.Find("stock-movement")!.Run(ctx);
+        var row = movement.Rows.Single();
+        Assert.Equal(10m, row[4]);   // nhập mua
+        Assert.Equal(10m, row[10]);  // tồn cuối kỳ
+    }
+}

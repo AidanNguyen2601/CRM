@@ -5,11 +5,13 @@
     var payments = (List<SupplierPayment>)ViewBag.Payments;
     var pay = ViewBag.Payable as PayableRow;
     var manager = User.SeesAll();
+    var returns = (List<StockDocument>)ViewBag.Returns;
     var payable = orders.Where(o => o.Status is not (PurchaseStatus.Draft or PurchaseStatus.Pending or PurchaseStatus.Cancelled)).ToList();
 }
 <div class="toolbar">
     <a asp-action="Index" class="small">← @T("Nhà cung cấp")</a>
     <a class="btn btn-primary ms-auto" asp-controller="Purchases" asp-action="Create" asp-route-supplierId="@Model.Id">@T("+ Đơn mua")</a>
+    <a class="btn btn-outline-secondary" asp-controller="Stock" asp-action="Create" asp-route-kind="SupplierReturn" asp-route-supplierId="@Model.Id">@T("Trả hàng")</a>
     <a class="btn btn-outline-primary" asp-action="Edit" asp-route-id="@Model.Id">@T("Sửa")</a>
     <form asp-action="Delete" asp-route-id="@Model.Id" method="post" data-confirm="@T("Xoá nhà cung cấp {0}?", Model.Name)"><button class="btn btn-outline-danger">@T("Xoá")</button></form>
 </div>
@@ -31,7 +33,7 @@
         <div class="card mt-3"><div class="card-body">
             <div class="small text-muted">@T("Còn phải trả")</div>
             <div class="fs-4 fw-bold">@((pay?.Balance ?? 0).ToMoney()) đ</div>
-            <div class="small text-muted">@T("Hàng đã nhận {0} · đã trả {1}", (pay?.Received ?? 0).ToMoney(), (pay?.Paid ?? 0).ToMoney())</div>
+            <div class="small text-muted">@T("Hàng đã nhận {0} · trả lại {1} · đã trả {2}", (pay?.Received ?? 0).ToMoney(), (pay?.Returned ?? 0).ToMoney(), (pay?.Paid ?? 0).ToMoney())</div>
             @if (pay?.Overdue > 0) { <div class="small text-danger fw-semibold">@T("Quá hạn {0} đ", pay.Overdue.ToMoney())</div> }
             @if (manager)
             {
@@ -49,6 +51,16 @@
                     <button class="btn btn-sm btn-success w-100">@T("Ghi phiếu chi")</button>
                 </form>
                 <partial name="_CatalogDatalist" model='("payMethods", CatalogGroup.PaymentMethod)' />
+                <details class="mt-2 small"><summary class="text-primary">@T("Ghi nhà cung cấp hoàn tiền")</summary>
+                    <form asp-action="Refund" asp-route-id="@Model.Id" method="post" class="mt-2">
+                        <div class="row g-1 mb-1">
+                            <div class="col-6"><input name="amount" type="number" min="1" step="1000" class="form-control form-control-sm" placeholder="@T("Số tiền nhận lại")" required /></div>
+                            <div class="col-6"><input type="date" name="paymentDate" value="@DateTime.Today.ToString("yyyy-MM-dd")" class="form-control form-control-sm" /></div>
+                            <div class="col-12"><input name="reference" maxlength="100" class="form-control form-control-sm" placeholder="@T("Số chứng từ")" /></div>
+                        </div>
+                        <button class="btn btn-sm btn-outline-success w-100">@T("Ghi nhận tiền nhà cung cấp hoàn")</button>
+                    </form>
+                </details>
             }
         </div></div>
     </div>
@@ -66,6 +78,21 @@
                 </tbody>
             </table></div>
         </div>
+        @if (returns.Any())
+        {
+            <div class="card mb-3"><div class="card-header">@T("Hàng trả nhà cung cấp")</div>
+                <div class="card-body p-0 table-responsive"><table class="table table-sm mb-0">
+                    <thead><tr><th>@T("Số phiếu")</th><th>@T("Ngày")</th><th class="money">@T("Số lượng")</th><th class="money">@T("Giá trị (gồm VAT)")</th><th>@T("Ghi chú")</th></tr></thead>
+                    <tbody>
+                    @foreach (var d in returns)
+                    {
+                        <tr class="@(d.IsCancelled ? "text-muted text-decoration-line-through" : "")"><td><a asp-controller="Stock" asp-action="Document" asp-route-id="@d.Id">@d.Number</a></td><td class="small">@d.DocDate.ToDate()</td>
+                            <td class="money">@d.Lines.Sum(l => l.Quantity).ToQty()</td><td class="money">@d.ReturnValue?.ToMoney()</td><td class="small">@d.Notes</td></tr>
+                    }
+                    </tbody>
+                </table></div>
+            </div>
+        }
         <div class="card"><div class="card-header">@T("Phiếu chi trả nhà cung cấp")</div>
             <div class="card-body p-0 table-responsive"><table class="table table-sm mb-0">
                 <thead><tr><th>@T("Số phiếu")</th><th>@T("Ngày chi")</th><th>@T("Đơn mua")</th><th>@T("Phương thức")</th><th>@T("Số UNC")</th><th class="money">@T("Số tiền")</th>@if (manager) { <th></th> }</tr></thead>

@@ -264,6 +264,8 @@ public class InvoiceLine : SalesLineBase
     public Invoice? Invoice { get; set; }
     /// <summary>Dòng đơn hàng được lập hoá đơn (tham chiếu, không khoá ngoại)</summary>
     public int? SalesOrderLineId { get; set; }
+    /// <summary>Giá vốn đơn vị chốt lúc phát hành hoá đơn (lãi gộp không đổi khi giá vốn bình quân thay đổi sau này)</summary>
+    [Column(TypeName = "decimal(18,0)")] public decimal? UnitCost { get; set; }
 }
 
 /// <summary>Phiếu thu – ghi nhận khách hàng thanh toán</summary>

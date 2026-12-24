@@ -6,6 +6,8 @@
     var req = ViewBag.Request as ApprovalRequest;
     var warehouses = (List<KeyValuePair<int, string>>)ViewBag.Warehouses;
     var paid = payments.Sum(p => p.Amount);
+    var returnedValue = receipts.Where(d => d.Kind == StockDocKind.SupplierReturn && !d.IsCancelled).Sum(d => d.ReturnValue ?? 0);
+    var due = Model.ReceivedValue - returnedValue - paid;
     var inv = System.Globalization.CultureInfo.InvariantCulture;
     string Badge(PurchaseStatus s) => s switch { PurchaseStatus.Received => "bg-success", PurchaseStatus.Closed => "text-bg-secondary", PurchaseStatus.PartiallyReceived => "bg-info text-dark", PurchaseStatus.Ordered => "bg-primary", PurchaseStatus.Pending => "bg-warning text-dark", PurchaseStatus.Cancelled => "bg-danger", _ => "text-bg-light border" };
 }
@@ -62,13 +64,13 @@
             </table>
             @if (!string.IsNullOrEmpty(Model.Notes)) { <div class="small">@T("Ghi chú: {0}", Model.Notes)</div> }
         </div></div>
-        <div class="card mt-3 no-print"><div class="card-header">@T("Phiếu nhập kho theo đơn")</div>
+        <div class="card mt-3 no-print"><div class="card-header">@T("Phiếu nhập kho / trả hàng theo đơn")@if (Model.Lines.Any(l => l.ReceivedQty > 0) && Model.Status != PurchaseStatus.Cancelled) { <a class="ms-2 small" asp-controller="Stock" asp-action="Create" asp-route-kind="SupplierReturn" asp-route-purchaseOrderId="@Model.Id">@T("+ Trả hàng nhà cung cấp")</a> }</div>
             <div class="card-body p-0"><table class="table table-sm mb-0">
                 <thead><tr><th>@T("Số phiếu")</th><th>@T("Ngày")</th><th>@T("Kho")</th><th class="money">@T("Số lượng")</th><th>@T("Ghi chú")</th></tr></thead>
                 <tbody>
                 @foreach (var d in receipts)
                 {
-                    <tr class="@(d.IsCancelled ? "text-muted text-decoration-line-through" : "")"><td><a asp-controller="Stock" asp-action="Document" asp-route-id="@d.Id">@d.Number</a></td><td class="small">@d.DocDate.ToDate()</td><td class="small">@d.Warehouse?.Name</td><td class="money">@d.Lines.Sum(l => l.Quantity).ToQty()</td><td class="small">@d.Notes</td></tr>
+                    <tr class="@(d.IsCancelled ? "text-muted text-decoration-line-through" : "")"><td><a asp-controller="Stock" asp-action="Document" asp-route-id="@d.Id">@d.Number</a> <span class="small text-muted">@d.Kind.GetDisplayName()</span></td><td class="small">@d.DocDate.ToDate()</td><td class="small">@d.Warehouse?.Name</td><td class="money">@d.Lines.Sum(l => l.Quantity).ToQty()</td><td class="small">@d.Notes</td></tr>
                 }
                 @if (!receipts.Any()) { <tr><td colspan="5" class="text-center text-muted p-3">@T("Chưa nhận hàng.")</td></tr> }
                 </tbody>
@@ -103,15 +105,16 @@
         {
             <div class="card"><div class="card-header">@T("Thanh toán cho nhà cung cấp")</div><div class="card-body small">
                 <div class="d-flex"><span class="flex-grow-1">@T("Hàng đã nhận (gồm VAT)")</span><b>@Model.ReceivedValue.ToMoney()</b></div>
+                @if (returnedValue > 0) { <div class="d-flex"><span class="flex-grow-1">@T("Hàng trả nhà cung cấp")</span><b>-@returnedValue.ToMoney()</b></div> }
                 <div class="d-flex"><span class="flex-grow-1">@T("Đã trả")</span><b>@paid.ToMoney()</b></div>
-                <div class="d-flex"><span class="flex-grow-1">@T("Còn phải trả")</span><b class="@(Model.ReceivedValue - paid > 0 ? "text-danger" : "")">@((Model.ReceivedValue - paid).ToMoney())</b></div>
+                <div class="d-flex"><span class="flex-grow-1">@T("Còn phải trả")</span><b class="@(due > 0 ? "text-danger" : "")">@due.ToMoney()</b></div>
                 @foreach (var p in payments) { <div class="text-muted">@p.Number · @p.PaymentDate.ToDate() · @p.Amount.ToMoney()@(string.IsNullOrEmpty(p.Reference) ? "" : " · " + p.Reference)</div> }
                 @if (User.SeesAll() && paid < Model.Total)
                 {
                     <form asp-controller="Suppliers" asp-action="Pay" asp-route-id="@Model.SupplierId" method="post" class="mt-2 border-top pt-2">
                         <input type="hidden" name="purchaseOrderId" value="@Model.Id" /><input type="hidden" name="returnUrl" value="@Url.Action("Details", new { id = Model.Id })" />
                         <div class="row g-1 mb-1">
-                            <div class="col-6"><input name="amount" type="number" min="1" step="1" value="@(Math.Max(0, Model.ReceivedValue - paid) > 0 ? (Model.ReceivedValue - paid).ToString("0") : "")" class="form-control form-control-sm" placeholder="@T("Số tiền")" required /></div>
+                            <div class="col-6"><input name="amount" type="number" min="1" step="1" value="@(due > 0 ? due.ToString("0") : "")" class="form-control form-control-sm" placeholder="@T("Số tiền")" required /></div>
                             <div class="col-6"><input type="date" name="paymentDate" value="@DateTime.Today.ToString("yyyy-MM-dd")" class="form-control form-control-sm" /></div>
                             <div class="col-6"><input name="method" list="payMethods" class="form-control form-control-sm" placeholder="@T("Phương thức")" /></div>
                             <div class="col-6"><input name="reference" maxlength="100" class="form-control form-control-sm" placeholder="@T("Số UNC")" /></div>
