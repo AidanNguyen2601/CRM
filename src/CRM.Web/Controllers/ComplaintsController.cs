@@ -237,8 +237,9 @@ public class ComplaintsController : CrmControllerBase
     {
         var r = await Db.Refunds.FirstOrDefaultAsync(x => x.Id == refundId && x.ComplaintId == id);
         if (r == null) return NotFound();
-        var err = await _svc.MarkPaidAsync(r, reference, paidAt);
-        if (err != null) TempData["Error"] = err; else TempData["Success"] = I18n.T("Đã ghi chi hoàn tiền {0}: {1} đ.", r.Number, r.Amount.ToMoney());
+        var (err, points) = await _svc.MarkPaidAsync(r, reference, paidAt, CurrentUserId);
+        if (err != null) TempData["Error"] = err;
+        else TempData["Success"] = I18n.T("Đã ghi chi hoàn tiền {0}: {1} đ.", r.Number, r.Amount.ToMoney()) + (points > 0 ? " " + I18n.T("Thu hồi {0} điểm thưởng tương ứng.", points) : "");
         return RedirectToAction(nameof(Details), new { id });
     }
 

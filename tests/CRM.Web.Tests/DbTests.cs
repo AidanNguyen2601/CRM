@@ -1,0 +1,241 @@
+using CRM.Web.Infrastructure;
+using CRM.Web.Models.Entities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace CRM.Web.Tests;
+
+public class VoucherCheckTests
+{
+    private static async Task<TestDb> SetupAsync(Action<Promotion>? tweak = null)
+    {
+        var t = new TestDb();
+        var p = new Promotion { Id = 1, Name = "P", Kind = DiscountKind.Amount, Value = 1_000_000, StartDate = DateTime.Today.AddDays(-1), PerCustomerLimit = 1, IsActive = true };
+        tweak?.Invoke(p);
+        t.Db.Promotions.Add(p);
+        t.Db.Customers.Add(new Customer { Id = 200, Code = "KH0200", Name = "Khác", BranchId = 1 });
+        t.Db.Vouchers.AddRange(new Voucher { Id = 1, PromotionId = 1, Code = "CHUNG" }, new Voucher { Id = 2, PromotionId = 1, Code = "RIENG", CustomerId = TestDb.CustomerId });
+        await t.Db.SaveChangesAsync();
+        return t;
+    }
+
+    [Fact]
+    public async Task Personal_code_only_for_its_customer()
+    {
+        using var t = await SetupAsync();
+        var svc = t.Get<VoucherService>();
+        Assert.True((await svc.CheckAsync("rieng", TestDb.CustomerId, 5_000_000)).Ok);
+        Assert.False((await svc.CheckAsync("RIENG", 200, 5_000_000)).Ok);
+    }
+
+    [Fact]
+    public async Task Min_order_and_expiry_are_enforced()
+    {
+        using var t = await SetupAsync(p => p.MinOrder = 10_000_000);
+        var svc = t.Get<VoucherService>();
+        Assert.False((await svc.CheckAsync("CHUNG", TestDb.CustomerId, 9_999_999)).Ok);
+        Assert.True((await svc.CheckAsync("CHUNG", TestDb.CustomerId, 10_000_000)).Ok);
+        var v = await t.Db.Vouchers.FindAsync(1);
+        v!.ExpiresAt = DateTime.Today.AddDays(-1);
+        await t.Db.SaveChangesAsync();
+        Assert.False((await svc.CheckAsync("CHUNG", TestDb.CustomerId, 10_000_000)).Ok);
+    }
+
+    [Fact]
+    public async Task Per_customer_limit_ignores_the_document_being_edited()
+    {
+        using var t = await SetupAsync();
+        t.Db.VoucherRedemptions.Add(new VoucherRedemption { VoucherId = 1, CustomerId = TestDb.CustomerId, QuoteId = 50, Amount = 1_000_000, Status = RedemptionStatus.Used });
+        await t.Db.SaveChangesAsync();
+        var svc = t.Get<VoucherService>();
+        Assert.False((await svc.CheckAsync("CHUNG", TestDb.CustomerId, 5_000_000, quoteId: 51)).Ok);
+        Assert.True((await svc.CheckAsync("CHUNG", TestDb.CustomerId, 5_000_000, quoteId: 50)).Ok);
+    }
+}
+
+public class ApprovalFlowTests
+{
+    [Fact]
+    public async Task Two_levels_run_in_order_and_requester_cannot_decide()
+    {
+        using var t = new TestDb();
+        var svc = t.Get<ApprovalService>();
+        var (r, err) = await svc.SubmitAsync(ApprovalKind.CreditOverride, nameof(Invoice), 9, "HĐ 9", 700_000_000, 600_000_000, 1, "lý do", TestDb.Sales1);
+        Assert.Null(err);
+        Assert.Equal(2, r!.Steps.Count);
+
+        Assert.NotNull(await svc.DecideAsync(r.Id, true, null, TestDb.User(TestDb.Sales1, AppRoles.Sales), TestDb.Sales1));
+        Assert.NotNull(await svc.DecideAsync(r.Id, true, null, TestDb.User(TestDb.Sales2, AppRoles.Sales), TestDb.Sales2));
+        Assert.Null(await svc.DecideAsync(r.Id, true, "ok", TestDb.User(TestDb.Manager, AppRoles.Manager), TestDb.Manager));
+        Assert.False(await svc.IsApprovedAsync(ApprovalKind.CreditOverride, nameof(Invoice), 9, 700_000_000));
+        // Cấp 2 là quản trị: quản lý không duyệt được
+        Assert.NotNull(await svc.DecideAsync(r.Id, true, null, TestDb.User(TestDb.Manager, AppRoles.Manager), TestDb.Manager));
+        Assert.Null(await svc.DecideAsync(r.Id, true, null, TestDb.User(TestDb.Admin, AppRoles.Admin), TestDb.Admin));
+        Assert.True(await svc.IsApprovedAsync(ApprovalKind.CreditOverride, nameof(Invoice), 9, 700_000_000));
+        // Số tiền chứng từ đổi → không còn hiệu lực
+        Assert.False(await svc.IsApprovedAsync(ApprovalKind.CreditOverride, nameof(Invoice), 9, 700_000_001));
+    }
+
+    [Fact]
+    public async Task Reject_requires_a_reason_and_closes_remaining_levels()
+    {
+        using var t = new TestDb();
+        var svc = t.Get<ApprovalService>();
+        var (r, _) = await svc.SubmitAsync(ApprovalKind.CreditOverride, nameof(Invoice), 9, "HĐ 9", 700_000_000, 600_000_000, 1, null, TestDb.Sales1);
+        var manager = TestDb.User(TestDb.Manager, AppRoles.Manager);
+        Assert.NotNull(await svc.DecideAsync(r!.Id, false, " ", manager, TestDb.Manager));
+        Assert.Null(await svc.DecideAsync(r.Id, false, "thiếu bảo lãnh", manager, TestDb.Manager));
+        var saved = await t.Db.ApprovalRequests.Include(x => x.Steps).SingleAsync();
+        Assert.Equal(ApprovalStatus.Rejected, saved.Status);
+        Assert.Equal(ApprovalStepStatus.Skipped, saved.Steps.Single(s => s.Level == 2).Status);
+    }
+
+    [Fact]
+    public async Task Delegate_can_approve_during_delegation_period()
+    {
+        using var t = new TestDb();
+        t.Db.ApprovalDelegations.Add(new ApprovalDelegation { FromUserId = TestDb.Manager, ToUserId = TestDb.Sales2, FromDate = DateTime.Today, ToDate = DateTime.Today.AddDays(2) });
+        await t.Db.SaveChangesAsync();
+        var svc = t.Get<ApprovalService>();
+        var (r, _) = await svc.SubmitAsync(ApprovalKind.CreditOverride, nameof(Invoice), 9, "HĐ 9", 10_000_000, 10_000_000, 1, null, TestDb.Sales1);
+        Assert.Single((await svc.PendingForAsync(TestDb.User(TestDb.Sales2, AppRoles.Sales), TestDb.Sales2)));
+        Assert.Null(await svc.DecideAsync(r!.Id, true, null, TestDb.User(TestDb.Sales2, AppRoles.Sales), TestDb.Sales2));
+        Assert.True(await svc.IsApprovedAsync(ApprovalKind.CreditOverride, nameof(Invoice), 9, 10_000_000));
+    }
+
+    [Fact]
+    public async Task Approving_refund_request_moves_refund_to_awaiting_payout()
+    {
+        using var t = new TestDb();
+        t.Db.Refunds.Add(new Refund { Id = 7, Number = "PC-1", CustomerId = TestDb.CustomerId, Amount = 10_000_000 });
+        await t.Db.SaveChangesAsync();
+        var svc = t.Get<ApprovalService>();
+        var (r, _) = await svc.SubmitAsync(ApprovalKind.Refund, nameof(Refund), 7, "Hoàn", 10_000_000, 10_000_000, 1, null, TestDb.Sales1);
+        Assert.Null(await svc.DecideAsync(r!.Id, true, null, TestDb.User(TestDb.Manager, AppRoles.Manager), TestDb.Manager));
+        Assert.Equal(RefundStatus.Approved, (await t.Db.Refunds.FindAsync(7))!.Status);
+    }
+}
+
+public class BankMatchTests
+{
+    private static async Task<(TestDb, BankReconService)> SetupAsync()
+    {
+        var t = new TestDb();
+        t.Db.Invoices.AddRange(
+            new Invoice { Id = 1, Symbol = "1C26TCR", Number = "00000384", CustomerId = TestDb.CustomerId, Status = InvoiceStatus.Issued, Total = 346_610_000, InvoiceDate = DateTime.Today, BranchId = 1 },
+            new Invoice { Id = 2, Symbol = "1C26TCR", Number = "00000385", CustomerId = TestDb.CustomerId, Status = InvoiceStatus.Issued, Total = 80_520_000, InvoiceDate = DateTime.Today, BranchId = 1 });
+        await t.Db.SaveChangesAsync();
+        // MatchAsync chỉ dùng CSDL
+        return (t, new BankReconService(t.Db, null!, null!, null!, NullLogger<BankReconService>.Instance));
+    }
+
+    private static BankTransaction Tx(decimal amount, string description, string? payer = null) =>
+        new() { TxDate = DateTime.Today, Amount = amount, Description = description, PayerName = payer, Fingerprint = Guid.NewGuid().ToString("N") };
+
+    [Fact]
+    public async Task Invoice_number_and_exact_amount_is_full_confidence()
+    {
+        var (t, svc) = await SetupAsync();
+        using var _ = t;
+        var tx = Tx(346_610_000, "CTY TT HD 00000384");
+        await svc.MatchAsync(new[] { tx });
+        Assert.Equal(BankTxStatus.Suggested, tx.Status);
+        Assert.Equal(1, tx.InvoiceId);
+        Assert.Equal(100, tx.MatchScore);
+    }
+
+    [Fact]
+    public async Task Customer_code_and_exact_amount_is_high_confidence()
+    {
+        var (t, svc) = await SetupAsync();
+        using var _ = t;
+        var tx = Tx(80_520_000, "CK KH0100 thanh toan");
+        await svc.MatchAsync(new[] { tx });
+        Assert.Equal(2, tx.InvoiceId);
+        Assert.True(tx.MatchScore >= BankReconService.HighConfidence);
+    }
+
+    [Fact]
+    public async Task Amount_only_is_low_confidence_and_unrelated_line_stays_unmatched()
+    {
+        var (t, svc) = await SetupAsync();
+        using var _ = t;
+        var amountOnly = Tx(80_520_000, "chuyen tien");
+        var interest = Tx(1_250, "LAI TIEN GUI");
+        await svc.MatchAsync(new[] { amountOnly, interest });
+        Assert.Equal(2, amountOnly.InvoiceId);
+        Assert.True(amountOnly.MatchScore < BankReconService.HighConfidence);
+        Assert.Equal(BankTxStatus.Unmatched, interest.Status);
+    }
+}
+
+public class ComplaintRefundTests
+{
+    private static async Task<TestDb> SetupAsync()
+    {
+        var t = new TestDb();
+        var inv = new Invoice { Id = 10, Symbol = "1C", Number = "1", CustomerId = TestDb.CustomerId, Status = InvoiceStatus.Paid, VatPercent = 10, BranchId = 1, InvoiceDate = DateTime.Today };
+        inv.Lines.Add(new InvoiceLine { Id = 11, Description = "Máy", Quantity = 2, UnitPrice = 10_000_000 });
+        inv.Recalculate();
+        inv.PaidAmount = inv.Total;   // 22.000.000
+        t.Db.Invoices.Add(inv);
+        t.Db.Payments.Add(new Payment { Id = 20, Number = "PT-1", CustomerId = TestDb.CustomerId, InvoiceId = 10, Amount = inv.Total, Method = "CK", BranchId = 1 });
+        t.Db.LoyaltyTransactions.Add(new LoyaltyTransaction { CustomerId = TestDb.CustomerId, Type = LoyaltyTxType.Earn, Points = 20, Remaining = 20, PaymentId = 20 });
+        var c = await t.Db.Customers.FindAsync(TestDb.CustomerId);
+        c!.LoyaltyPoints = 20; c.LoyaltyLifetime = 20;
+        t.Db.Complaints.Add(new Complaint { Id = 30, Number = "KN-1", CustomerId = TestDb.CustomerId, InvoiceId = 10, Subject = "Lỗi" });
+        await t.Db.SaveChangesAsync();
+        return t;
+    }
+
+    [Fact]
+    public async Task Returned_lines_suggest_refund_with_vat()
+    {
+        using var t = await SetupAsync();
+        var c = await t.Db.Complaints.FindAsync(30);
+        var suggest = await t.Get<ComplaintService>().SetLinesAsync(c!, new Dictionary<int, decimal> { [11] = 1 });
+        Assert.Equal(11_000_000, suggest);
+        Assert.Equal(10_000_000, (await t.Db.ComplaintLines.SingleAsync()).Amount);
+    }
+
+    [Fact]
+    public async Task Returned_quantity_is_capped_at_bought_quantity()
+    {
+        using var t = await SetupAsync();
+        var c = await t.Db.Complaints.FindAsync(30);
+        Assert.Equal(22_000_000, await t.Get<ComplaintService>().SetLinesAsync(c!, new Dictionary<int, decimal> { [11] = 5 }));
+    }
+
+    [Fact]
+    public async Task Refund_cannot_exceed_paid_amount()
+    {
+        using var t = await SetupAsync();
+        var c = await t.Db.Complaints.FindAsync(30);
+        var (r, err) = await t.Get<ComplaintService>().RequestRefundAsync(c!, 22_000_001, null, null, TestDb.Sales1);
+        Assert.Null(r);
+        Assert.NotNull(err);
+    }
+
+    [Fact]
+    public async Task Refund_reverses_points_in_proportion_to_amount()
+    {
+        using var t = await SetupAsync();
+        var pts = await t.Get<LoyaltyService>().ReverseForRefundAsync(TestDb.CustomerId, 10, 11_000_000, "PC-1", null);
+        Assert.Equal(10, pts);                                   // hoàn một nửa số đã thu → thu hồi một nửa điểm đã tích
+        var c = await t.Db.Customers.AsNoTracking().SingleAsync(x => x.Id == TestDb.CustomerId);
+        Assert.Equal(10, c.LoyaltyPoints);
+        Assert.Equal(10, c.LoyaltyLifetime);
+    }
+
+    [Fact]
+    public async Task Points_reversal_never_goes_below_zero_balance()
+    {
+        using var t = await SetupAsync();
+        var lot = await t.Db.LoyaltyTransactions.SingleAsync();
+        lot.Remaining = 3;   // khách đã đổi phần lớn điểm
+        var c = await t.Db.Customers.FindAsync(TestDb.CustomerId);
+        c!.LoyaltyPoints = 3;
+        await t.Db.SaveChangesAsync();
+        Assert.Equal(3, await t.Get<LoyaltyService>().ReverseForRefundAsync(TestDb.CustomerId, 10, 22_000_000, "PC-1", null));
+    }
+}

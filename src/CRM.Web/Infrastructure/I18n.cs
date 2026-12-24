@@ -5013,6 +5013,9 @@ public static class I18n
         ["đã bảo trì {0}/{1} lần năm hợp đồng này"] = "maintained {0}/{1} times this contract year",
         ["đã chuyển {0}"] = "transferred {0}",
         ["đã thu {0}"] = "paid {0}",
+        // ---- HoÃ n tiá»n trá»« Äiá»m ----
+        ["Thu hồi {0} điểm thưởng tương ứng."] = "Reversed {0} reward points accordingly.",
+        ["Thu hồi điểm do hoàn tiền {0}"] = "Points reversed for refund {0}",
     };
 }
 

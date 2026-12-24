@@ -11,8 +11,9 @@ public class ComplaintService
     private readonly NotificationService _notify;
     private readonly ApprovalService _approvals;
     private readonly VoucherService _vouchers;
-    public ComplaintService(CrmDbContext db, NotificationService notify, ApprovalService approvals, VoucherService vouchers)
-    { _db = db; _notify = notify; _approvals = approvals; _vouchers = vouchers; }
+    private readonly LoyaltyService _loyalty;
+    public ComplaintService(CrmDbContext db, NotificationService notify, ApprovalService approvals, VoucherService vouchers, LoyaltyService loyalty)
+    { _db = db; _notify = notify; _approvals = approvals; _vouchers = vouchers; _loyalty = loyalty; }
 
     private async Task<string> NextAsync(string prefix, IQueryable<string> numbers)
     {
@@ -102,13 +103,14 @@ public class ComplaintService
         return err;
     }
 
-    /// <summary>Ghi đã chi tiền cho khách (phiếu chi đã duyệt)</summary>
-    public async Task<string?> MarkPaidAsync(Refund r, string? reference, DateTime? paidAt)
+    /// <summary>Ghi đã chi tiền cho khách (phiếu chi đã duyệt) và thu hồi điểm thưởng tương ứng. Trả về (lỗi, số điểm đã thu hồi).</summary>
+    public async Task<(string? Error, int Points)> MarkPaidAsync(Refund r, string? reference, DateTime? paidAt, int? userId = null)
     {
-        if (r.Status != RefundStatus.Approved) return I18n.T("Phiếu chi chưa được duyệt.");
+        if (r.Status != RefundStatus.Approved) return (I18n.T("Phiếu chi chưa được duyệt."), 0);
         r.Status = RefundStatus.Paid; r.PaidAt = (paidAt ?? DateTime.Today).Date; r.Reference = string.IsNullOrWhiteSpace(reference) ? r.Reference : Cut(reference.Trim(), 100);
         await _db.SaveChangesAsync();
-        return null;
+        var points = await _loyalty.ReverseForRefundAsync(r.CustomerId, r.InvoiceId, r.Amount, r.Number, userId);
+        return (null, points);
     }
 
     /// <summary>Đổi thiết bị lỗi: ngừng theo dõi thiết bị cũ, tạo thiết bị mới (serial mới); giữ hạn bảo hành cũ hoặc bảo hành lại từ đầu</summary>

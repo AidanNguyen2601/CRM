@@ -115,7 +115,7 @@ Tạo `dist\crm-1.0.0.zip` (~560 MB) gồm image ứng dụng đã biên dịch 
 
 ## 5. Ghi chú kỹ thuật
 
-- Database tạo bằng `EnsureCreated()`; khi lên môi trường thật nên chuyển sang EF Migrations: `dotnet ef migrations add InitialCreate`, rồi đổi `EnsureCreatedAsync()` thành `MigrateAsync()` trong `DbSeeder`.
+- Database tạo bằng `EnsureCreated()` (DB mới) và nâng cấp bằng `Data/SchemaUpgrader.cs` (DB đã có): mỗi thay đổi cấu trúc thêm một bước SQL idempotent; kiểm tra bằng `tools/schema-check.sh` (xem `CLAUDE.md`).
 - Tắt dữ liệu mẫu: `Database__SeedOnStartup=false`.
 - Tiền tệ lưu `decimal(18,0)` (VNĐ). Xác suất mặc định = giá trị enum giai đoạn (10/25/50/75/100/0%).
 - Mọi khóa ngoại `ON DELETE NO ACTION`; xóa khách hàng / cơ hội bị chặn khi đã có dữ liệu liên quan.
@@ -125,4 +125,5 @@ Tạo `dist\crm-1.0.0.zip` (~560 MB) gồm image ứng dụng đã biên dịch 
 - Kết nối thật với dịch vụ ngoài: Zalo OA / ZNS và SMS brandname (hiện chiến dịch Zalo / SMS chỉ xuất danh sách), tổng đài (click-to-call, ghi âm), hoá đơn điện tử và phần mềm kế toán, ngân hàng (đối soát tự động để ghi phiếu thu).
 - Ký số / ký điện tử báo giá và hợp đồng; luồng duyệt nhiều cấp dùng chung (hợp đồng, hạn mức tín dụng).
 - Ứng dụng di động / PWA cho nhân viên thị trường (check-in GPS); trợ lý AI (tóm tắt khách hàng, soạn email).
-- Chuyển sang EF Core Migrations thay `SchemaUpgrader`; unit test cho `CustomerHealth`, `KpiService`, `PaymentPlanService`, `WordMerge`.
+- Kiểm thử: `dotnet test tests/CRM.Web.Tests` (unit test); `tools/schema-check.sh <file .bak>` so khớp schema DB nâng cấp với DB tạo mới. Quy tắc sửa code: `CLAUDE.md`.
+- Mở rộng unit test cho `CustomerHealth`, `KpiService`, `PaymentPlanService`, `WordMerge`; kiểm thử tích hợp trên SQL Server.

@@ -96,23 +96,58 @@ class ReceivablesScreen extends StatelessWidget {
       );
 }
 
+/// Duyệt: đề nghị nhiều cấp (ký hợp đồng, vượt hạn mức, hoàn tiền) và chiết khấu báo giá.
 class ApprovalsScreen extends StatelessWidget {
   const ApprovalsScreen({super.key});
 
-  Future<void> decide(BuildContext context, int id, bool approve, VoidCallback reload) async {
-    final note = await askText(context, approve ? 'Ghi chú khi duyệt (không bắt buộc)' : 'Lý do từ chối', required: !approve);
+  Future<void> decide(BuildContext context, String path, bool approve, VoidCallback reload) async {
+    final note = await askText(context, approve ? 'Ý kiến khi duyệt (không bắt buộc)' : 'Lý do từ chối', required: !approve);
     if (note == null || !context.mounted) return;
-    if (await run(context, () => api.post('mobile/v1/approvals/quotes/$id', {'approve': approve, 'note': note}), approve ? 'Đã duyệt.' : 'Đã từ chối.')) reload();
+    if (await run(context, () => api.post(path, {'approve': approve, 'note': note}), approve ? 'Đã duyệt.' : 'Đã từ chối.')) reload();
   }
+
+  Widget buttons(BuildContext context, String path, VoidCallback reload) => Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+        TextButton(onPressed: () => decide(context, path, false, reload), child: const Text('Từ chối')),
+        const SizedBox(width: 8),
+        FilledButton(onPressed: () => decide(context, path, true, reload), child: const Text('Duyệt')),
+      ]);
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Duyệt chiết khấu')),
-        body: Loader<List<Map<String, dynamic>>>(
-          load: () => api.list('mobile/v1/approvals'),
-          builder: (context, items, reload) => [
-            if (items.isEmpty) const Empty('Không có báo giá chờ bạn duyệt.'),
-            for (final q in items)
+        appBar: AppBar(title: const Text('Duyệt')),
+        body: Loader<(List<Map<String, dynamic>>, List<Map<String, dynamic>>)>(
+          load: () async {
+            final requests = api.can('Approvals.View') ? await api.list('mobile/v1/approvals/requests') : <Map<String, dynamic>>[];
+            final quotes = api.isManager && api.can('Quotes.View') ? await api.list('mobile/v1/approvals') : <Map<String, dynamic>>[];
+            return (requests, quotes);
+          },
+          builder: (context, data, reload) => [
+            if (data.$1.isEmpty && data.$2.isEmpty) const Empty('Không có việc chờ bạn duyệt.'),
+            if (data.$1.isNotEmpty) const Section('Đề nghị duyệt'),
+            for (final r in data.$1)
+              Card(
+                margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      Expanded(child: Text('${r['kindLabel']}', style: const TextStyle(color: muted, fontSize: 12))),
+                      Text('Cấp ${r['level']}/${r['levels']}', style: const TextStyle(color: sky, fontWeight: FontWeight.w600, fontSize: 12)),
+                    ]),
+                    const SizedBox(height: 2),
+                    Text('${r['title']}', style: Theme.of(context).textTheme.titleMedium),
+                    Text('${money(r['amount'])} · ${r['requester'] ?? ''} · ${date(r['requestedAt'], time: true)}'),
+                    if ((r['reason'] as String?)?.isNotEmpty == true)
+                      Padding(padding: const EdgeInsets.only(top: 6), child: Text('Lý do: ${r['reason']}', style: const TextStyle(color: ink))),
+                    for (final s in (r['steps'] as List).cast<Map<String, dynamic>>().where((s) => s['status'] == 'Approved'))
+                      Text('✓ Cấp ${s['level']}${s['label'] != null ? ' (${s['label']})' : ''} đã duyệt${(s['comment'] as String?)?.isNotEmpty == true ? ': ${s['comment']}' : ''}',
+                          style: const TextStyle(color: green, fontSize: 12)),
+                    if (api.can('Approvals.Edit')) buttons(context, 'mobile/v1/approvals/requests/${r['id']}', reload),
+                  ]),
+                ),
+              ),
+            if (data.$2.isNotEmpty) const Section('Chiết khấu báo giá'),
+            for (final q in data.$2)
               Card(
                 margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
                 child: Padding(
@@ -121,15 +156,60 @@ class ApprovalsScreen extends StatelessWidget {
                     Text('${q['number']} · ${q['customer'] ?? ''}', style: Theme.of(context).textTheme.titleMedium),
                     Text('${q['owner'] ?? ''} · ${date(q['quoteDate'])}'),
                     Text('Chiết khấu ${q['discount']}% · tổng ${money(q['total'])}'),
-                    if (api.can('Quotes.Edit'))
-                      Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                        TextButton(onPressed: () => decide(context, q['id'] as int, false, reload), child: const Text('Từ chối')),
-                        FilledButton(onPressed: () => decide(context, q['id'] as int, true, reload), child: const Text('Duyệt')),
-                      ]),
+                    if (api.can('Quotes.Edit')) buttons(context, 'mobile/v1/approvals/quotes/${q['id']}', reload),
                   ]),
                 ),
               ),
           ],
+        ),
+      );
+}
+
+/// Việc gấp: khiếu nại quá hạn / sắp hạn, thiết bị đến hạn bảo trì (ghi nhận tại chỗ), phiếu chi hoàn tiền chờ chi.
+class UrgentScreen extends StatelessWidget {
+  const UrgentScreen({super.key});
+
+  Future<void> recordVisit(BuildContext context, Map<String, dynamic> a, VoidCallback reload) async {
+    final note = await askText(context, 'Đã bảo trì ${a['name']} – nội dung / kết quả');
+    if (note == null || !context.mounted) return;
+    if (await run(context, () => api.post('mobile/v1/assets/${a['id']}/visits', {'kind': 'Maintenance', 'notes': note}), 'Đã ghi nhận bảo trì.')) reload();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Việc gấp')),
+        body: Loader<Map<String, dynamic>>(
+          load: () => api.get('mobile/v1/urgent'),
+          builder: (context, d, reload) {
+            final complaints = (d['complaints'] as List).cast<Map<String, dynamic>>();
+            final maintenance = (d['maintenance'] as List).cast<Map<String, dynamic>>();
+            final refunds = (d['refunds'] as List).cast<Map<String, dynamic>>();
+            return [
+              if (complaints.isEmpty && maintenance.isEmpty && refunds.isEmpty) const Empty('Không có việc gấp.', icon: Icons.check_circle_outline),
+              if (complaints.isNotEmpty) const Section('Khiếu nại cần xử lý'),
+              for (final c in complaints)
+                ListTile(
+                  leading: Icon(Icons.report_problem, color: c['overdue'] == true ? red : amber),
+                  title: Text('${c['number']} · ${c['subject']}'),
+                  subtitle: Text('${c['customer'] ?? ''} · hạn ${date(c['dueDate'])}${c['overdue'] == true ? ' (quá hạn)' : ''}${c['severity'] == 'High' ? ' · nghiêm trọng' : ''}'),
+                ),
+              if (maintenance.isNotEmpty) const Section('Bảo trì đến hạn'),
+              for (final a in maintenance)
+                ListTile(
+                  leading: Icon(Icons.build_circle, color: a['overdue'] == true ? red : sky),
+                  title: Text('${a['name']}${a['serialNumber'] != null ? ' · ${a['serialNumber']}' : ''}'),
+                  subtitle: Text('${a['customer'] ?? ''}${a['location'] != null ? ' · ${a['location']}' : ''} · ${date(a['nextDate'])}'),
+                  trailing: api.can('Assets.Edit') ? TextButton(onPressed: () => recordVisit(context, a, reload), child: const Text('Đã bảo trì')) : null,
+                ),
+              if (refunds.isNotEmpty) const Section('Hoàn tiền chờ chi'),
+              for (final r in refunds)
+                ListTile(
+                  leading: const Icon(Icons.payments, color: green),
+                  title: Text('${r['number']} · ${money(r['amount'])}'),
+                  subtitle: Text('${r['customer'] ?? ''} · ghi đã chi trên web sau khi chuyển khoản'),
+                ),
+            ];
+          },
         ),
       );
 }

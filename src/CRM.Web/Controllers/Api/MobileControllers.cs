@@ -19,6 +19,7 @@ public record MobileResultInput(string? Result);
 public record MobileCommentInput([Required, StringLength(4000)] string Body, bool IsInternal);
 public record MobileTicketActionInput(string Action, string? Resolution);
 public record MobileDecisionInput(bool Approve, string? Note);
+public record MobileAssetVisitInput(string? Kind, [StringLength(1000)] string? Notes, decimal? Cost, DateTime? Date);
 public record MobileTicketInput(int CustomerId, [Required, StringLength(200)] string Subject, [StringLength(4000)] string? Description, string? Priority);
 
 /// <summary>Đăng nhập: cùng quy tắc với web (khoá tạm khi sai nhiều lần, xác thực 2 lớp, nhật ký đăng nhập)</summary>
@@ -114,7 +115,7 @@ public class MobileAppController : ApiBase
     [HttpGet("me")]
     public IActionResult Me()
     {
-        var modules = new[] { "Customers", "Leads", "Opportunities", "Quotes", "Invoices", "Activities", "Tickets", "Kpi" };
+        var modules = new[] { "Customers", "Leads", "Opportunities", "Quotes", "Invoices", "Activities", "Tickets", "Kpi", "Approvals", "Complaints", "Assets" };
         return Ok(new
         {
             id = UserId, username = User.Identity!.Name, fullName = User.GetFullName(),
@@ -155,8 +156,112 @@ public class MobileAppController : ApiBase
             openOpportunities = Can("Opportunities", PermissionService.View) ? await opps.CountAsync() : 0,
             wonThisMonth = Can("Opportunities", PermissionService.View)
                 ? await Db.Opportunities.VisibleTo(User).Where(o => o.Stage == OpportunityStage.ClosedWon && o.ClosedAt >= monthStart).SumAsync(o => (decimal?)o.Amount) ?? 0 : 0,
-            kpi = myKpi
+            kpi = myKpi,
+            // Việc chờ duyệt (đề nghị nhiều cấp + chiết khấu báo giá) và việc gấp (khiếu nại quá hạn / sắp hạn, bảo trì đến hạn)
+            pendingApprovals = await PendingApprovalCountAsync(),
+            urgent = await UrgentCountAsync()
         });
+    }
+
+    private async Task<int> PendingApprovalCountAsync()
+    {
+        var n = Can("Approvals", PermissionService.View) ? (await HttpContext.RequestServices.GetRequiredService<ApprovalService>().PendingForAsync(User, UserId)).Count : 0;
+        if (User.SeesAll() && Can("Quotes", PermissionService.View))
+        {
+            var policy = await HttpContext.RequestServices.GetRequiredService<PricingService>().PolicyAsync();
+            n += (await Db.Quotes.AsNoTracking().Where(q => q.ApprovalStatus == QuoteApproval.Pending).ToListAsync()).Count(q => CanDecide(policy, q));
+        }
+        return n;
+    }
+
+    private async Task<int> UrgentCountAsync()
+    {
+        var soon = DateTime.Today.AddDays(2);
+        var n = 0;
+        if (Can("Complaints", PermissionService.View)) n += await VisibleComplaints().CountAsync(c => (c.Status == ComplaintStatus.New || c.Status == ComplaintStatus.InProgress) && c.DueDate <= soon);
+        if (Can("Assets", PermissionService.View)) n += await VisibleAssets().CountAsync(a => !a.IsRetired && a.NextMaintenanceDate != null && a.NextMaintenanceDate <= DateTime.Today.AddDays(AssetCareService.MaintenanceLeadDays));
+        if (User.SeesAll()) n += await Db.Refunds.CountAsync(r => r.Status == RefundStatus.Approved);
+        return n;
+    }
+
+    /// <summary>Cùng quy tắc với web: CSKH / quản lý thấy mọi khiếu nại, nhân viên khác thấy khiếu nại của khách mình phụ trách</summary>
+    private IQueryable<Complaint> VisibleComplaints()
+    {
+        if (User.IsSupportDesk() || User.SeesAll()) return Db.Complaints;
+        var ids = Db.Customers.VisibleTo(User, Db).Select(c => c.Id);
+        return Db.Complaints.Where(c => ids.Contains(c.CustomerId) || c.OwnerId == UserId);
+    }
+
+    private IQueryable<CustomerAsset> VisibleAssets()
+    {
+        var ids = Db.Customers.VisibleTo(User, Db).Select(c => c.Id);
+        return Db.CustomerAssets.Where(a => ids.Contains(a.CustomerId));
+    }
+
+    // ---------- Duyệt nhiều cấp (hợp đồng, vượt hạn mức, hoàn tiền) ----------
+
+    [HttpGet("approvals/requests")]
+    public async Task<IActionResult> ApprovalRequests([FromServices] ApprovalService approvals)
+    {
+        if (Need("Approvals", PermissionService.View) is { } deny) return deny;
+        var list = await approvals.PendingForAsync(User, UserId);
+        return Ok(new
+        {
+            data = list.Select(r => new
+            {
+                r.Id, kind = r.Kind.ToString(), kindLabel = r.Kind.GetDisplayName(), r.Title, r.Amount, requester = r.RequestedBy?.FullName, r.RequestedAt, r.Reason,
+                level = r.CurrentLevel, levels = r.Steps.Count,
+                steps = r.Steps.OrderBy(s => s.Level).Select(s => new { s.Level, label = s.Label == null ? null : I18n.T(s.Label), status = s.Status.ToString(), s.Comment })
+            })
+        });
+    }
+
+    [HttpPost("approvals/requests/{id:int}")]
+    public async Task<IActionResult> DecideRequest(int id, MobileDecisionInput m, [FromServices] ApprovalService approvals)
+    {
+        if (Need("Approvals", PermissionService.Edit) is { } deny) return deny;
+        var error = await approvals.DecideAsync(id, m.Approve, m.Note, User, UserId);
+        return error == null ? Ok(new { ok = true }) : Error(400, "cannot_decide", error);
+    }
+
+    // ---------- Việc gấp ----------
+
+    [HttpGet("urgent")]
+    public async Task<IActionResult> Urgent()
+    {
+        var today = DateTime.Today;
+        var soon = today.AddDays(2);
+        var complaints = Can("Complaints", PermissionService.View)
+            ? await VisibleComplaints().AsNoTracking().Where(c => (c.Status == ComplaintStatus.New || c.Status == ComplaintStatus.InProgress) && c.DueDate <= soon)
+                .OrderBy(c => c.DueDate).Take(50)
+                .Select(c => new { c.Id, c.Number, c.Subject, customer = c.Customer!.Name, c.DueDate, severity = c.Severity.ToString(), status = c.Status.ToString(), overdue = c.DueDate < today })
+                .ToListAsync()
+            : new();
+        var maintenance = Can("Assets", PermissionService.View)
+            ? await VisibleAssets().AsNoTracking().Where(a => !a.IsRetired && a.NextMaintenanceDate != null && a.NextMaintenanceDate <= today.AddDays(AssetCareService.MaintenanceLeadDays))
+                .OrderBy(a => a.NextMaintenanceDate).Take(50)
+                .Select(a => new { a.Id, a.Name, a.SerialNumber, customer = a.Customer!.Name, a.Location, nextDate = a.NextMaintenanceDate, overdue = a.NextMaintenanceDate < today })
+                .ToListAsync()
+            : new();
+        var refunds = User.SeesAll()
+            ? await Db.Refunds.AsNoTracking().Where(r => r.Status == RefundStatus.Approved).OrderBy(r => r.Id).Take(50)
+                .Select(r => new { r.Id, r.Number, customer = r.Customer!.Name, r.Amount, r.ComplaintId }).ToListAsync()
+            : new();
+        return Ok(new { complaints, maintenance, refunds });
+    }
+
+    /// <summary>Ghi nhận đã bảo trì / sửa chữa thiết bị tại chỗ (hệ thống tính ngày bảo trì kế tiếp)</summary>
+    [HttpPost("assets/{id:int}/visits")]
+    public async Task<IActionResult> AssetVisit(int id, MobileAssetVisitInput m, [FromServices] AssetCareService care)
+    {
+        if (Need("Assets", PermissionService.Edit) is { } deny) return deny;
+        var a = await VisibleAssets().FirstOrDefaultAsync(x => x.Id == id);
+        if (a == null) return NotFoundError();
+        var kind = TryEnum<AssetVisitKind>(m.Kind, out var k) ? k : AssetVisitKind.Maintenance;
+        var day = (m.Date ?? DateTime.Today).Date;
+        if (day > DateTime.Today.AddDays(1)) return Error(400, "bad_date", I18n.T("Ngày thực hiện không được ở tương lai."));
+        await care.RecordVisitAsync(a, new AssetVisit { VisitDate = day, Kind = kind, Notes = string.IsNullOrWhiteSpace(m.Notes) ? null : m.Notes.Trim(), Cost = Math.Max(0, m.Cost ?? 0) }, UserId);
+        return Ok(new { ok = true, nextDate = a.NextMaintenanceDate });
     }
 
     private static object Metrics(KpiRow r) => Enum.GetValues<KpiMetric>().Select(m => new
