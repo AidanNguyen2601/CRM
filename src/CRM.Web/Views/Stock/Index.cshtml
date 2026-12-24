@@ -1,0 +1,48 @@
+@model List<StockRow>
+@{
+    ViewData["Title"] = T("Tồn kho");
+    var warehouses = (List<KeyValuePair<int, string>>)ViewBag.Warehouses;
+    var wid = (int?)ViewBag.WarehouseId;
+    var low = (bool)ViewBag.Low;
+    var showCost = Perms.Can(User, "Field.Cost");
+}
+<div class="row g-3 mb-3">
+    <div class="col-md-3"><div class="card stat h-100"><div class="label">@T("Mặt hàng có tồn")</div><div class="value">@Model.Count(r => r.OnHand != 0)</div></div></div>
+    <div class="col-md-3"><div class="card stat h-100"><div class="label">@T("Đang giữ cho đơn hàng")</div><div class="value">@Model.Count(r => r.Reserved > 0)</div><div class="small text-muted">@T("mặt hàng")</div></div></div>
+    <div class="col-md-3"><div class="card stat h-100"><div class="label">@T("Dưới tồn tối thiểu / thiếu hàng")</div><div class="value @((int)ViewBag.LowCount > 0 ? "text-danger" : "")">@ViewBag.LowCount</div></div></div>
+    @if (showCost) { <div class="col-md-3"><div class="card stat h-100"><div class="label">@T("Giá trị tồn (giá vốn)")</div><div class="value">@Model.Sum(r => r.Value).ToShortMoney()</div></div></div> }
+</div>
+<div class="toolbar">
+    <form method="get" class="d-flex gap-2 align-items-center">
+        <select name="warehouseId" class="form-select form-select-sm"><option value="">@T("Tất cả kho")</option>@foreach (var (id, name) in warehouses) { <option value="@id" selected="@(wid == id)">@name</option> }</select>
+        <input name="q" value="@ViewBag.Q" class="form-control form-control-sm" placeholder="@T("Mã / tên hàng...")" />
+        <div class="form-check text-nowrap"><input class="form-check-input" type="checkbox" name="low" value="true" id="low" checked="@low" /><label class="form-check-label small" for="low">@T("Chỉ hàng cần nhập")</label></div>
+        <button class="btn btn-sm btn-outline-primary">@T("Lọc")</button>
+    </form>
+    <div class="ms-auto d-flex gap-2">
+        <a class="btn btn-sm btn-outline-secondary" asp-action="Documents">@T("Phiếu kho")</a>
+        <a class="btn btn-sm btn-outline-secondary" asp-action="Warehouses">@T("Kho")</a>
+        <div class="dropdown"><button class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown">@T("+ Phiếu kho")</button>
+            <ul class="dropdown-menu dropdown-menu-end">@foreach (var k in Enum.GetValues<StockDocKind>()) { <li><a class="dropdown-item" asp-action="Create" asp-route-kind="@k" asp-route-warehouseId="@wid">@k.GetDisplayName()</a></li> }</ul></div>
+    </div>
+</div>
+<div class="card"><div class="card-body p-0 table-responsive">
+<table class="table table-hover mb-0 align-middle">
+    <thead><tr><th>@T("Mã hàng")</th><th>@T("Tên hàng")</th><th>@T("ĐVT")</th><th class="money">@T("Tồn kho")</th><th class="money" title="@T("Phần chưa giao của đơn hàng đã xác nhận")">@T("Đang giữ")</th><th class="money">@T("Khả dụng")</th><th class="money">@T("Tồn tối thiểu")</th>@if (showCost) { <th class="money">@T("Giá trị tồn")</th> }</tr></thead>
+    <tbody>
+    @foreach (var r in Model)
+    {
+        <tr class="@(r.Available < 0 ? "table-danger" : r.IsLow ? "table-warning" : "")">
+            <td class="small">@r.Code</td>
+            <td><a asp-action="Card" asp-route-productId="@r.ProductId" asp-route-warehouseId="@wid">@r.Name</a></td>
+            <td class="small">@r.Unit</td>
+            <td class="money">@r.OnHand.ToQty()</td><td class="money">@(r.Reserved != 0 ? r.Reserved.ToQty() : "")</td>
+            <td class="money fw-semibold">@r.Available.ToQty()</td><td class="money small">@r.MinStock?.ToQty()</td>
+            @if (showCost) { <td class="money">@r.Value.ToMoney()</td> }
+        </tr>
+    }
+    @if (!Model.Any()) { <tr><td colspan="8" class="text-center text-muted p-4">@(low ? T("Không có mặt hàng nào cần nhập thêm.") : T("Chưa có hàng hoá. Thêm sản phẩm loại Hàng hoá ở danh mục, rồi lập phiếu nhập kho."))</td></tr> }
+    </tbody>
+</table>
+</div></div>
+<div class="small text-muted mt-2">@T("Khả dụng = tồn kho − phần chưa giao của đơn hàng đã xác nhận. Đơn chưa chọn kho xuất chỉ trừ vào số khả dụng khi xem tất cả kho.")</div>

@@ -20,6 +20,7 @@ public record MobileCommentInput([Required, StringLength(4000)] string Body, boo
 public record MobileTicketActionInput(string Action, string? Resolution);
 public record MobileDecisionInput(bool Approve, string? Note);
 public record MobileAssetVisitInput(string? Kind, [StringLength(1000)] string? Notes, decimal? Cost, DateTime? Date);
+public record MobileDeliveredInput([StringLength(100)] string? ReceivedBy, [StringLength(300)] string? Note, MobileReceiptInput? Photo);
 public record MobileContactInput(string? Type, [StringLength(2000)] string? Note);
 public record MobileReceiptInput([StringLength(200)] string FileName, string Base64);
 public record MobileExpenseInput(string? Category, decimal Amount, DateTime? Date, [Required, StringLength(500)] string Description, int? CustomerId, bool Submit, MobileReceiptInput? Receipt);
@@ -118,7 +119,7 @@ public class MobileAppController : ApiBase
     [HttpGet("me")]
     public IActionResult Me()
     {
-        var modules = new[] { "Customers", "Leads", "Opportunities", "Quotes", "Invoices", "Activities", "Tickets", "Kpi", "Approvals", "Complaints", "Assets", "Expenses" };
+        var modules = new[] { "Customers", "Leads", "Opportunities", "Quotes", "Invoices", "Activities", "Tickets", "Kpi", "Approvals", "Complaints", "Assets", "Expenses", "Orders", "Inventory" };
         return Ok(new
         {
             id = UserId, username = User.Identity!.Name, fullName = User.GetFullName(),
@@ -164,7 +165,10 @@ public class MobileAppController : ApiBase
             pendingApprovals = await PendingApprovalCountAsync(),
             urgent = await UrgentCountAsync(),
             // Khách quá hạn chăm sóc của tôi (app mới cộng vào nút Việc gấp; app cũ không biết trường này)
-            careOverdue = Can("Customers", PermissionService.View) ? (await MyOverdueCareAsync()).Count : 0
+            careOverdue = Can("Customers", PermissionService.View) ? (await MyOverdueCareAsync()).Count : 0,
+            // Phiếu giao cần giao (chờ xuất kho / đang giao)
+            deliveries = Can("Orders", PermissionService.View)
+                ? await Db.Deliveries.CountAsync(d => Db.SalesOrders.VisibleTo(User).Select(o => o.Id).Contains(d.SalesOrderId) && (d.Status == DeliveryStatus.Draft || d.Status == DeliveryStatus.Shipped)) : 0
         });
     }
 
@@ -275,6 +279,72 @@ public class MobileAppController : ApiBase
         var type = TryEnum<ActivityType>(m.Type, out var t) && t != ActivityType.Task ? t : ActivityType.Call;
         await care.LogContactAsync(customerId, type, m.Note, UserId);
         return Ok(new { ok = true });
+    }
+
+    // ---------- Tồn kho & giao hàng ----------
+
+    /// <summary>Tra tồn kho hàng hoá: tồn, đang giữ cho đơn, khả dụng, theo từng kho</summary>
+    [HttpGet("stock")]
+    public async Task<IActionResult> Stock(string? q, [FromServices] InventoryService stock)
+    {
+        if (!Can("Inventory", PermissionService.View) && !Can("Products", PermissionService.View)) return Need("Inventory", PermissionService.View)!;
+        var rows = (await stock.RowsAsync(null, q, false)).Take(50).ToList();
+        var ids = rows.Select(r => r.ProductId).ToList();
+        var on = await stock.OnHandAsync(ids);
+        var wh = await Db.Warehouses.AsNoTracking().ToDictionaryAsync(w => w.Id, w => w.Name);
+        return Ok(new
+        {
+            data = rows.Select(r => new
+            {
+                r.ProductId, r.Code, r.Name, r.Unit, r.OnHand, r.Reserved, r.Available, r.MinStock, low = r.IsLow || r.Available < 0,
+                warehouses = on.Where(x => x.Key.Product == r.ProductId && x.Value != 0).Select(x => new { name = wh.GetValueOrDefault(x.Key.Warehouse), qty = x.Value })
+            })
+        });
+    }
+
+    /// <summary>Phiếu giao cần giao (chờ xuất kho / đang giao) của các đơn người dùng được xem</summary>
+    [HttpGet("deliveries")]
+    public async Task<IActionResult> Deliveries()
+    {
+        if (Need("Orders", PermissionService.View) is { } deny) return deny;
+        var orders = Db.SalesOrders.VisibleTo(User).Select(o => o.Id);
+        var list = await Db.Deliveries.AsNoTracking().Where(d => orders.Contains(d.SalesOrderId) && (d.Status == DeliveryStatus.Draft || d.Status == DeliveryStatus.Shipped))
+            .OrderBy(d => d.PlannedDate).ThenBy(d => d.Id).Take(50)
+            .Select(d => new
+            {
+                d.Id, d.Number, order = d.SalesOrder!.Number, customer = d.SalesOrder.Customer!.Name, address = d.SalesOrder.ShippingAddress,
+                receiver = d.SalesOrder.ReceiverName, phone = d.SalesOrder.ReceiverPhone, warehouse = d.Warehouse!.Name, plannedDate = d.PlannedDate, status = d.Status.ToString(),
+                lines = d.Lines.Select(l => new { l.SalesOrderLine!.Description, l.SalesOrderLine.Unit, l.Quantity })
+            }).ToListAsync();
+        return Ok(new { data = list });
+    }
+
+    /// <summary>Ghi khách đã nhận hàng (phiếu chưa xuất kho thì xuất kho luôn), kèm ảnh biên bản ký nhận</summary>
+    [HttpPost("deliveries/{id:int}/delivered")]
+    [RequestSizeLimit(8_000_000)]
+    public async Task<IActionResult> Delivered(int id, MobileDeliveredInput m, [FromServices] SalesOrderService svc, [FromServices] AttachmentService files)
+    {
+        if (Need("Orders", PermissionService.Edit) is { } deny) return deny;
+        var orders = Db.SalesOrders.VisibleTo(User).Select(o => o.Id);
+        var d = await Db.Deliveries.FirstOrDefaultAsync(x => x.Id == id && orders.Contains(x.SalesOrderId));
+        if (d == null) return NotFoundError();
+        byte[]? photo = null;
+        if (m.Photo != null)
+        {
+            try { photo = Convert.FromBase64String(m.Photo.Base64); } catch (FormatException) { return Error(400, "bad_photo", I18n.T("Ảnh không hợp lệ.")); }
+            var isJpeg = photo.Length > 3 && photo[0] == 0xFF && photo[1] == 0xD8;
+            var isPng = photo.Length > 3 && photo[0] == 0x89 && photo[1] == 0x50;
+            if (photo.Length > 5_000_000 || !(isJpeg || isPng)) return Error(400, "bad_photo", I18n.T("Ảnh phải là JPEG / PNG, tối đa 5 MB."));
+        }
+        var err = await svc.MarkDeliveredAsync(d, m.ReceivedBy, DateTime.Now, m.Note, UserId);
+        if (err != null) return Error(409, "invalid_state", err);
+        if (photo != null)
+        {
+            var name = Path.GetFileName(m.Photo!.FileName);
+            await files.SaveBytesAsync(AttachmentTarget.Delivery, d.Id, string.IsNullOrWhiteSpace(name) ? $"giao-hang-{d.Number}.jpg" : name, photo, I18n.T("Ảnh ký nhận chụp từ ứng dụng"), UserId);
+            await Db.SaveChangesAsync();
+        }
+        return Ok(new { ok = true, d.Id, status = d.Status.ToString() });
     }
 
     // ---------- Chi phí bán hàng ----------

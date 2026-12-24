@@ -69,6 +69,7 @@ public class InvoicesController : CrmControllerBase
         if (!User.CanAccess(inv)) return NotAllowed();
         inv.Lines = inv.Lines.OrderBy(l => l.SortOrder).ToList();
         ViewBag.Payments = await Db.Payments.Include(p => p.Owner).Where(p => p.InvoiceId == id).OrderBy(p => p.PaymentDate).ToListAsync();
+        ViewBag.SalesOrder = inv.SalesOrderId.HasValue ? await Db.SalesOrders.IgnoreQueryFilters().Where(o => o.Id == inv.SalesOrderId).Select(o => o.Number).FirstOrDefaultAsync() : null;
         return View(inv);
     }
 
@@ -82,9 +83,27 @@ public class InvoicesController : CrmControllerBase
         return await PdfFileAsync(nameof(Invoice), id, inline);
     }
 
-    public async Task<IActionResult> Create(int? contractId, int? milestoneId, int? customerId)
+    public async Task<IActionResult> Create(int? contractId, int? milestoneId, int? customerId, int? salesOrderId)
     {
         var vm = new InvoiceFormViewModel { Symbol = DefaultSymbol(), CustomerId = customerId };
+
+        if (salesOrderId.HasValue)
+        {
+            // Lập hoá đơn theo đơn hàng: hàng hoá theo phần đã giao chưa lập hoá đơn, dịch vụ theo phần chưa lập hoá đơn
+            var o = await Db.SalesOrders.VisibleTo(User).Include(x => x.Lines).AsNoTracking().FirstOrDefaultAsync(x => x.Id == salesOrderId);
+            if (o == null) return NotFound();
+            var lines = o.Status is SalesOrderStatus.Draft or SalesOrderStatus.Cancelled ? new() : SalesOrderService.InvoiceLines(o);
+            if (lines.Count == 0)
+            {
+                TempData["Error"] = I18n.T("Đơn hàng chưa có phần nào cần lập hoá đơn (hàng hoá lập theo phần đã xuất kho).");
+                return RedirectToAction("Details", "Orders", new { id = o.Id });
+            }
+            vm.SalesOrderId = o.Id; vm.SalesOrderNumber = o.Number; vm.CustomerId = o.CustomerId; vm.VatPercent = Math.Round(o.VatPercent, 0);
+            vm.Symbol = DefaultSymbol(o.BranchId); vm.Lines = lines; vm.Notes = I18n.T("Theo đơn hàng {0}", o.Number);
+            if (o.ContractId.HasValue && await Db.Contracts.AnyAsync(c => c.Id == o.ContractId && c.CustomerId == o.CustomerId)) vm.ContractId = o.ContractId;
+            await LoadLookups(vm);
+            return View("Form", vm);
+        }
 
         if (milestoneId.HasValue)
         {
@@ -147,9 +166,10 @@ public class InvoicesController : CrmControllerBase
             Id = inv.Id, Symbol = inv.Symbol, Number = inv.Number, InvoiceDate = inv.InvoiceDate, DueDate = inv.DueDate,
             CustomerId = inv.CustomerId, ContractId = inv.ContractId, MilestoneId = inv.MilestoneId, MilestoneName = inv.Milestone?.Name,
             VatPercent = Math.Round(inv.VatPercent, 0), Notes = inv.Notes, VoucherCode = inv.VoucherCode,
+            SalesOrderId = inv.SalesOrderId, SalesOrderNumber = inv.SalesOrderId.HasValue ? await Db.SalesOrders.IgnoreQueryFilters().Where(o => o.Id == inv.SalesOrderId).Select(o => o.Number).FirstOrDefaultAsync() : null,
             Lines = inv.Lines.OrderBy(l => l.SortOrder).Select(l => new SalesLineInput
             {
-                ProductId = l.ProductId, Description = l.Description, Unit = l.Unit, Quantity = l.Quantity, UnitPrice = l.UnitPrice
+                ProductId = l.ProductId, Description = l.Description, Unit = l.Unit, Quantity = l.Quantity, UnitPrice = l.UnitPrice, SalesOrderLineId = l.SalesOrderLineId
             }).ToList()
         };
         if (vm.Lines.Count == 0) vm.Lines.Add(new SalesLineInput());
@@ -171,6 +191,14 @@ public class InvoicesController : CrmControllerBase
             var c = await Db.Contracts.AsNoTracking().FirstOrDefaultAsync(x => x.Id == vm.ContractId);
             if (c == null || c.CustomerId != vm.CustomerId) ModelState.AddModelError(nameof(vm.ContractId), I18n.T("Hợp đồng không thuộc khách hàng đã chọn"));
         }
+        if (vm.SalesOrderId.HasValue)
+        {
+            var so = await Db.SalesOrders.VisibleTo(User).AsNoTracking().FirstOrDefaultAsync(x => x.Id == vm.SalesOrderId);
+            if (so == null || so.CustomerId != vm.CustomerId) ModelState.AddModelError(nameof(vm.CustomerId), I18n.T("Đơn hàng không thuộc khách hàng đã chọn"));
+            else if (await HttpContext.RequestServices.GetRequiredService<SalesOrderService>().ValidateInvoiceAsync(so.Id, vm.Id == 0 ? null : vm.Id, vm.Lines) is { } soErr)
+                ModelState.AddModelError(string.Empty, soErr);
+        }
+        else foreach (var l in vm.Lines) l.SalesOrderLineId = null;
         if (!ModelState.IsValid)
         {
             if (vm.Lines.Count == 0) vm.Lines.Add(new SalesLineInput());
@@ -194,16 +222,18 @@ public class InvoicesController : CrmControllerBase
             inv.Lines.Clear();
         }
         inv.InvoiceDate = vm.InvoiceDate; inv.DueDate = vm.DueDate; inv.CustomerId = vm.CustomerId; inv.ContractId = vm.ContractId;
+        inv.SalesOrderId = vm.SalesOrderId;
         if (vm.ContractId == null) inv.MilestoneId = null;
         inv.VatPercent = vm.VatPercent; inv.Notes = vm.Notes; inv.VoucherCode = VoucherService.Normalize(vm.VoucherCode) is { Length: > 0 } vc ? vc : null;
         var sort = 1;
         foreach (var l in vm.Lines)
-            inv.Lines.Add(new InvoiceLine { ProductId = l.ProductId, Description = l.Description.Trim(), Unit = l.Unit, Quantity = l.Quantity, UnitPrice = l.UnitPrice, SortOrder = sort++ });
+            inv.Lines.Add(new InvoiceLine { ProductId = l.ProductId, Description = l.Description.Trim(), Unit = l.Unit, Quantity = l.Quantity, UnitPrice = l.UnitPrice, SortOrder = sort++, SalesOrderLineId = l.SalesOrderLineId });
         inv.Recalculate();
 
         await Db.SaveChangesAsync();
         var voucherError = await HttpContext.RequestServices.GetRequiredService<VoucherService>().ApplyAsync(inv, CurrentUserId);
         await Db.SaveChangesAsync();
+        if (inv.SalesOrderId.HasValue) await HttpContext.RequestServices.GetRequiredService<SalesOrderService>().RefreshAsync(inv.SalesOrderId.Value);
         if (voucherError != null) TempData["Error"] = voucherError;
         TempData["Success"] = I18n.T("Đã lưu hoá đơn {0}.", inv.FullNumber);
         return RedirectToAction(nameof(Details), new { id = inv.Id });
@@ -246,6 +276,7 @@ public class InvoicesController : CrmControllerBase
         inv.Status = InvoiceStatus.Cancelled;
         await HttpContext.RequestServices.GetRequiredService<VoucherService>().ReleaseAsync(invoiceId: inv.Id);
         await Db.SaveChangesAsync();
+        if (inv.SalesOrderId.HasValue) await HttpContext.RequestServices.GetRequiredService<SalesOrderService>().RefreshAsync(inv.SalesOrderId.Value);
         TempData["Success"] = I18n.T("Đã hủy hoá đơn {0}.", inv.FullNumber);
         return RedirectToAction(nameof(Details), new { id });
     }
@@ -266,6 +297,7 @@ public class InvoicesController : CrmControllerBase
         Db.Invoices.Remove(inv);
         await Db.SaveChangesAsync();
         await DeleteAttachmentsAsync(AttachmentTarget.Invoice, inv.Id);
+        if (inv.SalesOrderId.HasValue) await HttpContext.RequestServices.GetRequiredService<SalesOrderService>().RefreshAsync(inv.SalesOrderId.Value);
         TempData["Success"] = I18n.T("Đã xóa hoá đơn {0}.", inv.FullNumber);
         return RedirectToAction(nameof(Index));
     }

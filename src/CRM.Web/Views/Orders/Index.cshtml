@@ -1,0 +1,49 @@
+@model PagedList<SalesOrder>
+@{
+    ViewData["Title"] = T("Đơn hàng");
+    var counts = (Dictionary<string, int>)ViewBag.Counts;
+    var tab = (string)ViewBag.Tab;
+    string Badge(SalesOrderStatus s) => s switch { SalesOrderStatus.Delivered => "bg-success", SalesOrderStatus.Closed => "text-bg-secondary", SalesOrderStatus.PartiallyDelivered => "bg-info text-dark", SalesOrderStatus.Confirmed => "bg-primary", SalesOrderStatus.Cancelled => "bg-danger", _ => "text-bg-light border" };
+    var tabs = new[] { ("open", T("Đang thực hiện"), counts["open"]), ("late", T("Giao trễ"), counts["late"]), ("tobill", T("Chờ lập hoá đơn"), counts["tobill"]), ("draft", T("Nháp"), counts["draft"]), ("done", T("Đã giao / đã đóng"), -1), ("cancelled", T("Đã hủy"), -1), ("all", T("Tất cả"), -1) };
+}
+<div class="row g-3 mb-3">
+    <div class="col-md-3"><div class="card stat h-100"><div class="label">@T("Đơn đang thực hiện")</div><div class="value">@counts["open"]</div></div></div>
+    <div class="col-md-3"><div class="card stat h-100"><div class="label">@T("Giao trễ hẹn")</div><div class="value @(counts["late"] > 0 ? "text-danger" : "")">@counts["late"]</div></div></div>
+    <div class="col-md-3"><div class="card stat h-100"><div class="label">@T("Giá trị hàng chưa giao")</div><div class="value">@(((decimal)ViewBag.Backlog).ToShortMoney())</div></div></div>
+    <div class="col-md-3"><div class="card stat h-100"><div class="label">@T("Chờ lập hoá đơn")</div><div class="value">@counts["tobill"]</div></div></div>
+</div>
+<div class="toolbar">
+    <div class="btn-group btn-group-sm flex-wrap">
+        @foreach (var (key, label, n) in tabs) { <a class="btn btn-outline-secondary @(tab == key ? "active" : "")" asp-action="Index" asp-route-tab="@key" asp-route-q="@ViewBag.Q" asp-route-customerId="@ViewBag.CustomerId">@label@(n >= 0 ? $" ({n})" : "")</a> }
+    </div>
+    <form method="get" class="d-flex gap-2 ms-auto"><input type="hidden" name="tab" value="@tab" />
+        <input name="q" value="@ViewBag.Q" class="form-control form-control-sm" placeholder="@T("Số đơn / khách hàng...")" /><button class="btn btn-sm btn-outline-primary">@T("Tìm")</button></form>
+    <a class="btn btn-sm btn-primary" asp-action="Create">@T("+ Đơn hàng")</a>
+</div>
+<div class="card"><div class="card-body p-0 table-responsive">
+<table class="table table-hover mb-0 align-middle">
+    <thead><tr><th>@T("Số đơn")</th><th>@T("Ngày đặt")</th><th>@T("Khách hàng")</th><th>@T("Giao yêu cầu")</th><th>@T("Đã giao")</th><th>@T("Đã lập HĐ")</th><th class="money">@T("Tổng giá trị")</th><th>@T("Phụ trách")</th><th>@T("Trạng thái")</th></tr></thead>
+    <tbody>
+    @foreach (var o in Model.Items)
+    {
+        var stock = o.Lines.Where(l => l.IsStockItem).ToList();
+        var delPct = stock.Sum(l => l.Quantity) == 0 ? (int?)null : (int)Math.Round(stock.Sum(l => Math.Min(l.DeliveredQty, l.Quantity)) * 100 / stock.Sum(l => l.Quantity));
+        var billBase = o.Lines.Sum(l => l.LineTotal);
+        var billPct = billBase == 0 ? 0 : (int)Math.Round(o.Lines.Sum(l => Math.Min(l.InvoicedQty, l.Quantity) * l.UnitPrice) * 100 / billBase);
+        <tr>
+            <td><a asp-action="Details" asp-route-id="@o.Id" class="fw-semibold">@o.Number</a></td>
+            <td class="small">@o.OrderDate.ToDate()</td>
+            <td class="small">@o.Customer?.Name</td>
+            <td class="small @(o.IsLate ? "text-danger fw-semibold" : "")">@o.RequestedDate.ToDate()@(o.IsLate ? " · " + T("trễ {0} ngày", (DateTime.Today - o.RequestedDate!.Value.Date).Days) : "")</td>
+            <td class="small">@(delPct.HasValue ? delPct + "%" : "–")</td>
+            <td class="small">@billPct%</td>
+            <td class="money">@o.Total.ToMoney()</td>
+            <td class="small">@o.Owner?.FullName</td>
+            <td><span class="badge @Badge(o.Status)">@o.Status.GetDisplayName()</span></td>
+        </tr>
+    }
+    @if (!Model.Items.Any()) { <tr><td colspan="9" class="text-center text-muted p-4">@T("Không có đơn hàng nào.")</td></tr> }
+    </tbody>
+</table>
+</div></div>
+<partial name="_Pager" model="Model" />

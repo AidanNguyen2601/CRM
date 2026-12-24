@@ -1,5 +1,5 @@
 @model Quote
-@{ ViewData["Title"] = T("Báo giá {0}", Model.Number); }
+@{ ViewData["Title"] = T("Báo giá {0}", Model.Number); var stock = ViewBag.Stock as Dictionary<int, decimal> ?? new(); }
 <div class="toolbar no-print">
     @if (Model.Status == QuoteStatus.Draft) { <a class="btn btn-outline-primary" asp-action="Edit" asp-route-id="@Model.Id">@T("Sửa")</a> }
     @foreach (var st in new[] { QuoteStatus.Sent, QuoteStatus.Accepted, QuoteStatus.Rejected }.Where(s => s != Model.Status))
@@ -10,6 +10,12 @@
     <form asp-action="Duplicate" asp-route-id="@Model.Id" method="post"><button class="btn btn-outline-secondary">@T("Nhân bản")</button></form>
     <a class="btn btn-outline-secondary" asp-controller="BusinessPlans" asp-action="Create" asp-route-quoteId="@Model.Id">@Icon("plan") @T("Lập phương án KD")</a>
     <a class="btn btn-outline-secondary" asp-controller="Contracts" asp-action="Create" asp-route-quoteId="@Model.Id">@Icon("contract") @T("Lập hợp đồng")</a>
+    @if (Model.Status == QuoteStatus.Accepted && Perms.CanController(User, "Orders"))
+    {
+        var orders = ViewBag.Orders as List<KeyValuePair<int, string>> ?? new();
+        @if (orders.Any()) { <a class="btn btn-outline-success" asp-controller="Orders" asp-action="Details" asp-route-id="@orders[0].Key">@Icon("order") @T("Đơn hàng {0}", string.Join(", ", orders.Select(o => o.Value)))</a> }
+        else { <a class="btn btn-success" asp-controller="Orders" asp-action="Create" asp-route-quoteId="@Model.Id">@Icon("order") @T("Lập đơn hàng")</a> }
+    }
     <a class="btn btn-outline-primary" asp-controller="Emails" asp-action="Compose" asp-route-type="Quote" asp-route-id="@Model.Id">@Icon("email") @T("Gửi email")</a>
     @{ var blocked = Model.ApprovalStatus is QuoteApproval.Pending or QuoteApproval.Rejected; }
     @if (!blocked)
@@ -87,7 +93,7 @@
         @{ var n = 1; }
         @foreach (var l in Model.Lines)
         {
-            <tr><td class="text-center">@(n++)</td><td>@l.Description</td><td>@l.Unit</td><td class="money">@l.Quantity.ToString("0.##")</td>
+            <tr><td class="text-center">@(n++)</td><td>@l.Description@if (l.ProductId.HasValue && stock.TryGetValue(l.ProductId.Value, out var av)) { <span class="badge @(av >= l.Quantity ? "text-bg-light border" : "text-bg-warning") ms-1 no-print" title="@T("Tồn khả dụng (mọi kho)")">@(av >= l.Quantity ? T("còn {0}", av.ToQty()) : T("tồn {0} – thiếu {1}", av.ToQty(), (l.Quantity - Math.Max(0, av)).ToQty()))</span> }</td><td>@l.Unit</td><td class="money">@l.Quantity.ToString("0.##")</td>
                 <td class="money">@l.UnitPrice.ToMoney()</td><td class="money">@(l.DiscountPercent > 0 ? l.DiscountPercent.ToString("0.##") : "")</td><td class="money">@l.LineTotal.ToMoney()</td></tr>
         }
         </tbody>

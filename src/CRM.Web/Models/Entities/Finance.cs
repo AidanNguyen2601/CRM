@@ -199,6 +199,10 @@ public class Invoice : IOwned, IBranchScoped
     public int? MilestoneId { get; set; }
     public ContractMilestone? Milestone { get; set; }
 
+    /// <summary>Đơn hàng nguồn (tham chiếu, không khoá ngoại)</summary>
+    [Display(Name = "Đơn hàng")]
+    public int? SalesOrderId { get; set; }
+
     [Display(Name = "Trạng thái")]
     public InvoiceStatus Status { get; set; } = InvoiceStatus.Draft;
 
@@ -258,6 +262,8 @@ public class InvoiceLine : SalesLineBase
 {
     public int InvoiceId { get; set; }
     public Invoice? Invoice { get; set; }
+    /// <summary>Dòng đơn hàng được lập hoá đơn (tham chiếu, không khoá ngoại)</summary>
+    public int? SalesOrderLineId { get; set; }
 }
 
 /// <summary>Phiếu thu – ghi nhận khách hàng thanh toán</summary>

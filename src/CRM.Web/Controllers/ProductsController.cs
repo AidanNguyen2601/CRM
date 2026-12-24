@@ -51,7 +51,7 @@ public class ProductsController : CrmControllerBase
             p.Code = model.Code; p.Name = model.Name; p.Category = model.Category; p.Unit = model.Unit;
             p.UnitPrice = model.UnitPrice; p.IsActive = model.IsActive; p.Description = model.Description;
             p.Type = model.Type; if (CanSeeCost) p.CostPrice = model.CostPrice; p.VatPercent = model.VatPercent; p.Brand = model.Brand;
-            p.Origin = model.Origin; p.WarrantyMonths = model.WarrantyMonths; p.MaintenanceMonths = model.MaintenanceMonths; p.Specification = model.Specification;
+            p.Origin = model.Origin; p.WarrantyMonths = model.WarrantyMonths; p.MaintenanceMonths = model.MaintenanceMonths; p.Specification = model.Specification; p.MinStock = model.MinStock;
         }
         await Db.SaveChangesAsync();
         TempData["Success"] = I18n.T("Đã lưu sản phẩm.");

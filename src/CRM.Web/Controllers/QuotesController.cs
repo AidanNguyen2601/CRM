@@ -34,6 +34,12 @@ public class QuotesController : CrmControllerBase
         ViewBag.CanApproveDiscount = q.ApprovalStatus == QuoteApproval.Pending && PricingService.CanApprove(User, policy, q.EffectiveDiscount)
             && (q.OwnerId != CurrentUserId || User.IsInRole(AppRoles.Admin));
         ViewBag.ApprovedBy = q.DiscountApprovedById.HasValue ? await Db.Users.Where(u => u.Id == q.DiscountApprovedById).Select(u => u.FullName).FirstOrDefaultAsync() : null;
+        ViewBag.Orders = await Db.SalesOrders.AsNoTracking().Where(o => o.QuoteId == id && o.Status != SalesOrderStatus.Cancelled).Select(o => new KeyValuePair<int, string>(o.Id, o.Number)).ToListAsync();
+        // Tồn khả dụng của hàng hoá trong báo giá (chỉ khi đã dùng quản lý kho)
+        var goods = q.Lines.Where(l => l.ProductId.HasValue).Select(l => l.ProductId!.Value).Distinct().ToList();
+        goods = await Db.Products.Where(p => goods.Contains(p.Id) && p.Type == ProductType.Goods).Select(p => p.Id).ToListAsync();
+        ViewBag.Stock = goods.Count > 0 && await Db.Warehouses.AnyAsync()
+            ? await HttpContext.RequestServices.GetRequiredService<InventoryService>().AvailableAsync(goods) : new Dictionary<int, decimal>();
         ViewBag.Responses = (await Db.QuoteResponses.AsNoTracking().Where(r => r.QuoteId == id).OrderByDescending(r => r.Id).ToListAsync())
             .Join(Db.Contacts.IgnoreQueryFilters().AsNoTracking().Where(c => c.CustomerId == q.CustomerId).Select(c => new { c.Id, c.FullName }).ToList(), r => r.ContactId, c => c.Id, (r, c) => (Response: r, Contact: c.FullName)).ToList();
         return View(q);

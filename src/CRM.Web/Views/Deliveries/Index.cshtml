@@ -1,0 +1,41 @@
+@model PagedList<Delivery>
+@{
+    ViewData["Title"] = T("Giao hàng");
+    var counts = (Dictionary<DeliveryStatus, int>)ViewBag.Counts;
+    var tab = (string)ViewBag.Tab;
+    int C(DeliveryStatus s) => counts.GetValueOrDefault(s);
+    string DBadge(DeliveryStatus s) => s switch { DeliveryStatus.Delivered => "bg-success", DeliveryStatus.Shipped => "bg-info text-dark", DeliveryStatus.Cancelled => "bg-danger", _ => "bg-warning text-dark" };
+    var tabs = new[] { ("todo", T("Chờ xuất kho"), C(DeliveryStatus.Draft)), ("shipping", T("Đang giao"), C(DeliveryStatus.Shipped)), ("done", T("Đã giao"), C(DeliveryStatus.Delivered)), ("cancelled", T("Đã hủy"), C(DeliveryStatus.Cancelled)), ("all", T("Tất cả"), counts.Values.Sum()) };
+}
+<div class="toolbar">
+    <div class="btn-group btn-group-sm">
+        @foreach (var (key, label, n) in tabs) { <a class="btn btn-outline-secondary @(tab == key ? "active" : "")" asp-action="Index" asp-route-tab="@key" asp-route-warehouseId="@ViewBag.WarehouseId">@label (@n)</a> }
+    </div>
+    <form method="get" class="d-flex gap-2 ms-auto"><input type="hidden" name="tab" value="@tab" />
+        <select name="warehouseId" class="form-select form-select-sm"><option value="">@T("Tất cả kho")</option>@foreach (var (wid, wname) in (List<KeyValuePair<int, string>>)ViewBag.Warehouses) { <option value="@wid" selected="@(ViewBag.WarehouseId as int? == wid)">@wname</option> }</select>
+        <input name="q" value="@ViewBag.Q" class="form-control form-control-sm" placeholder="@T("Số phiếu / đơn / khách...")" /><button class="btn btn-sm btn-outline-primary">@T("Lọc")</button></form>
+</div>
+<div class="card"><div class="card-body p-0 table-responsive">
+<table class="table table-hover mb-0 align-middle">
+    <thead><tr><th>@T("Số phiếu")</th><th>@T("Đơn hàng")</th><th>@T("Khách hàng")</th><th>@T("Giao đến")</th><th>@T("Kho")</th><th>@T("Ngày giao")</th><th class="money">@T("Số lượng")</th><th>@T("Trạng thái")</th></tr></thead>
+    <tbody>
+    @foreach (var d in Model.Items)
+    {
+        var late = d.Status is DeliveryStatus.Draft or DeliveryStatus.Shipped && d.PlannedDate.Date < DateTime.Today;
+        <tr>
+            <td><a asp-action="Details" asp-route-id="@d.Id" class="fw-semibold">@d.Number</a></td>
+            <td class="small"><a asp-controller="Orders" asp-action="Details" asp-route-id="@d.SalesOrderId">@d.SalesOrder?.Number</a></td>
+            <td class="small">@d.SalesOrder?.Customer?.Name</td>
+            <td class="small">@d.SalesOrder?.ShippingAddress</td>
+            <td class="small">@d.Warehouse?.Name</td>
+            <td class="small @(late ? "text-danger fw-semibold" : "")">@((d.DeliveredAt ?? d.ShippedAt)?.ToString("dd/MM/yyyy") ?? d.PlannedDate.ToDate())</td>
+            <td class="money">@d.Lines.Sum(l => l.Quantity).ToQty()</td>
+            <td><span class="badge @DBadge(d.Status)">@d.Status.GetDisplayName()</span></td>
+        </tr>
+    }
+    @if (!Model.Items.Any()) { <tr><td colspan="8" class="text-center text-muted p-4">@T("Không có phiếu giao nào.")</td></tr> }
+    </tbody>
+</table>
+</div></div>
+<partial name="_Pager" model="Model" />
+<div class="small text-muted mt-2">@T("Phiếu giao lập từ trang đơn hàng. Xuất kho thì trừ tồn; khi khách nhận hàng, ghi người nhận và đính kèm biên bản ký nhận.")</div>

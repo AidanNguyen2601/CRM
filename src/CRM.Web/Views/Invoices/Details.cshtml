@@ -53,6 +53,7 @@
         </div>
         <div class="col-sm-5 text-sm-end">
             @if (Model.Contract != null) { <div>@T("Hợp đồng:") <a asp-controller="Contracts" asp-action="Details" asp-route-id="@Model.ContractId">@Model.Contract.Number</a></div> }
+            @if (ViewBag.SalesOrder is string son) { <div class="no-print">@T("Đơn hàng:") <a asp-controller="Orders" asp-action="Details" asp-route-id="@Model.SalesOrderId">@son</a></div> }
             @if (Model.Milestone != null) { <div>@T("Đợt:") @Model.Milestone.Name</div> }
             <div>@T("Người lập:") @Model.Owner?.FullName</div>
         </div>

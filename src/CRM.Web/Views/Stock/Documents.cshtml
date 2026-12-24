@@ -1,0 +1,32 @@
+@model PagedList<StockDocument>
+@{
+    ViewData["Title"] = T("Phiếu kho");
+    var kind = (StockDocKind?)ViewBag.Kind;
+}
+<div class="toolbar">
+    <a asp-action="Index" class="small">← @T("Tồn kho")</a>
+    <div class="btn-group btn-group-sm ms-3">
+        <a class="btn btn-outline-secondary @(kind == null ? "active" : "")" asp-action="Documents">@T("Tất cả")</a>
+        @foreach (var k in Enum.GetValues<StockDocKind>()) { <a class="btn btn-outline-secondary @(kind == k ? "active" : "")" asp-action="Documents" asp-route-kind="@k">@k.GetDisplayName()</a> }
+    </div>
+    <div class="dropdown ms-auto"><button class="btn btn-sm btn-primary dropdown-toggle" data-bs-toggle="dropdown">@T("+ Phiếu kho")</button>
+        <ul class="dropdown-menu dropdown-menu-end">@foreach (var k in Enum.GetValues<StockDocKind>()) { <li><a class="dropdown-item" asp-action="Create" asp-route-kind="@k">@k.GetDisplayName()</a></li> }</ul></div>
+</div>
+<div class="card"><div class="card-body p-0 table-responsive">
+<table class="table table-hover mb-0 align-middle">
+    <thead><tr><th>@T("Số phiếu")</th><th>@T("Ngày")</th><th>@T("Loại phiếu")</th><th>@T("Kho")</th><th>@T("Nhà cung cấp / người nhận")</th><th class="text-center">@T("Số dòng")</th><th>@T("Ghi chú")</th></tr></thead>
+    <tbody>
+    @foreach (var d in Model.Items)
+    {
+        <tr class="@(d.IsCancelled ? "text-muted text-decoration-line-through" : "")">
+            <td><a asp-action="Document" asp-route-id="@d.Id" class="fw-semibold">@d.Number</a></td>
+            <td class="small">@d.DocDate.ToDate()</td><td class="small">@d.Kind.GetDisplayName()</td>
+            <td class="small">@d.Warehouse?.Name@(d.ToWarehouse != null ? " → " + d.ToWarehouse.Name : "")</td>
+            <td class="small">@d.Partner</td><td class="text-center">@d.Lines.Count</td><td class="small">@d.Notes</td>
+        </tr>
+    }
+    @if (!Model.Items.Any()) { <tr><td colspan="7" class="text-center text-muted p-4">@T("Chưa có phiếu kho.")</td></tr> }
+    </tbody>
+</table>
+</div></div>
+<partial name="_Pager" model="Model" />

@@ -1,0 +1,71 @@
+@model Delivery
+@{
+    ViewData["Title"] = T("Phiếu giao {0}", Model.Number);
+    var o = Model.SalesOrder!;
+    var users = (Dictionary<int, string>)ViewBag.Users;
+    string U(int? id) => id.HasValue && users.TryGetValue(id.Value, out var n) ? n : "";
+    string DBadge(DeliveryStatus s) => s switch { DeliveryStatus.Delivered => "bg-success", DeliveryStatus.Shipped => "bg-info text-dark", DeliveryStatus.Cancelled => "bg-danger", _ => "bg-warning text-dark" };
+}
+<div class="toolbar no-print">
+    <a asp-action="Index" class="small">← @T("Giao hàng")</a>
+    @if (Model.Status == DeliveryStatus.Draft)
+    {
+        <form asp-action="Ship" asp-route-id="@Model.Id" method="post" class="ms-auto" data-confirm="@T("Xuất kho phiếu giao {0}? Tồn kho sẽ bị trừ.", Model.Number)"><button class="btn btn-primary">@Icon("truck") @T("Xuất kho")</button></form>
+    }
+    @if (Model.Status is DeliveryStatus.Draft or DeliveryStatus.Shipped)
+    {
+        <form asp-action="Cancel" asp-route-id="@Model.Id" method="post" class="@(Model.Status == DeliveryStatus.Shipped ? "ms-auto" : "")" data-confirm="@(Model.Status == DeliveryStatus.Shipped ? T("Hủy phiếu đã xuất kho? Hàng được nhập lại kho.") : T("Hủy phiếu giao {0}?", Model.Number))"><button class="btn btn-outline-danger">@T("Hủy phiếu")</button></form>
+    }
+    <button class="btn btn-outline-secondary @(Model.Status is DeliveryStatus.Delivered or DeliveryStatus.Cancelled ? "ms-auto" : "")" onclick="window.print()">@T("In phiếu giao")</button>
+</div>
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="card quote-paper"><div class="card-body p-4">
+            <div class="d-flex justify-content-between mb-3">
+                <div><h4 class="mb-0">@T("PHIẾU GIAO HÀNG")</h4><div class="text-muted">@T("Số: {0}", Model.Number) · @T("Đơn hàng {0}", o.Number)</div></div>
+                <div class="text-end"><span class="badge @DBadge(Model.Status) no-print">@Model.Status.GetDisplayName()</span><div class="small mt-1">@T("Ngày giao: {0}", ((DateTime?)(Model.DeliveredAt ?? Model.ShippedAt) ?? Model.PlannedDate).ToDate())</div></div>
+            </div>
+            <table class="table table-sm small mb-3">
+                <tr><td style="width:150px">@T("Khách hàng")</td><td class="fw-semibold">@o.Customer?.Name</td></tr>
+                <tr><td>@T("Địa chỉ giao hàng")</td><td>@o.ShippingAddress</td></tr>
+                <tr><td>@T("Người nhận")</td><td>@o.ReceiverName @o.ReceiverPhone</td></tr>
+                <tr><td>@T("Kho xuất")</td><td>@Model.Warehouse?.Name</td></tr>
+                @if (!string.IsNullOrEmpty(Model.Carrier)) { <tr><td>@T("Vận chuyển")</td><td>@Model.Carrier @Model.TrackingNumber</td></tr> }
+            </table>
+            <table class="table table-bordered table-sm">
+                <thead><tr><th class="text-center">STT</th><th>@T("Hàng hoá")</th><th>@T("ĐVT")</th><th class="money">@T("Số lượng")</th></tr></thead>
+                <tbody>
+                @{ var n = 1; }
+                @foreach (var l in Model.Lines) { <tr><td class="text-center">@(n++)</td><td>@l.SalesOrderLine?.Description</td><td>@l.SalesOrderLine?.Unit</td><td class="money">@l.Quantity.ToQty()</td></tr> }
+                </tbody>
+            </table>
+            @if (!string.IsNullOrEmpty(Model.Notes)) { <div class="small">@T("Ghi chú: {0}", Model.Notes)</div> }
+            <div class="row text-center mt-4 small">
+                <div class="col-4"><b>@T("Người lập phiếu")</b><div class="text-muted">@U(Model.CreatedById)</div></div>
+                <div class="col-4"><b>@T("Người giao hàng")</b><div class="text-muted">@Model.Carrier</div></div>
+                <div class="col-4"><b>@T("Người nhận hàng")</b><div class="text-muted">@Model.ReceivedBy</div><div class="text-muted">@T("(Ký, ghi rõ họ tên)")</div></div>
+            </div>
+        </div></div>
+    </div>
+    <div class="col-lg-5 no-print">
+        <div class="card mb-3"><div class="card-body small">
+            <table class="table table-sm mb-0">
+                <tr><td>@T("Đơn hàng")</td><td><a asp-controller="Orders" asp-action="Details" asp-route-id="@o.Id">@o.Number</a> · @o.Owner?.FullName</td></tr>
+                <tr><td>@T("Lập phiếu")</td><td>@Model.CreatedAt.ToDateTime() · @U(Model.CreatedById)</td></tr>
+                @if (Model.ShippedAt.HasValue) { <tr><td>@T("Xuất kho")</td><td>@Model.ShippedAt.Value.ToDateTime() · @U(Model.ShippedById)</td></tr> }
+                @if (Model.DeliveredAt.HasValue) { <tr><td>@T("Khách nhận")</td><td>@Model.DeliveredAt.Value.ToDateTime() · @Model.ReceivedBy@(Model.DeliveredById.HasValue ? " (" + T("ghi bởi {0}", U(Model.DeliveredById)) + ")" : "")</td></tr> }
+            </table>
+            @if (Model.Status is DeliveryStatus.Draft or DeliveryStatus.Shipped)
+            {
+                <form asp-action="Deliver" asp-route-id="@Model.Id" method="post" class="mt-3 border-top pt-3">
+                    <div class="fw-semibold mb-1">@T("Khách đã nhận hàng")</div>
+                    <input name="receivedBy" maxlength="100" class="form-control form-control-sm mb-1" placeholder="@T("Họ tên người nhận")" value="@o.ReceiverName" />
+                    <input type="datetime-local" name="deliveredAt" value="@DateTime.Now.ToString("yyyy-MM-ddTHH:mm")" class="form-control form-control-sm mb-1" />
+                    <input name="note" maxlength="300" class="form-control form-control-sm mb-2" placeholder="@T("Ghi chú (tình trạng hàng, thiếu / hỏng…)")" />
+                    <button class="btn btn-sm btn-success w-100">@Icon("check") @(Model.Status == DeliveryStatus.Draft ? T("Xuất kho và ghi đã giao") : T("Ghi đã giao"))</button>
+                </form>
+            }
+        </div></div>
+        @await Component.InvokeAsync("Attachments", new { type = AttachmentTarget.Delivery, id = Model.Id, hint = T("Biên bản giao nhận có chữ ký, ảnh hàng đã giao…") })
+    </div>
+</div>

@@ -1,0 +1,45 @@
+@model Product
+@{
+    ViewData["Title"] = T("Thẻ kho: {0}", Model.Name);
+    var moves = (List<StockMovement>)ViewBag.Moves;
+    var balance = (decimal)ViewBag.Opening;
+    var warehouses = (List<KeyValuePair<int, string>>)ViewBag.Warehouses;
+    var byWh = (Dictionary<int, decimal>)ViewBag.ByWarehouse;
+    var wid = (int?)ViewBag.WarehouseId;
+}
+<div class="toolbar">
+    <a asp-action="Index" class="small">← @T("Tồn kho")</a>
+    <form method="get" class="d-flex gap-2 align-items-center ms-auto"><input type="hidden" name="productId" value="@Model.Id" />
+        <select name="warehouseId" class="form-select form-select-sm"><option value="">@T("Tất cả kho")</option>@foreach (var (id, name) in warehouses) { <option value="@id" selected="@(wid == id)">@name</option> }</select>
+        <input type="date" name="from" value="@(((DateTime)ViewBag.From).ToString("yyyy-MM-dd"))" class="form-control form-control-sm" />
+        <input type="date" name="to" value="@(((DateTime)ViewBag.To).ToString("yyyy-MM-dd"))" class="form-control form-control-sm" />
+        <button class="btn btn-sm btn-outline-primary">@T("Xem")</button></form>
+</div>
+<div class="row g-3">
+    <div class="col-lg-3"><div class="card"><div class="card-body small">
+        <div class="fw-semibold">@Model.Code – @Model.Name</div><div class="text-muted mb-2">@Model.Unit</div>
+        <div class="fw-semibold">@T("Tồn theo kho")</div>
+        @foreach (var (id, name) in warehouses.Where(w => byWh.ContainsKey(w.Key))) { <div class="d-flex"><span class="flex-grow-1">@name</span><b>@byWh[id].ToQty()</b></div> }
+        @if (!byWh.Any()) { <div class="text-muted">@T("Không còn tồn.")</div> }
+        @if (Model.MinStock.HasValue) { <div class="mt-2 text-muted">@T("Tồn tối thiểu: {0}", Model.MinStock.Value.ToQty())</div> }
+    </div></div></div>
+    <div class="col-lg-9"><div class="card"><div class="card-body p-0 table-responsive">
+        <table class="table table-sm table-hover mb-0">
+            <thead><tr><th>@T("Ngày")</th><th>@T("Loại")</th><th>@T("Kho")</th><th>@T("Chứng từ")</th><th class="money">@T("Nhập")</th><th class="money">@T("Xuất")</th><th class="money">@T("Tồn")</th></tr></thead>
+            <tbody>
+                <tr class="text-muted"><td colspan="6">@T("Tồn đầu kỳ")</td><td class="money">@balance.ToQty()</td></tr>
+                @foreach (var m in moves)
+                {
+                    balance += m.Quantity;
+                    <tr>
+                        <td class="small">@m.MoveDate.ToDate()</td><td class="small">@m.Kind.GetDisplayName()</td><td class="small">@m.Warehouse?.Name</td>
+                        <td class="small">@if (m.StockDocumentId.HasValue) { <a asp-action="Document" asp-route-id="@m.StockDocumentId">@m.Note</a> } else if (m.DeliveryId.HasValue) { <a asp-controller="Deliveries" asp-action="Details" asp-route-id="@m.DeliveryId">@m.Note</a> } else { @m.Note }</td>
+                        <td class="money">@(m.Quantity > 0 ? m.Quantity.ToQty() : "")</td><td class="money">@(m.Quantity < 0 ? (-m.Quantity).ToQty() : "")</td>
+                        <td class="money fw-semibold">@balance.ToQty()</td>
+                    </tr>
+                }
+                @if (!moves.Any()) { <tr><td colspan="7" class="text-center text-muted p-3">@T("Không có biến động trong kỳ.")</td></tr> }
+            </tbody>
+        </table>
+    </div></div></div>
+</div>

@@ -179,6 +179,8 @@ public enum AttachmentTarget
     Ticket = 12,
     /// <summary>Ảnh hoá đơn / chứng từ của phiếu chi phí bán hàng</summary>
     Expense = 13,
+    /// <summary>Biên bản giao nhận / ảnh khách ký nhận của phiếu giao hàng</summary>
+    Delivery = 14,
     /// <summary>File Excel đính kèm email báo cáo gửi định kỳ (chỉ quản trị tải được)</summary>
     ReportSchedule = 30
 }

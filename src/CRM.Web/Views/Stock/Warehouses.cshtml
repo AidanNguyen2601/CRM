@@ -1,0 +1,48 @@
+@model List<Warehouse>
+@{ ViewData["Title"] = T("Kho hàng"); var manager = User.SeesAll(); }
+<div class="toolbar"><a asp-action="Index" class="small">← @T("Tồn kho")</a></div>
+<div class="row g-3">
+    <div class="col-lg-8"><div class="card"><div class="card-body p-0 table-responsive">
+        <table class="table mb-0 align-middle">
+            <thead><tr><th>@T("Mã kho")</th><th>@T("Tên kho")</th><th>@T("Địa chỉ")</th><th>@T("Trạng thái")</th>@if (manager) { <th></th> }</tr></thead>
+            <tbody>
+            @foreach (var w in Model)
+            {
+                <tr class="@(w.IsActive ? "" : "text-muted")">
+                    @if (manager)
+                    {
+                        <td colspan="4">
+                            <form asp-action="SaveWarehouse" method="post" class="row g-1 align-items-center">
+                                <input type="hidden" name="Id" value="@w.Id" />
+                                <div class="col-2"><input name="Code" value="@w.Code" maxlength="20" class="form-control form-control-sm" /></div>
+                                <div class="col-4"><input name="Name" value="@w.Name" maxlength="200" class="form-control form-control-sm" /></div>
+                                <div class="col-4"><input name="Address" value="@w.Address" maxlength="300" class="form-control form-control-sm" /></div>
+                                <div class="col-1"><input type="checkbox" name="IsActive" value="true" checked="@w.IsActive" class="form-check-input" title="@T("Đang dùng")" /><input type="hidden" name="IsActive" value="false" /></div>
+                                <div class="col-1"><button class="btn btn-sm btn-outline-primary">@T("Lưu")</button></div>
+                            </form>
+                        </td>
+                        <td><form asp-action="DeleteWarehouse" asp-route-id="@w.Id" method="post" data-confirm="@T("Xoá kho {0}?", w.Name)"><button class="btn btn-sm btn-link text-danger">@Icon("x")</button></form></td>
+                    }
+                    else
+                    {
+                        <td>@w.Code</td><td><a asp-action="Index" asp-route-warehouseId="@w.Id">@w.Name</a></td><td class="small">@w.Address</td><td>@(w.IsActive ? T("Đang dùng") : T("Ngừng dùng"))</td>
+                    }
+                </tr>
+            }
+            @if (!Model.Any()) { <tr><td colspan="5" class="text-center text-muted p-4">@T("Chưa có kho nào.")</td></tr> }
+            </tbody>
+        </table>
+    </div></div></div>
+    @if (manager)
+    {
+        <div class="col-lg-4"><div class="card"><div class="card-header">@T("Thêm kho")</div><div class="card-body">
+            <form asp-action="SaveWarehouse" method="post">
+                <input name="Code" maxlength="20" class="form-control mb-2" placeholder="@T("Mã kho (vd. KHO-HN)")" />
+                <input name="Name" maxlength="200" class="form-control mb-2" placeholder="@T("Tên kho")" />
+                <input name="Address" maxlength="300" class="form-control mb-2" placeholder="@T("Địa chỉ")" />
+                <input type="hidden" name="IsActive" value="true" />
+                <button class="btn btn-primary w-100">@T("Thêm kho")</button>
+            </form>
+        </div></div></div>
+    }
+</div>

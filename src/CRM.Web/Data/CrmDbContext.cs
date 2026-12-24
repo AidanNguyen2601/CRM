@@ -93,6 +93,16 @@ public class CrmDbContext : DbContext
     public DbSet<ComplaintLine> ComplaintLines => Set<ComplaintLine>();
     public DbSet<Refund> Refunds => Set<Refund>();
     public DbSet<Expense> Expenses => Set<Expense>();
+    public DbSet<Competitor> Competitors => Set<Competitor>();
+    public DbSet<OpportunityCompetitor> OpportunityCompetitors => Set<OpportunityCompetitor>();
+    public DbSet<Warehouse> Warehouses => Set<Warehouse>();
+    public DbSet<SalesOrder> SalesOrders => Set<SalesOrder>();
+    public DbSet<SalesOrderLine> SalesOrderLines => Set<SalesOrderLine>();
+    public DbSet<Delivery> Deliveries => Set<Delivery>();
+    public DbSet<DeliveryLine> DeliveryLines => Set<DeliveryLine>();
+    public DbSet<StockDocument> StockDocuments => Set<StockDocument>();
+    public DbSet<StockDocumentLine> StockDocumentLines => Set<StockDocumentLine>();
+    public DbSet<StockMovement> StockMovements => Set<StockMovement>();
     public DbSet<Conversation> Conversations => Set<Conversation>();
     public DbSet<ConversationMessage> ConversationMessages => Set<ConversationMessage>();
     public DbSet<JourneyStep> JourneySteps => Set<JourneyStep>();
@@ -301,6 +311,42 @@ public class CrmDbContext : DbContext
         modelBuilder.Entity<Expense>().HasIndex(x => x.OpportunityId);
         modelBuilder.Entity<Expense>().HasIndex(x => x.Status);
 
+        // Đối thủ cạnh tranh
+        modelBuilder.Entity<Competitor>().HasIndex(x => x.Name).IsUnique();
+        modelBuilder.Entity<OpportunityCompetitor>().HasOne(x => x.Opportunity).WithMany().HasForeignKey(x => x.OpportunityId);
+        modelBuilder.Entity<OpportunityCompetitor>().HasOne(x => x.Competitor).WithMany().HasForeignKey(x => x.CompetitorId);
+        modelBuilder.Entity<OpportunityCompetitor>().HasIndex(x => new { x.OpportunityId, x.CompetitorId }).IsUnique();
+
+        // Đơn hàng, giao hàng, kho
+        modelBuilder.Entity<Warehouse>().HasIndex(x => x.Code).IsUnique();
+        modelBuilder.Entity<SalesOrder>().HasIndex(x => x.Number).IsUnique();
+        modelBuilder.Entity<SalesOrder>().HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId);
+        modelBuilder.Entity<SalesOrder>().HasOne(x => x.Owner).WithMany().HasForeignKey(x => x.OwnerId);
+        modelBuilder.Entity<SalesOrder>().HasOne(x => x.Warehouse).WithMany().HasForeignKey(x => x.WarehouseId);
+        modelBuilder.Entity<SalesOrder>().HasIndex(x => x.QuoteId);
+        modelBuilder.Entity<SalesOrder>().HasIndex(x => x.ContractId);
+        modelBuilder.Entity<SalesOrder>().HasIndex(x => x.Status);
+        modelBuilder.Entity<SalesOrderLine>().HasOne(x => x.SalesOrder).WithMany(x => x.Lines).HasForeignKey(x => x.SalesOrderId);
+        modelBuilder.Entity<SalesOrderLine>().HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId);
+        modelBuilder.Entity<Delivery>().HasIndex(x => x.Number).IsUnique();
+        modelBuilder.Entity<Delivery>().HasOne(x => x.SalesOrder).WithMany().HasForeignKey(x => x.SalesOrderId);
+        modelBuilder.Entity<Delivery>().HasOne(x => x.Warehouse).WithMany().HasForeignKey(x => x.WarehouseId);
+        modelBuilder.Entity<Delivery>().HasIndex(x => x.Status);
+        modelBuilder.Entity<DeliveryLine>().HasOne(x => x.Delivery).WithMany(x => x.Lines).HasForeignKey(x => x.DeliveryId);
+        modelBuilder.Entity<DeliveryLine>().HasOne(x => x.SalesOrderLine).WithMany().HasForeignKey(x => x.SalesOrderLineId);
+        modelBuilder.Entity<StockDocument>().HasIndex(x => x.Number).IsUnique();
+        modelBuilder.Entity<StockDocument>().HasOne(x => x.Warehouse).WithMany().HasForeignKey(x => x.WarehouseId);
+        modelBuilder.Entity<StockDocument>().HasOne(x => x.ToWarehouse).WithMany().HasForeignKey(x => x.ToWarehouseId);
+        modelBuilder.Entity<StockDocumentLine>().HasOne(x => x.StockDocument).WithMany(x => x.Lines).HasForeignKey(x => x.StockDocumentId);
+        modelBuilder.Entity<StockDocumentLine>().HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId);
+        modelBuilder.Entity<StockMovement>().HasOne(x => x.Warehouse).WithMany().HasForeignKey(x => x.WarehouseId);
+        modelBuilder.Entity<StockMovement>().HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId);
+        modelBuilder.Entity<StockMovement>().HasIndex(x => new { x.ProductId, x.WarehouseId });
+        modelBuilder.Entity<StockMovement>().HasIndex(x => x.DeliveryId);
+        modelBuilder.Entity<StockMovement>().HasIndex(x => x.StockDocumentId);
+        modelBuilder.Entity<Invoice>().HasIndex(x => x.SalesOrderId);
+        modelBuilder.Entity<InvoiceLine>().HasIndex(x => x.SalesOrderLineId);
+
         // ---- Hộp thư hợp nhất & định danh xuyên kênh ----
         modelBuilder.Entity<ChannelIdentity>().HasIndex(x => new { x.Channel, x.ExternalId }).IsUnique();
         modelBuilder.Entity<ChannelIdentity>().HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId);
@@ -339,7 +385,7 @@ public class CrmDbContext : DbContext
         BranchScoped<Opportunity>(modelBuilder); BranchScoped<Activity>(modelBuilder); BranchScoped<Quote>(modelBuilder);
         BranchScoped<BusinessPlan>(modelBuilder); BranchScoped<Contract>(modelBuilder); BranchScoped<Invoice>(modelBuilder);
         BranchScoped<Payment>(modelBuilder); BranchScoped<Campaign>(modelBuilder); BranchScoped<Ticket>(modelBuilder);
-        BranchScoped<SalesPlan>(modelBuilder);
+        BranchScoped<SalesPlan>(modelBuilder); BranchScoped<SalesOrder>(modelBuilder);
 
         // Không xóa dây chuyền: dữ liệu khách hàng phải xóa có chủ đích
         foreach (var fk in modelBuilder.Model.GetEntityTypes().SelectMany(e => e.GetForeignKeys()))

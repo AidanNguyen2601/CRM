@@ -18,6 +18,7 @@
     {
         <a class="btn btn-outline-primary" asp-controller="Invoices" asp-action="Create" asp-route-contractId="@c.Id">@Icon("invoice") @T("Xuất hoá đơn")</a>
         <a class="btn btn-outline-success" asp-controller="Payments" asp-action="Create" asp-route-contractId="@c.Id">@Icon("wallet") @T("Ghi nhận thanh toán")</a>
+        @if (Perms.CanController(User, "Orders") && c.Status != ContractStatus.Cancelled) { <a class="btn btn-outline-secondary" asp-controller="Orders" asp-action="Create" asp-route-contractId="@c.Id">@Icon("order") @T("Lập đơn hàng")</a> }
     }
     @if (c.Status == ContractStatus.Active)
     {

@@ -3,7 +3,7 @@
 <script>window.crmProducts = @Html.Raw(ViewBag.ProductsJson);</script>
 @if (ViewBag.Warning is string w) { <div class="alert alert-warning">@w</div> }
 <form asp-action="Save" method="post">
-    <input type="hidden" asp-for="Id" /><input type="hidden" asp-for="MilestoneId" />
+    <input type="hidden" asp-for="Id" /><input type="hidden" asp-for="MilestoneId" /><input type="hidden" asp-for="SalesOrderId" /><input type="hidden" asp-for="SalesOrderNumber" />
     <div asp-validation-summary="All" class="text-danger"></div>
     <div class="card mb-3"><div class="card-body row g-3">
         <div class="col-md-2"><label asp-for="Symbol" class="form-label"></label><input asp-for="Symbol" class="form-control text-uppercase" /><span asp-validation-for="Symbol" class="text-danger small"></span></div>
@@ -16,6 +16,7 @@
         <div class="col-md-6"><label asp-for="CustomerId" class="form-label"></label><select asp-for="CustomerId" class="form-select" asp-items="ViewBag.Customers"><option value="">@T("-- Chọn khách hàng --")</option></select><span asp-validation-for="CustomerId" class="text-danger small"></span></div>
         <div class="col-md-6"><label asp-for="ContractId" class="form-label"></label><select asp-for="ContractId" class="form-select" asp-items="ViewBag.Contracts"><option value="">@T("-- Không --")</option></select><span asp-validation-for="ContractId" class="text-danger small"></span></div>
         @if (!string.IsNullOrEmpty(Model.MilestoneName)) { <div class="col-12 small text-muted">@T("Xuất cho đợt thanh toán:") <b>@Model.MilestoneName</b></div> }
+        @if (!string.IsNullOrEmpty(Model.SalesOrderNumber)) { <div class="col-12 small text-muted">@T("Lập theo đơn hàng:") <b>@Model.SalesOrderNumber</b> · @T("Số lượng không vượt phần còn lại của đơn.")</div> }
     </div></div>
 
     <partial name="_SalesLinesEditor" model="Model.Lines" />

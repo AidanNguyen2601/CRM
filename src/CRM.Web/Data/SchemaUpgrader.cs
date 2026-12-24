@@ -1555,6 +1555,209 @@ public static class SchemaUpgrader
                 CREATE INDEX [IX_Expenses_Status] ON [dbo].[Expenses] ([Status]);
             END
             """;
+
+        // ---------- Đối thủ cạnh tranh, đơn hàng, giao hàng, tồn kho ----------
+        yield return """
+            IF COL_LENGTH(N'dbo.Products', N'MinStock') IS NULL
+                ALTER TABLE [dbo].[Products] ADD [MinStock] decimal(18,2) NULL;
+            IF COL_LENGTH(N'dbo.Invoices', N'SalesOrderId') IS NULL
+            BEGIN
+                ALTER TABLE [dbo].[Invoices] ADD [SalesOrderId] int NULL;
+                EXEC(N'CREATE INDEX [IX_Invoices_SalesOrderId] ON [dbo].[Invoices] ([SalesOrderId])');
+            END
+            IF COL_LENGTH(N'dbo.InvoiceLines', N'SalesOrderLineId') IS NULL
+            BEGIN
+                ALTER TABLE [dbo].[InvoiceLines] ADD [SalesOrderLineId] int NULL;
+                EXEC(N'CREATE INDEX [IX_InvoiceLines_SalesOrderLineId] ON [dbo].[InvoiceLines] ([SalesOrderLineId])');
+            END
+            IF OBJECT_ID(N'[dbo].[Competitors]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[Competitors] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_Competitors] PRIMARY KEY,
+                    [Name] nvarchar(200) NOT NULL,
+                    [Website] nvarchar(200) NULL,
+                    [Products] nvarchar(1000) NULL,
+                    [Strengths] nvarchar(1000) NULL,
+                    [Weaknesses] nvarchar(1000) NULL,
+                    [Tactics] nvarchar(1000) NULL,
+                    [IsActive] bit NOT NULL,
+                    [CreatedAt] datetime2 NOT NULL
+                );
+                CREATE UNIQUE INDEX [IX_Competitors_Name] ON [dbo].[Competitors] ([Name]);
+            END
+            IF OBJECT_ID(N'[dbo].[OpportunityCompetitors]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[OpportunityCompetitors] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_OpportunityCompetitors] PRIMARY KEY,
+                    [OpportunityId] int NOT NULL CONSTRAINT [FK_OpportunityCompetitors_Opportunities_OpportunityId] REFERENCES [dbo].[Opportunities] ([Id]),
+                    [CompetitorId] int NOT NULL CONSTRAINT [FK_OpportunityCompetitors_Competitors_CompetitorId] REFERENCES [dbo].[Competitors] ([Id]),
+                    [Price] decimal(18,0) NULL,
+                    [Notes] nvarchar(500) NULL,
+                    [IsWinner] bit NOT NULL,
+                    [CreatedById] int NULL,
+                    [CreatedAt] datetime2 NOT NULL
+                );
+                CREATE UNIQUE INDEX [IX_OpportunityCompetitors_OpportunityId_CompetitorId] ON [dbo].[OpportunityCompetitors] ([OpportunityId], [CompetitorId]);
+                CREATE INDEX [IX_OpportunityCompetitors_CompetitorId] ON [dbo].[OpportunityCompetitors] ([CompetitorId]);
+            END
+            IF OBJECT_ID(N'[dbo].[Warehouses]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[Warehouses] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_Warehouses] PRIMARY KEY,
+                    [Code] nvarchar(20) NOT NULL,
+                    [Name] nvarchar(200) NOT NULL,
+                    [Address] nvarchar(300) NULL,
+                    [IsActive] bit NOT NULL,
+                    [CreatedAt] datetime2 NOT NULL
+                );
+                CREATE UNIQUE INDEX [IX_Warehouses_Code] ON [dbo].[Warehouses] ([Code]);
+            END
+            IF OBJECT_ID(N'[dbo].[SalesOrders]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[SalesOrders] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_SalesOrders] PRIMARY KEY,
+                    [BranchId] int NOT NULL CONSTRAINT [FK_SalesOrders_Branches_BranchId] REFERENCES [dbo].[Branches] ([Id]),
+                    [Number] nvarchar(30) NOT NULL,
+                    [CustomerId] int NOT NULL CONSTRAINT [FK_SalesOrders_Customers_CustomerId] REFERENCES [dbo].[Customers] ([Id]),
+                    [QuoteId] int NULL,
+                    [ContractId] int NULL,
+                    [OpportunityId] int NULL,
+                    [OrderDate] datetime2 NOT NULL,
+                    [RequestedDate] datetime2 NULL,
+                    [WarehouseId] int NULL CONSTRAINT [FK_SalesOrders_Warehouses_WarehouseId] REFERENCES [dbo].[Warehouses] ([Id]),
+                    [ShippingAddress] nvarchar(500) NULL,
+                    [ReceiverName] nvarchar(100) NULL,
+                    [ReceiverPhone] nvarchar(30) NULL,
+                    [Status] int NOT NULL,
+                    [VatPercent] decimal(5,2) NOT NULL,
+                    [SubTotal] decimal(18,0) NOT NULL,
+                    [VatAmount] decimal(18,0) NOT NULL,
+                    [Total] decimal(18,0) NOT NULL,
+                    [OwnerId] int NULL CONSTRAINT [FK_SalesOrders_Users_OwnerId] REFERENCES [dbo].[Users] ([Id]),
+                    [Notes] nvarchar(1000) NULL,
+                    [CancelReason] nvarchar(500) NULL,
+                    [CreatedAt] datetime2 NOT NULL,
+                    [ConfirmedAt] datetime2 NULL,
+                    [ClosedAt] datetime2 NULL
+                );
+                CREATE UNIQUE INDEX [IX_SalesOrders_Number] ON [dbo].[SalesOrders] ([Number]);
+                CREATE INDEX [IX_SalesOrders_BranchId] ON [dbo].[SalesOrders] ([BranchId]);
+                CREATE INDEX [IX_SalesOrders_CustomerId] ON [dbo].[SalesOrders] ([CustomerId]);
+                CREATE INDEX [IX_SalesOrders_QuoteId] ON [dbo].[SalesOrders] ([QuoteId]);
+                CREATE INDEX [IX_SalesOrders_ContractId] ON [dbo].[SalesOrders] ([ContractId]);
+                CREATE INDEX [IX_SalesOrders_WarehouseId] ON [dbo].[SalesOrders] ([WarehouseId]);
+                CREATE INDEX [IX_SalesOrders_Status] ON [dbo].[SalesOrders] ([Status]);
+                CREATE INDEX [IX_SalesOrders_OwnerId] ON [dbo].[SalesOrders] ([OwnerId]);
+            END
+            IF OBJECT_ID(N'[dbo].[SalesOrderLines]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[SalesOrderLines] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_SalesOrderLines] PRIMARY KEY,
+                    [ProductId] int NULL CONSTRAINT [FK_SalesOrderLines_Products_ProductId] REFERENCES [dbo].[Products] ([Id]),
+                    [Description] nvarchar(300) NOT NULL,
+                    [Unit] nvarchar(30) NULL,
+                    [Quantity] decimal(18,2) NOT NULL,
+                    [UnitPrice] decimal(18,0) NOT NULL,
+                    [LineTotal] decimal(18,0) NOT NULL,
+                    [SortOrder] int NOT NULL,
+                    [SalesOrderId] int NOT NULL CONSTRAINT [FK_SalesOrderLines_SalesOrders_SalesOrderId] REFERENCES [dbo].[SalesOrders] ([Id]),
+                    [IsStockItem] bit NOT NULL,
+                    [DeliveredQty] decimal(18,2) NOT NULL,
+                    [InvoicedQty] decimal(18,2) NOT NULL
+                );
+                CREATE INDEX [IX_SalesOrderLines_ProductId] ON [dbo].[SalesOrderLines] ([ProductId]);
+                CREATE INDEX [IX_SalesOrderLines_SalesOrderId] ON [dbo].[SalesOrderLines] ([SalesOrderId]);
+            END
+            IF OBJECT_ID(N'[dbo].[Deliveries]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[Deliveries] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_Deliveries] PRIMARY KEY,
+                    [Number] nvarchar(30) NOT NULL,
+                    [SalesOrderId] int NOT NULL CONSTRAINT [FK_Deliveries_SalesOrders_SalesOrderId] REFERENCES [dbo].[SalesOrders] ([Id]),
+                    [WarehouseId] int NOT NULL CONSTRAINT [FK_Deliveries_Warehouses_WarehouseId] REFERENCES [dbo].[Warehouses] ([Id]),
+                    [Status] int NOT NULL,
+                    [PlannedDate] datetime2 NOT NULL,
+                    [ShippedAt] datetime2 NULL,
+                    [DeliveredAt] datetime2 NULL,
+                    [Carrier] nvarchar(100) NULL,
+                    [TrackingNumber] nvarchar(100) NULL,
+                    [ReceivedBy] nvarchar(100) NULL,
+                    [Notes] nvarchar(500) NULL,
+                    [ShippedById] int NULL,
+                    [DeliveredById] int NULL,
+                    [CreatedById] int NULL,
+                    [CreatedAt] datetime2 NOT NULL
+                );
+                CREATE UNIQUE INDEX [IX_Deliveries_Number] ON [dbo].[Deliveries] ([Number]);
+                CREATE INDEX [IX_Deliveries_SalesOrderId] ON [dbo].[Deliveries] ([SalesOrderId]);
+                CREATE INDEX [IX_Deliveries_WarehouseId] ON [dbo].[Deliveries] ([WarehouseId]);
+                CREATE INDEX [IX_Deliveries_Status] ON [dbo].[Deliveries] ([Status]);
+            END
+            IF OBJECT_ID(N'[dbo].[DeliveryLines]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[DeliveryLines] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_DeliveryLines] PRIMARY KEY,
+                    [DeliveryId] int NOT NULL CONSTRAINT [FK_DeliveryLines_Deliveries_DeliveryId] REFERENCES [dbo].[Deliveries] ([Id]),
+                    [SalesOrderLineId] int NOT NULL CONSTRAINT [FK_DeliveryLines_SalesOrderLines_SalesOrderLineId] REFERENCES [dbo].[SalesOrderLines] ([Id]),
+                    [Quantity] decimal(18,2) NOT NULL
+                );
+                CREATE INDEX [IX_DeliveryLines_DeliveryId] ON [dbo].[DeliveryLines] ([DeliveryId]);
+                CREATE INDEX [IX_DeliveryLines_SalesOrderLineId] ON [dbo].[DeliveryLines] ([SalesOrderLineId]);
+            END
+            IF OBJECT_ID(N'[dbo].[StockDocuments]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[StockDocuments] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_StockDocuments] PRIMARY KEY,
+                    [Number] nvarchar(30) NOT NULL,
+                    [Kind] int NOT NULL,
+                    [WarehouseId] int NOT NULL CONSTRAINT [FK_StockDocuments_Warehouses_WarehouseId] REFERENCES [dbo].[Warehouses] ([Id]),
+                    [ToWarehouseId] int NULL CONSTRAINT [FK_StockDocuments_Warehouses_ToWarehouseId] REFERENCES [dbo].[Warehouses] ([Id]),
+                    [DocDate] datetime2 NOT NULL,
+                    [Partner] nvarchar(200) NULL,
+                    [Notes] nvarchar(500) NULL,
+                    [IsCancelled] bit NOT NULL,
+                    [CancelledAt] datetime2 NULL,
+                    [CreatedById] int NULL,
+                    [CreatedAt] datetime2 NOT NULL
+                );
+                CREATE UNIQUE INDEX [IX_StockDocuments_Number] ON [dbo].[StockDocuments] ([Number]);
+                CREATE INDEX [IX_StockDocuments_WarehouseId] ON [dbo].[StockDocuments] ([WarehouseId]);
+                CREATE INDEX [IX_StockDocuments_ToWarehouseId] ON [dbo].[StockDocuments] ([ToWarehouseId]);
+            END
+            IF OBJECT_ID(N'[dbo].[StockDocumentLines]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[StockDocumentLines] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_StockDocumentLines] PRIMARY KEY,
+                    [StockDocumentId] int NOT NULL CONSTRAINT [FK_StockDocumentLines_StockDocuments_StockDocumentId] REFERENCES [dbo].[StockDocuments] ([Id]),
+                    [ProductId] int NOT NULL CONSTRAINT [FK_StockDocumentLines_Products_ProductId] REFERENCES [dbo].[Products] ([Id]),
+                    [Quantity] decimal(18,2) NOT NULL,
+                    [CountedQty] decimal(18,2) NULL,
+                    [UnitCost] decimal(18,0) NULL
+                );
+                CREATE INDEX [IX_StockDocumentLines_StockDocumentId] ON [dbo].[StockDocumentLines] ([StockDocumentId]);
+                CREATE INDEX [IX_StockDocumentLines_ProductId] ON [dbo].[StockDocumentLines] ([ProductId]);
+            END
+            IF OBJECT_ID(N'[dbo].[StockMovements]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [dbo].[StockMovements] (
+                    [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_StockMovements] PRIMARY KEY,
+                    [WarehouseId] int NOT NULL CONSTRAINT [FK_StockMovements_Warehouses_WarehouseId] REFERENCES [dbo].[Warehouses] ([Id]),
+                    [ProductId] int NOT NULL CONSTRAINT [FK_StockMovements_Products_ProductId] REFERENCES [dbo].[Products] ([Id]),
+                    [Quantity] decimal(18,2) NOT NULL,
+                    [Kind] int NOT NULL,
+                    [MoveDate] datetime2 NOT NULL,
+                    [StockDocumentId] int NULL,
+                    [DeliveryId] int NULL,
+                    [Note] nvarchar(300) NULL,
+                    [CreatedById] int NULL,
+                    [CreatedAt] datetime2 NOT NULL
+                );
+                CREATE INDEX [IX_StockMovements_ProductId_WarehouseId] ON [dbo].[StockMovements] ([ProductId], [WarehouseId]);
+                CREATE INDEX [IX_StockMovements_WarehouseId] ON [dbo].[StockMovements] ([WarehouseId]);
+                CREATE INDEX [IX_StockMovements_DeliveryId] ON [dbo].[StockMovements] ([DeliveryId]);
+                CREATE INDEX [IX_StockMovements_StockDocumentId] ON [dbo].[StockMovements] ([StockDocumentId]);
+            END
+            """;
     }
 
     private static readonly string[] Steps =

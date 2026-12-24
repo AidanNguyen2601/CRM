@@ -71,6 +71,15 @@ public class AttachmentService
             var ex = await _db.ReportSchedules.AnyAsync(s => s.Id == id);
             return (ex, ex && user.IsInRole(AppRoles.Admin), false);   // file do hệ thống tạo: chỉ quản trị xem, không thêm / xóa thủ công
         }
+        if (type == AttachmentTarget.Delivery)
+        {
+            // Phiếu giao: theo quyền xem đơn hàng
+            var d = await _db.Deliveries.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
+            var order = d == null ? null : await _db.SalesOrders.FindAsync(d.SalesOrderId);
+            if (order == null) return (false, false, false);
+            var okD = user.CanAccess(order);
+            return (true, okD, okD);
+        }
         if (type == AttachmentTarget.Product)
         {
             var exists = await _db.Products.AnyAsync(p => p.Id == id);

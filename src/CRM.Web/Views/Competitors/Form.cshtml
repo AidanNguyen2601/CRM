@@ -1,0 +1,18 @@
+@model Competitor
+@{ ViewData["Title"] = Model.Id == 0 ? T("Thêm đối thủ cạnh tranh") : T("Sửa đối thủ {0}", Model.Name); }
+<form asp-action="Save" method="post" style="max-width:900px">
+    <input type="hidden" asp-for="Id" />
+    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+    <div class="card"><div class="card-body">
+        <div class="row g-3">
+            <div class="col-md-6"><label asp-for="Name" class="form-label"></label><input asp-for="Name" class="form-control" /><span asp-validation-for="Name" class="text-danger small"></span></div>
+            <div class="col-md-4"><label asp-for="Website" class="form-label"></label><input asp-for="Website" class="form-control" /></div>
+            <div class="col-md-2 d-flex align-items-end"><div class="form-check"><input asp-for="IsActive" class="form-check-input" /><label asp-for="IsActive" class="form-check-label"></label></div></div>
+            <div class="col-12"><label asp-for="Products" class="form-label"></label><textarea asp-for="Products" rows="2" class="form-control"></textarea></div>
+            <div class="col-md-6"><label asp-for="Strengths" class="form-label"></label><textarea asp-for="Strengths" rows="4" class="form-control"></textarea></div>
+            <div class="col-md-6"><label asp-for="Weaknesses" class="form-label"></label><textarea asp-for="Weaknesses" rows="4" class="form-control"></textarea></div>
+            <div class="col-12"><label asp-for="Tactics" class="form-label"></label><textarea asp-for="Tactics" rows="3" class="form-control" placeholder="@T("Lập luận bán hàng khi khách so sánh với đối thủ này")"></textarea></div>
+        </div>
+    </div></div>
+    <div class="mt-3 d-flex gap-2"><button class="btn btn-primary">@T("Lưu")</button><a class="btn btn-outline-secondary" asp-action="@(Model.Id == 0 ? "Index" : "Details")" asp-route-id="@(Model.Id == 0 ? null : Model.Id)">@T("Hủy")</a></div>
+</form>
